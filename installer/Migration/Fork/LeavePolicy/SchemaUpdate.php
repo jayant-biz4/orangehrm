@@ -58,6 +58,7 @@ class SchemaUpdate
     public const VALUE_KEYS = [
         'leave.policy.casual_max_days_per_month' => '2',
         'leave.policy.casual_max_consecutive_days' => '2',
+        'leave.policy.work_anniversary_milestone_years' => '5,10,15',
     ];
 
     private Connection $connection;

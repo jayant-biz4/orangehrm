@@ -67,29 +67,6 @@ class LeavePolicyDao extends BaseDao
     }
 
     /**
-     * Total entitled days of the type in the non-deleted entitlements whose period holds the date.
-     *
-     * @param int $empNumber
-     * @param int $leaveTypeId
-     * @param DateTime $date
-     * @return float
-     */
-    public function getEntitledDays(int $empNumber, int $leaveTypeId, DateTime $date): float
-    {
-        $q = $this->createQueryBuilder(LeaveEntitlement::class, 'entitlement');
-        $q->select('SUM(entitlement.noOfDays)')
-            ->andWhere('entitlement.employee = :empNumber')
-            ->setParameter('empNumber', $empNumber)
-            ->andWhere('entitlement.leaveType = :leaveTypeId')
-            ->setParameter('leaveTypeId', $leaveTypeId)
-            ->andWhere('entitlement.deleted = :deleted')
-            ->setParameter('deleted', false)
-            ->andWhere(':date BETWEEN entitlement.fromDate AND entitlement.toDate')
-            ->setParameter('date', $date);
-        return (float)$q->getQuery()->getSingleScalarResult();
-    }
-
-    /**
      * Non-deleted entitlements of the types with days left (no_of_days > days_used) whose period ends
      * on or after $endingFrom.
      *

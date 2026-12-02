@@ -108,6 +108,14 @@ class LeaveAllocationServiceException extends Exception
     /**
      * @return static
      */
+    public static function workAnniversaryLeaveOutsideYear(string $leaveTypeName, string $from, string $to): self
+    {
+        return new self("$leaveTypeName can only be taken from $from to $to");
+    }
+
+    /**
+     * @return static
+     */
     public static function datedLeaveSourceDateMissing(string $leaveTypeName, string $dateName): self
     {
         return new self("$leaveTypeName: no $dateName on record");

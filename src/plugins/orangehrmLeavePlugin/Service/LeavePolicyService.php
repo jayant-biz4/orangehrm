@@ -60,21 +60,19 @@ class LeavePolicyService
     public const KEY_BIRTHDAY_LEAVE_TYPE_ID = 'leave.policy.birthday_leave_type_id';
     public const KEY_MARRIAGE_ANNIVERSARY_LEAVE_TYPE_ID = 'leave.policy.marriage_anniversary_leave_type_id';
     public const KEY_WORK_ANNIVERSARY_LEAVE_TYPE_ID = 'leave.policy.work_anniversary_leave_type_id';
+    public const KEY_WORK_ANNIVERSARY_MILESTONE_YEARS = 'leave.policy.work_anniversary_milestone_years';
 
     public const DATED_BIRTHDAY = 'birthday';
     public const DATED_MARRIAGE_ANNIVERSARY = 'marriageAnniversary';
-    public const DATED_WORK_ANNIVERSARY = 'workAnniversary';
 
     private const DATED_KEYS = [
         self::DATED_BIRTHDAY => self::KEY_BIRTHDAY_LEAVE_TYPE_ID,
         self::DATED_MARRIAGE_ANNIVERSARY => self::KEY_MARRIAGE_ANNIVERSARY_LEAVE_TYPE_ID,
-        self::DATED_WORK_ANNIVERSARY => self::KEY_WORK_ANNIVERSARY_LEAVE_TYPE_ID,
     ];
 
     private const DATED_SOURCE_NAMES = [
         self::DATED_BIRTHDAY => 'date of birth',
         self::DATED_MARRIAGE_ANNIVERSARY => 'marriage anniversary',
-        self::DATED_WORK_ANNIVERSARY => 'joined date',
     ];
 
     /**
@@ -105,11 +103,21 @@ class LeavePolicyService
      */
     public function getIntSetting(string $key): ?int
     {
+        $value = $this->getSetting($key);
+        return $value === null ? null : (int)$value;
+    }
+
+    /**
+     * @param string $key
+     * @return string|null null when the setting is missing or empty
+     */
+    public function getSetting(string $key): ?string
+    {
         if (!array_key_exists($key, $this->config)) {
             $this->config[$key] = $this->getConfigService()->getConfigDao()->getValue($key);
         }
         $value = $this->config[$key];
-        return ($value === null || trim($value) === '') ? null : (int)$value;
+        return ($value === null || trim($value) === '') ? null : trim($value);
     }
 
     /**
@@ -148,6 +156,72 @@ class LeavePolicyService
                 return;
             }
         }
+        if ($leaveTypeId === $this->getIntSetting(self::KEY_WORK_ANNIVERSARY_LEAVE_TYPE_ID)) {
+            $this->validateWorkAnniversaryLeave($empNumber, $leaveTypeId, $leaveDays);
+        }
+    }
+
+    /**
+     * W1: work anniversary leave is credited at milestone anniversaries (e.g. 5, 10, 15 years) and
+     * can be taken on any day from that anniversary until the day before the next one.
+     *
+     * @param int $empNumber
+     * @param int $leaveTypeId
+     * @param Leave[] $leaveDays
+     */
+    private function validateWorkAnniversaryLeave(int $empNumber, int $leaveTypeId, array $leaveDays): void
+    {
+        $milestones = $this->getMilestoneYears();
+        if (empty($milestones)) {
+            return;
+        }
+        $leaveTypeName = $this->getLeaveTypeService()->getLeaveTypeDao()->getLeaveTypeById($leaveTypeId)->getName();
+        $employee = $this->getEmployeeService()->getEmployeeByEmpNumber($empNumber);
+        $joinedDate = $employee === null ? null : $employee->getJoinedDate();
+        if ($joinedDate === null) {
+            throw LeaveAllocationServiceException::datedLeaveSourceDateMissing($leaveTypeName, 'joined date');
+        }
+        $joinedYear = (int)$joinedDate->format('Y');
+        foreach ($leaveDays as $leave) {
+            $date = $leave->getDate();
+            // Year of the latest anniversary on or before the leave date
+            $year = (int)$date->format('Y');
+            if ($this->getNominalDay($joinedDate, $year) > $date) {
+                $year--;
+            }
+            if (in_array($year - $joinedYear, $milestones, true)) {
+                continue;
+            }
+            // Show the milestone year nearest the leave date
+            $nearest = null;
+            foreach ($milestones as $milestone) {
+                if ($nearest === null || abs($joinedYear + $milestone - $year) < abs($joinedYear + $nearest - $year)) {
+                    $nearest = $milestone;
+                }
+            }
+            $from = $this->getNominalDay($joinedDate, $joinedYear + $nearest);
+            $to = $this->getNominalDay($joinedDate, $joinedYear + $nearest + 1)->sub(new DateInterval('P1D'));
+            throw LeaveAllocationServiceException::workAnniversaryLeaveOutsideYear(
+                $leaveTypeName,
+                $from->format('Y-m-d'),
+                $to->format('Y-m-d')
+            );
+        }
+    }
+
+    /**
+     * @return int[] years of service at which work anniversary leave is credited
+     */
+    private function getMilestoneYears(): array
+    {
+        $value = $this->getSetting(self::KEY_WORK_ANNIVERSARY_MILESTONE_YEARS);
+        if ($value === null) {
+            return [];
+        }
+        return array_values(array_filter(
+            array_map('intval', explode(',', $value)),
+            static fn (int $years) => $years > 0
+        ));
     }
 
     /**
@@ -328,14 +402,7 @@ class LeavePolicyService
             $year = (int)$leave->getDate()->format('Y');
             $allowed = false;
             foreach ([$year, $year - 1, $year + 1] as $occurrenceYear) {
-                $windows[$occurrenceYear] ??= $this->getWindow(
-                    $empNumber,
-                    $leaveTypeId,
-                    $kind,
-                    $sourceDate,
-                    $occurrenceYear,
-                    $workSchedule
-                );
+                $windows[$occurrenceYear] ??= $this->getWindow($sourceDate, $occurrenceYear, $workSchedule);
                 if (in_array($leave->getDate()->format('Y-m-d'), $windows[$occurrenceYear], true)) {
                     $allowed = true;
                     break;
@@ -380,44 +447,25 @@ class LeavePolicyService
      */
     public function getSourceDate(Employee $employee, string $kind): ?DateTime
     {
-        switch ($kind) {
-            case self::DATED_BIRTHDAY:
-                return $employee->getBirthday();
-            case self::DATED_MARRIAGE_ANNIVERSARY:
-                return $employee->getMarriageAnniversary();
-            default:
-                return $employee->getJoinedDate();
-        }
+        return $kind === self::DATED_BIRTHDAY ? $employee->getBirthday() : $employee->getMarriageAnniversary();
     }
 
     /**
      * Leave dates (Y-m-d) allowed for the occurrence in the given year; empty when there is no
      * occurrence that year (the year of the source date itself, or earlier).
      *
-     * @param int $empNumber
-     * @param int $leaveTypeId
-     * @param string $kind
      * @param DateTime $sourceDate
      * @param int $year
      * @param WorkScheduleInterface $workSchedule
      * @return string[]
      */
-    public function getWindow(
-        int $empNumber,
-        int $leaveTypeId,
-        string $kind,
-        DateTime $sourceDate,
-        int $year,
-        WorkScheduleInterface $workSchedule
-    ): array {
+    public function getWindow(DateTime $sourceDate, int $year, WorkScheduleInterface $workSchedule): array
+    {
         if ($year <= (int)$sourceDate->format('Y')) {
             return [];
         }
         $day = $this->getEligibleDay($sourceDate, $year, $workSchedule);
         $size = 1;
-        if ($kind === self::DATED_WORK_ANNIVERSARY) {
-            $size = max(1, (int)ceil($this->getLeavePolicyDao()->getEntitledDays($empNumber, $leaveTypeId, $day)));
-        }
         $window = [];
         // The day itself is not a working day: the working day before it is allowed too, unless it
         // falls in the previous leave period (it would draw on, and be lapsed with, the other
@@ -523,7 +571,7 @@ class LeavePolicyService
             if ($sourceDate === null) {
                 continue;
             }
-            $lastWindowDay = $this->getLastWindowDayInPeriod($entitlement, $kind, $sourceDate);
+            $lastWindowDay = $this->getLastWindowDayInPeriod($entitlement, $sourceDate);
             if ($lastWindowDay === null || $lastWindowDay >= $todayYmd) {
                 continue;
             }
@@ -556,11 +604,10 @@ class LeavePolicyService
      * null when the period holds no occurrence.
      *
      * @param LeaveEntitlement $entitlement
-     * @param string $kind
      * @param DateTime $sourceDate
      * @return string|null
      */
-    private function getLastWindowDayInPeriod(LeaveEntitlement $entitlement, string $kind, DateTime $sourceDate): ?string
+    private function getLastWindowDayInPeriod(LeaveEntitlement $entitlement, DateTime $sourceDate): ?string
     {
         $empNumber = $entitlement->getEmployee()->getEmpNumber();
         $workSchedule = $this->getWorkScheduleService()->getWorkSchedule($empNumber);
@@ -580,14 +627,7 @@ class LeavePolicyService
                 || $occurrence->format('Y-m-d') > $to)) {
                 continue;
             }
-            $window = $this->getWindow(
-                $empNumber,
-                $entitlement->getLeaveType()->getId(),
-                $kind,
-                $sourceDate,
-                $year,
-                $workSchedule
-            );
+            $window = $this->getWindow($sourceDate, $year, $workSchedule);
             if (!empty($window)) {
                 $last = max($last ?? '', end($window));
             }

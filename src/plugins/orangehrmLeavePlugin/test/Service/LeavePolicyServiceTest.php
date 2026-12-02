@@ -57,7 +57,6 @@ class LeavePolicyServiceTest extends KernelTestCase
     private array $holidays = [];
     /** @var array<array{date: DateTime, lengthDays: float}> */
     private array $existing = [];
-    private float $entitledDays = 1;
     private ?Employee $employee = null;
     /** @var string[] */
     private array $optionalDates = [];
@@ -69,7 +68,6 @@ class LeavePolicyServiceTest extends KernelTestCase
     {
         $this->holidays = [];
         $this->existing = [];
-        $this->entitledDays = 1;
         $this->optionalDates = [];
         $this->periodStart = '01-02';
         $this->employee = new Employee();
@@ -131,7 +129,7 @@ class LeavePolicyServiceTest extends KernelTestCase
         ]);
 
         $this->dao = $this->getMockBuilder(LeavePolicyDao::class)
-            ->onlyMethods(['getActiveLeaveDays', 'getEntitledDays', 'getEntitlementsWithDaysLeft', 'getLinkedActiveDays', 'saveEntitlement'])
+            ->onlyMethods(['getActiveLeaveDays', 'getEntitlementsWithDaysLeft', 'getLinkedActiveDays', 'saveEntitlement'])
             ->getMock();
         $this->dao->method('getActiveLeaveDays')->willReturnCallback(
             fn (int $e, int $t, DateTime $from, DateTime $to) => array_values(array_filter(
@@ -139,7 +137,6 @@ class LeavePolicyServiceTest extends KernelTestCase
                 static fn (array $row) => $row['date'] >= $from && $row['date'] <= $to
             ))
         );
-        $this->dao->method('getEntitledDays')->willReturnCallback(fn () => $this->entitledDays);
 
         $settings = [
             LeavePolicyService::KEY_CASUAL_LEAVE_TYPE_ID => self::CASUAL,
@@ -149,12 +146,15 @@ class LeavePolicyServiceTest extends KernelTestCase
             LeavePolicyService::KEY_BIRTHDAY_LEAVE_TYPE_ID => self::BIRTHDAY,
             LeavePolicyService::KEY_MARRIAGE_ANNIVERSARY_LEAVE_TYPE_ID => null,
             LeavePolicyService::KEY_WORK_ANNIVERSARY_LEAVE_TYPE_ID => self::WORK_ANNIVERSARY,
+            LeavePolicyService::KEY_WORK_ANNIVERSARY_MILESTONE_YEARS => '5,10,15',
         ];
         $service = $this->getMockBuilder(LeavePolicyService::class)
-            ->onlyMethods(['getLeavePolicyDao', 'getIntSetting'])
+            ->onlyMethods(['getLeavePolicyDao', 'getSetting'])
             ->getMock();
         $service->method('getLeavePolicyDao')->willReturn($this->dao);
-        $service->method('getIntSetting')->willReturnCallback(static fn (string $key) => $settings[$key] ?? null);
+        $service->method('getSetting')->willReturnCallback(
+            static fn (string $key) => isset($settings[$key]) ? (string)$settings[$key] : null
+        );
         return $service;
     }
 
@@ -406,28 +406,47 @@ class LeavePolicyServiceTest extends KernelTestCase
         $this->validate(self::BIRTHDAY, '2026-12-07');
     }
 
-    public function testWorkAnniversaryWindowOfEntitledDays(): void
+    public function testWorkAnniversaryAnyDayInMilestoneYear(): void
     {
-        $this->entitledDays = 3;
-        $this->employee->setJoinedDate(new DateTime('2020-12-03'));
-        $this->validate(self::WORK_ANNIVERSARY, '2026-12-03', '2026-12-07');
+        // 5 years on 2026-12-03: usable until 2027-12-02, across the leave period boundary
+        $this->employee->setJoinedDate(new DateTime('2021-12-03'));
+        $this->validate(self::WORK_ANNIVERSARY, '2026-12-03');
+        $this->validate(self::WORK_ANNIVERSARY, '2027-03-15', '2027-03-19');
+        $this->validate(self::WORK_ANNIVERSARY, '2027-12-02');
         $this->addToAssertionCount(1);
     }
 
-    public function testWorkAnniversaryAfterWindow(): void
+    public function testWorkAnniversaryExpiresOnNextAnniversary(): void
     {
-        $this->entitledDays = 3;
-        $this->employee->setJoinedDate(new DateTime('2020-12-03'));
+        $this->employee->setJoinedDate(new DateTime('2021-12-03'));
         $this->expectException(LeaveAllocationServiceException::class);
-        $this->expectExceptionMessage('Work Anniversary Leave can only be taken on 2026-12-03, 2026-12-04, 2026-12-07');
-        $this->validate(self::WORK_ANNIVERSARY, '2026-12-08');
+        $this->expectExceptionMessage('Work Anniversary Leave can only be taken from 2026-12-03 to 2027-12-02');
+        $this->validate(self::WORK_ANNIVERSARY, '2027-12-03');
     }
 
-    public function testWorkAnniversaryNotInJoiningYear(): void
+    public function testWorkAnniversaryNotBeforeMilestone(): void
     {
-        $this->employee->setJoinedDate(new DateTime('2026-12-03'));
+        // Credited up to a week early; still only from the anniversary itself
+        $this->employee->setJoinedDate(new DateTime('2021-12-03'));
         $this->expectException(LeaveAllocationServiceException::class);
-        $this->validate(self::WORK_ANNIVERSARY, '2026-12-03');
+        $this->expectExceptionMessage('Work Anniversary Leave can only be taken from 2026-12-03 to 2027-12-02');
+        $this->validate(self::WORK_ANNIVERSARY, '2026-12-02');
+    }
+
+    public function testWorkAnniversaryNonMilestoneYear(): void
+    {
+        // 6 years on 2026-12-03: nearest milestone shown is the 5-year one
+        $this->employee->setJoinedDate(new DateTime('2020-12-03'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Work Anniversary Leave can only be taken from 2025-12-03 to 2026-12-02');
+        $this->validate(self::WORK_ANNIVERSARY, '2026-12-07');
+    }
+
+    public function testWorkAnniversaryJoinedDateMissing(): void
+    {
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Work Anniversary Leave: no joined date on record');
+        $this->validate(self::WORK_ANNIVERSARY, '2026-12-07');
     }
 
     private function entitlement(int $id, int $leaveTypeId, string $from, string $to, float $days, float $used): LeaveEntitlement
