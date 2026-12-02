@@ -123,7 +123,6 @@ import {
   formatTime,
   formatDate,
   guessTimezone,
-  setClockInterval,
   getStandardTimezone,
 } from '@/core/util/helper/datefns';
 import {promiseDebounce} from '@ohrm/oxd';
@@ -202,6 +201,10 @@ export default {
     };
   },
   computed: {
+    // Fork patch: date/time shown follows the server clock (punch now, time not editable)
+    followsClock() {
+      return !this.date && !this.isEditable;
+    },
     previousAttendanceRecordDate() {
       if (!this.attendanceRecord?.previousRecord) return null;
       return formatDate(
@@ -235,12 +238,10 @@ export default {
     }
 
     // fetch and set attendance record on initial load
+    // Fork patch: no per-minute polling of the server time (it also re-ran the overlap check);
+    // the time is refreshed when the tab is shown again and just before saving instead
     this.setCurrentDateTime()
       .then(() => {
-        // then set record date/time every minute
-        !this.date &&
-          !this.isEditable &&
-          setClockInterval(this.setCurrentDateTime, 60000);
         let url = '/api/v2/attendance/records/latest';
         if (this.employeeId) {
           url = `/api/v2/attendance/records/latest?empNumber=${this.employeeId}`;
@@ -265,24 +266,40 @@ export default {
         this.isLoading = false;
       });
   },
+  mounted() {
+    if (this.followsClock) {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
+  },
+  beforeUnmount() {
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+  },
   methods: {
+    onVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        this.setCurrentDateTime();
+      }
+    },
     onSave() {
       this.isLoading = true;
 
       const timezone = guessTimezone();
 
-      this.http
-        .request({
-          method: this.attendanceRecordId ? 'PUT' : 'POST',
-          data: {
-            date: this.attendanceRecord.date,
-            time: this.attendanceRecord.time,
-            note: this.attendanceRecord.note,
-            timezoneOffset:
-              this.attendanceRecord.timezone?._offset ?? timezone.offset,
-            timezoneName: this.attendanceRecord.timezone?.id ?? timezone.name,
-          },
-        })
+      // The server rejects a time more than 3 minutes off when it is not editable
+      (this.followsClock ? this.setCurrentDateTime() : Promise.resolve())
+        .then(() =>
+          this.http.request({
+            method: this.attendanceRecordId ? 'PUT' : 'POST',
+            data: {
+              date: this.attendanceRecord.date,
+              time: this.attendanceRecord.time,
+              note: this.attendanceRecord.note,
+              timezoneOffset:
+                this.attendanceRecord.timezone?._offset ?? timezone.offset,
+              timezoneName: this.attendanceRecord.timezone?.id ?? timezone.name,
+            },
+          }),
+        )
         .then(() => {
           return this.$toast.saveSuccess();
         })
