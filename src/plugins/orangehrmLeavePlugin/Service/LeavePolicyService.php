@@ -29,6 +29,7 @@ use OrangeHRM\Entity\LeaveEntitlement;
 use OrangeHRM\Leave\Dao\LeavePolicyDao;
 use OrangeHRM\Leave\Dto\LeaveParameterObject;
 use OrangeHRM\Leave\Exception\LeaveAllocationServiceException;
+use OrangeHRM\Leave\Traits\Service\LeavePeriodServiceTrait;
 use OrangeHRM\Leave\Traits\Service\LeaveTypeServiceTrait;
 use OrangeHRM\Leave\Traits\Service\OptionalHolidayServiceTrait;
 use OrangeHRM\Leave\Traits\Service\WorkScheduleServiceTrait;
@@ -47,6 +48,7 @@ class LeavePolicyService
     use WorkScheduleServiceTrait;
     use OptionalHolidayServiceTrait;
     use LeaveTypeServiceTrait;
+    use LeavePeriodServiceTrait;
     use EmployeeServiceTrait;
 
     public const SERVICE_ID = 'leave.leave_policy_service';
@@ -321,12 +323,11 @@ class LeavePolicyService
             );
         }
         $workSchedule = $this->getWorkScheduleService()->getWorkSchedule($empNumber);
-        $firstYear = (int)$leaveDays[0]->getDate()->format('Y');
         $windows = [];
         foreach ($leaveDays as $leave) {
             $year = (int)$leave->getDate()->format('Y');
             $allowed = false;
-            foreach ([$year, $year - 1] as $occurrenceYear) {
+            foreach ([$year, $year - 1, $year + 1] as $occurrenceYear) {
                 $windows[$occurrenceYear] ??= $this->getWindow(
                     $empNumber,
                     $leaveTypeId,
@@ -341,13 +342,35 @@ class LeavePolicyService
                 }
             }
             if (!$allowed) {
-                $window = $windows[$firstYear] ?: $windows[$firstYear - 1];
+                $window = $this->getNearestWindow($windows, $leave->getDate());
                 throw LeaveAllocationServiceException::datedLeaveOutsideWindow(
                     $leaveTypeName,
                     empty($window) ? 'the ' . self::DATED_SOURCE_NAMES[$kind] : implode(', ', $window)
                 );
             }
         }
+    }
+
+    /**
+     * @param array<int, string[]> $windows
+     * @param DateTime $date
+     * @return string[] the non-empty window whose first day is nearest the date
+     */
+    private function getNearestWindow(array $windows, DateTime $date): array
+    {
+        $nearest = [];
+        $nearestDistance = PHP_INT_MAX;
+        foreach ($windows as $window) {
+            if (empty($window)) {
+                continue;
+            }
+            $distance = abs((new DateTime($window[0]))->getTimestamp() - $date->getTimestamp());
+            if ($distance < $nearestDistance) {
+                $nearest = $window;
+                $nearestDistance = $distance;
+            }
+        }
+        return $nearest;
     }
 
     /**
@@ -396,6 +419,20 @@ class LeavePolicyService
             $size = max(1, (int)ceil($this->getLeavePolicyDao()->getEntitledDays($empNumber, $leaveTypeId, $day)));
         }
         $window = [];
+        // The day itself is not a working day: the working day before it is allowed too, unless it
+        // falls in the previous leave period (it would draw on, and be lapsed with, the other
+        // period's entitlement)
+        $nominal = $this->getNominalDay($sourceDate, $year);
+        if ($nominal->format('Y-m-d') !== $day->format('Y-m-d')) {
+            $previous = (clone $nominal)->sub(new DateInterval('P1D'));
+            for ($i = 0; $i < self::MAX_NON_WORKING_RUN && !$this->isWorkingDay($previous, $workSchedule); $i++) {
+                $previous->sub(new DateInterval('P1D'));
+            }
+            if ($this->isInSameLeavePeriod($previous, $nominal)) {
+                $window[] = $previous->format('Y-m-d');
+                $size++;
+            }
+        }
         $guard = 0;
         while (count($window) < $size && $guard++ < self::MAX_NON_WORKING_RUN + $size) {
             if ($this->isWorkingDay($day, $workSchedule)) {
@@ -407,8 +444,38 @@ class LeavePolicyService
     }
 
     /**
-     * Month/day of the source date in the year (29 Feb -> 28 Feb in a non-leap year), moved forward
-     * to the next working day.
+     * @param DateTime $date
+     * @param DateTime $reference
+     * @return bool true also when no leave period is defined
+     */
+    private function isInSameLeavePeriod(DateTime $date, DateTime $reference): bool
+    {
+        $period = $this->getLeavePeriodService()->getCurrentLeavePeriodByDate($reference);
+        if ($period === null || $period->getStartDate() === null) {
+            return true;
+        }
+        return $date >= $period->getStartDate();
+    }
+
+    /**
+     * Month/day of the source date in the year (29 Feb -> 28 Feb in a non-leap year).
+     *
+     * @param DateTime $sourceDate
+     * @param int $year
+     * @return DateTime
+     */
+    public function getNominalDay(DateTime $sourceDate, int $year): DateTime
+    {
+        $month = (int)$sourceDate->format('n');
+        $dayOfMonth = (int)$sourceDate->format('j');
+        if ($month === 2 && $dayOfMonth === 29 && !checkdate(2, 29, $year)) {
+            $dayOfMonth = 28;
+        }
+        return (new DateTime())->setDate($year, $month, $dayOfMonth)->setTime(0, 0);
+    }
+
+    /**
+     * Nominal day moved forward to the next working day.
      *
      * @param DateTime $sourceDate
      * @param int $year
@@ -417,12 +484,7 @@ class LeavePolicyService
      */
     public function getEligibleDay(DateTime $sourceDate, int $year, WorkScheduleInterface $workSchedule): DateTime
     {
-        $month = (int)$sourceDate->format('n');
-        $dayOfMonth = (int)$sourceDate->format('j');
-        if ($month === 2 && $dayOfMonth === 29 && !checkdate(2, 29, $year)) {
-            $dayOfMonth = 28;
-        }
-        $day = (new DateTime())->setDate($year, $month, $dayOfMonth)->setTime(0, 0);
+        $day = $this->getNominalDay($sourceDate, $year);
         for ($i = 0; $i < self::MAX_NON_WORKING_RUN && !$this->isWorkingDay($day, $workSchedule); $i++) {
             $day->add(new DateInterval('P1D'));
         }
@@ -451,7 +513,9 @@ class LeavePolicyService
         $todayYmd = $today->format('Y-m-d');
         $lapsed = [];
         $dao = $this->getLeavePolicyDao();
-        foreach ($dao->getEntitlementsWithDaysLeft(array_keys($kindsByType)) as $entitlement) {
+        // Older periods ended long ago and cannot be used any more; skip them to keep the run short
+        $endingFrom = (clone $today)->sub(new DateInterval('P1Y'));
+        foreach ($dao->getEntitlementsWithDaysLeft(array_keys($kindsByType), $endingFrom) as $entitlement) {
             $leaveTypeId = $entitlement->getLeaveType()->getId();
             $kind = $kindsByType[$leaveTypeId];
             $employee = $entitlement->getEmployee();

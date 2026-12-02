@@ -94,7 +94,7 @@ class LeaveAllocationServiceException extends Exception
      */
     public static function casualLeaveNotForVacation(): self
     {
-        return new self('Use EL. Casual leaves are not intended for that purpose.');
+        return new self('Please use EL if you want long duration leaves. Casual leaves are meant to be used for urgent work etc.');
     }
 
     /**

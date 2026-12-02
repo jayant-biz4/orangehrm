@@ -84,17 +84,23 @@ class SchemaUpdate
 
     private function createOptionalHolidayTable(): void
     {
-        if ($this->schemaHelper->tableExists([self::OPTIONAL_HOLIDAY_TABLE])) {
-            return;
+        if (!$this->schemaHelper->tableExists([self::OPTIONAL_HOLIDAY_TABLE])) {
+            $this->schemaHelper->createTable(self::OPTIONAL_HOLIDAY_TABLE)
+                ->addColumn('id', Types::INTEGER, ['Autoincrement' => true, 'Unsigned' => true])
+                ->addColumn('name', Types::STRING, ['Length' => 200])
+                ->addColumn('date', Types::DATE_MUTABLE)
+                ->addColumn('location_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->setPrimaryKey(['id'])
+                ->addIndex(['location_id', 'date'], self::OPTIONAL_HOLIDAY_INDEX)
+                ->create();
         }
-        $this->schemaHelper->createTable(self::OPTIONAL_HOLIDAY_TABLE)
-            ->addColumn('id', Types::INTEGER, ['Autoincrement' => true, 'Unsigned' => true])
-            ->addColumn('name', Types::STRING, ['Length' => 200])
-            ->addColumn('date', Types::DATE_MUTABLE)
-            ->addColumn('location_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
-            ->setPrimaryKey(['id'])
-            ->addIndex(['location_id', 'date'], self::OPTIONAL_HOLIDAY_INDEX)
-            ->create();
+        // Checked on its own: a run that failed after creating the table must still add it
+        $foreignKeys = $this->schemaHelper->getSchemaManager()->listTableForeignKeys(self::OPTIONAL_HOLIDAY_TABLE);
+        foreach ($foreignKeys as $foreignKey) {
+            if ($foreignKey->getName() === self::OPTIONAL_HOLIDAY_FOREIGN_KEY) {
+                return;
+            }
+        }
         $this->schemaHelper->addForeignKey(
             self::OPTIONAL_HOLIDAY_TABLE,
             new ForeignKeyConstraint(

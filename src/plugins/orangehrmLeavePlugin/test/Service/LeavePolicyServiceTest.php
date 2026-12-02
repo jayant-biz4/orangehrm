@@ -28,6 +28,8 @@ use OrangeHRM\Framework\Services;
 use OrangeHRM\Leave\Dao\LeavePolicyDao;
 use OrangeHRM\Leave\Dao\LeaveTypeDao;
 use OrangeHRM\Leave\Dto\LeaveParameterObject;
+use OrangeHRM\Leave\Dto\LeavePeriod;
+use OrangeHRM\Leave\Service\LeavePeriodService;
 use OrangeHRM\Leave\Exception\LeaveAllocationServiceException;
 use OrangeHRM\Leave\Service\LeavePolicyService;
 use OrangeHRM\Leave\Service\LeaveTypeService;
@@ -60,6 +62,8 @@ class LeavePolicyServiceTest extends KernelTestCase
     /** @var string[] */
     private array $optionalDates = [];
     private ?LeavePolicyDao $dao = null;
+    /** Leave period start (m-d); prod uses 01-02 */
+    private string $periodStart = '01-02';
 
     protected function setUp(): void
     {
@@ -67,6 +71,7 @@ class LeavePolicyServiceTest extends KernelTestCase
         $this->existing = [];
         $this->entitledDays = 1;
         $this->optionalDates = [];
+        $this->periodStart = '01-02';
         $this->employee = new Employee();
         $this->employee->setEmpNumber(self::EMP);
         $this->employee->setFirstName('Test');
@@ -106,7 +111,19 @@ class LeavePolicyServiceTest extends KernelTestCase
         $optionalHolidayService->method('getOptionalHolidayDatesForEmployee')
             ->willReturnCallback(fn () => $this->optionalDates);
 
+        $leavePeriodService = $this->getMockBuilder(LeavePeriodService::class)
+            ->onlyMethods(['getCurrentLeavePeriodByDate'])
+            ->getMock();
+        $leavePeriodService->method('getCurrentLeavePeriodByDate')->willReturnCallback(function (DateTime $date) {
+            $start = new DateTime($date->format('Y') . '-' . $this->periodStart);
+            if ($start > $date) {
+                $start->modify('-1 year');
+            }
+            return new LeavePeriod($start, (clone $start)->modify('+1 year -1 day'));
+        });
+
         $this->createKernelWithMockServices([
+            Services::LEAVE_PERIOD_SERVICE => $leavePeriodService,
             Services::WORK_SCHEDULE_SERVICE => $workScheduleService,
             Services::LEAVE_TYPE_SERVICE => $leaveTypeService,
             Services::EMPLOYEE_SERVICE => $employeeService,
@@ -180,7 +197,9 @@ class LeavePolicyServiceTest extends KernelTestCase
     private function expectVacationError(): void
     {
         $this->expectException(LeaveAllocationServiceException::class);
-        $this->expectExceptionMessage('Use EL. Casual leaves are not intended for that purpose.');
+        $this->expectExceptionMessage(
+            'Please use EL if you want long duration leaves. Casual leaves are meant to be used for urgent work etc.'
+        );
     }
 
     public function testCasualSingleDayAllowed(): void
@@ -327,8 +346,41 @@ class LeavePolicyServiceTest extends KernelTestCase
     {
         $this->employee->setBirthday(new DateTime('1990-12-05'));
         $this->expectException(LeaveAllocationServiceException::class);
-        $this->expectExceptionMessage('Birthday Leave can only be taken on 2026-12-07');
+        $this->expectExceptionMessage('Birthday Leave can only be taken on 2026-12-04, 2026-12-07');
+        $this->validate(self::BIRTHDAY, '2026-12-03');
+    }
+
+    public function testBirthdayOnWeekendAllowsFridayBefore(): void
+    {
+        $this->employee->setBirthday(new DateTime('1990-12-05'));
         $this->validate(self::BIRTHDAY, '2026-12-04');
+        $this->addToAssertionCount(1);
+    }
+
+    public function testBirthdayOnWorkingDayOnlyThatDay(): void
+    {
+        $this->employee->setBirthday(new DateTime('1990-12-08'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Birthday Leave can only be taken on 2026-12-08');
+        $this->validate(self::BIRTHDAY, '2026-12-07');
+    }
+
+    public function testBirthdayPriorDayNotInPreviousLeavePeriod(): void
+    {
+        // Calendar-year leave period: Friday 2027-12-31 belongs to the previous period
+        $this->periodStart = '01-01';
+        $this->employee->setBirthday(new DateTime('1990-01-01'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Birthday Leave can only be taken on 2028-01-03');
+        $this->validate(self::BIRTHDAY, '2027-12-31');
+    }
+
+    public function testBirthdayPriorDayInPreviousYear(): void
+    {
+        // 2028-01-01 is a Saturday: Friday 2027-12-31 is allowed
+        $this->employee->setBirthday(new DateTime('1990-01-01'));
+        $this->validate(self::BIRTHDAY, '2027-12-31');
+        $this->addToAssertionCount(1);
     }
 
     public function testBirthdayPushedIntoNextYear(): void

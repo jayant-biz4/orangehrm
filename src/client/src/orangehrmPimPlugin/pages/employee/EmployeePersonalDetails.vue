@@ -133,6 +133,7 @@
                 v-model="employee.marriageAnniversary"
                 :label="$t('pim.marriage_anniversary')"
                 :rules="rules.marriageAnniversary"
+                :disabled="!$can.update(`personal_sensitive_information`)"
               />
             </oxd-grid-item>
           </oxd-grid>

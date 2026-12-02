@@ -44,7 +44,7 @@ class OptionalHoliday
      * @ORM\Id
      * @ORM\GeneratedValue(strategy="AUTO")
      */
-    private int $id;
+    private ?int $id = null;
 
     /**
      * @var string
@@ -71,7 +71,7 @@ class OptionalHoliday
     /**
      * @return int
      */
-    public function getId(): int
+    public function getId(): ?int
     {
         return $this->id;
     }

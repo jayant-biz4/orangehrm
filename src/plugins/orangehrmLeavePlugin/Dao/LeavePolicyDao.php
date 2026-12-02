@@ -90,12 +90,14 @@ class LeavePolicyDao extends BaseDao
     }
 
     /**
-     * Non-deleted entitlements of the types with days left (no_of_days > days_used).
+     * Non-deleted entitlements of the types with days left (no_of_days > days_used) whose period ends
+     * on or after $endingFrom.
      *
      * @param int[] $leaveTypeIds
+     * @param DateTime $endingFrom
      * @return LeaveEntitlement[]
      */
-    public function getEntitlementsWithDaysLeft(array $leaveTypeIds): array
+    public function getEntitlementsWithDaysLeft(array $leaveTypeIds, DateTime $endingFrom): array
     {
         $q = $this->createQueryBuilder(LeaveEntitlement::class, 'entitlement');
         $q->innerJoin('entitlement.employee', 'employee')->addSelect('employee')
@@ -104,6 +106,8 @@ class LeavePolicyDao extends BaseDao
             ->andWhere('entitlement.deleted = :deleted')
             ->setParameter('deleted', false)
             ->andWhere('entitlement.noOfDays > entitlement.daysUsed')
+            ->andWhere('entitlement.toDate >= :endingFrom')
+            ->setParameter('endingFrom', $endingFrom)
             ->orderBy('entitlement.id');
         return $q->getQuery()->execute();
     }

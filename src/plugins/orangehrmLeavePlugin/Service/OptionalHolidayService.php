@@ -54,12 +54,10 @@ class OptionalHolidayService
      */
     public function validateOptionalHoliday(OptionalHoliday $optionalHoliday): ?string
     {
-        try {
-            $id = $optionalHoliday->getId();
-        } catch (\Error $e) {
-            $id = null; // new, id not assigned yet
-        }
-        $same = $this->getOptionalHolidayDao()->getSameDateOptionalHolidays($optionalHoliday->getDate(), $id);
+        $same = $this->getOptionalHolidayDao()->getSameDateOptionalHolidays(
+            $optionalHoliday->getDate(),
+            $optionalHoliday->getId()
+        );
         foreach ($same as $existing) {
             if ($optionalHoliday->getDecorator()->isOrgWide()
                 || $existing->getDecorator()->isOrgWide()
