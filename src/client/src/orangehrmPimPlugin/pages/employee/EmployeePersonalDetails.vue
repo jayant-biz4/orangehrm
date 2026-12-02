@@ -128,6 +128,13 @@
                 :options="maritalStatuses"
               />
             </oxd-grid-item>
+            <oxd-grid-item>
+              <date-input
+                v-model="employee.marriageAnniversary"
+                :label="$t('pim.marriage_anniversary')"
+                :rules="rules.marriageAnniversary"
+              />
+            </oxd-grid-item>
           </oxd-grid>
           <oxd-grid :cols="3" class="orangehrm-full-width-grid">
             <oxd-grid-item>
@@ -215,6 +222,7 @@ const employeeModel = {
   nationality: [],
   maritalStatus: [],
   birthday: '',
+  marriageAnniversary: '',
   gender: '',
   nickname: '',
   smoker: '',
@@ -280,6 +288,7 @@ export default {
         militaryService: [shouldNotExceedCharLength(30)],
         birthday: [validDateFormat(this.userDateFormat)],
         drivingLicenseExpiredDate: [validDateFormat(this.userDateFormat)],
+        marriageAnniversary: [validDateFormat(this.userDateFormat)],
       },
       maritalStatuses: [
         {id: 'Single', label: this.$t('pim.single')},
@@ -340,6 +349,7 @@ export default {
             gender: this.employee.gender,
             maritalStatus: this.employee.maritalStatus?.id,
             birthday: this.employee.birthday,
+            marriageAnniversary: this.employee.marriageAnniversary,
             nationalityId: this.employee.nationality?.id,
             ssnNumber: this.showSsnField ? this.employee.ssnNumber : undefined,
             sinNumber: this.showSinField ? this.employee.sinNumber : undefined,
