@@ -10,9 +10,11 @@ Company leave policy that OrangeHRM does not enforce today:
 1. **Casual leave is not for vacations.** At most 2 casual days per calendar month, at most 2
    consecutive working days, and never two casual days with only weekend or holidays between them
    (Fri + next Mon), whether in one request or across requests.
-2. **Birthday, marriage anniversary and work anniversary leave are dated.** They can be taken only on
+2. **Birthday and marriage anniversary leave are dated.** They can be taken only on
    the day itself, or the working day before or after it when the day is a weekend or holiday. Unused balance
-   lapses once that day has passed.
+   lapses once that day has passed (lapse on hold). **Work anniversary leave** (credited at 5, 10 and 15
+   years) can be taken on any day from that anniversary until the day before the next one, and carries
+   over the year boundary until then (decided 2026-12-02).
 3. **Optional holiday leave** can be taken only on declared optional holidays, which OrangeHRM does
    not store today (the Teams bot reads them from a calendar document).
 
@@ -81,9 +83,8 @@ anniversary `joined_date`.
 
 - **Eligible day** for an occurrence: the month/day in that year (29 Feb → 28 Feb in a non-leap
   year), moved forward to the next working day if it is not a working day. When it is not a working day, the working day before it is allowed too, if it lies in the same leave period (decided 2026-12-02).
-- **Window**: birthday and marriage anniversary: the eligible day. Work anniversary: the first N
-  working days from the eligible day, where N is the employee's entitlement days of that type for
-  the period holding the occurrence (1, 3 or 5), at least 1.
+- **Window**: birthday and marriage anniversary: the eligible day. Work anniversary: not windowed
+  here, see rule 2 (setting `leave.policy.work_anniversary_milestone_years`, seeded `5,10,15`).
 - **Apply rule (D1)**: every leave day of the request must lie in the window of the occurrence in
   the leave date's year, or of the previous year's occurrence (a 31 Dec birthday on a Saturday moves
   to 2 Jan). Message: `<Leave type> can only be taken on <window>`.

@@ -13,7 +13,7 @@ when it is assigned (admin or supervisor), with the same rules for both:
 | Casual Leave | At most 2 casual days in a row | `Please use EL if you want long duration leaves. Casual leaves are meant to be used for urgent work etc.` |
 | Casual Leave | No casual leave on both sides of a weekend or holiday (for example Friday + the following Monday), whether in one request or in two | same |
 | Birthday / Marriage Anniversary Leave | Only on the day itself; if that day is a weekend or full-day holiday, on the working day before it or the working day after it | `<Leave type> can only be taken on <date>` |
-| Work Anniversary Leave | The first N working days from the anniversary (moved forward like above), N = the days entitled for that anniversary (1, 3 or 5); plus the working day before it when the anniversary is a weekend or holiday | same, listing the days |
+| Work Anniversary Leave | Any day from a milestone work anniversary (5, 10, 15 years) until the day before the next anniversary. Unused days carry over at year start until then. | `Work Anniversary Leave can only be taken from <anniversary> to <day before next>` |
 | Optional Holiday | Only on a declared optional holiday for the employee (org-wide or their location) | `Optional Holiday leave can only be taken on a declared optional holiday` |
 
 Details:
@@ -34,8 +34,10 @@ Details:
   details (data group `personal_sensitive_information`: Admin, and Supervisor for subordinates; not ESS
   for themselves). The personal details API ignores these two fields from other users, so employees
   cannot move their own dates to suit a leave.
-- 29 Feb becomes 28 Feb in non-leap years. The joining year (or wedding year) itself is not an
-  anniversary.
+- 29 Feb becomes 28 Feb in non-leap years. The wedding year itself is not an anniversary.
+- Work Anniversary: milestones come from `leave.policy.work_anniversary_milestone_years` and must match
+  the hr-automation credit job. Days credited a week early still cannot be taken before the
+  anniversary. Expired days left in the balance cannot be taken; hr-automation stops carrying them.
 - An employee without the date on record gets `<Leave type>: no <date of birth | marriage anniversary
   | joined date> on record`.
 
@@ -44,8 +46,8 @@ Details:
 **On hold (decided 2026-12-02): not scheduled.** The date rules already stop the leave being taken on
 any other day, so an unused balance just sits until its period ends. The command is kept for later.
 
-`php bin/console orangehrm:leave:lapse-dated-leave [--dry-run] [--date=Y-m-d]` finds birthday,
-marriage anniversary and work anniversary entitlements with days left whose window (in the
+`php bin/console orangehrm:leave:lapse-dated-leave [--dry-run] [--date=Y-m-d]` finds birthday and
+marriage anniversary entitlements with days left whose window (in the
 entitlement period) has passed. It sets `no_of_days` to the days used and appends
 `Lapsed <date>: <n> day(s)` to the note. "Days used" is the larger of `days_used` and the leave
 actually linked to the entitlement (pending, scheduled or taken), so a drifted `days_used` cannot make
@@ -96,6 +98,7 @@ The PUT `/api/v2/pim/employees/{empNumber}/personal-details` changes the field o
 | `leave.policy.birthday_leave_type_id` | id of "Birthday Leave" (prod: 9) |
 | `leave.policy.marriage_anniversary_leave_type_id` | id of "Marriage Anniversary Leave" (prod: 10) |
 | `leave.policy.work_anniversary_leave_type_id` | id of "Work Anniversary Leave" (prod: 14) |
+| `leave.policy.work_anniversary_milestone_years` | `5,10,15` (years of service with a credit) |
 
 An empty value turns that rule off. Seeding happens once; later changes are kept. To turn the optional
 holiday rule off until HR has entered this year's optional holidays:
@@ -110,6 +113,7 @@ UPDATE hs_hr_config SET value = '' WHERE name = 'leave.policy.optional_leave_typ
    switched off (above). Otherwise every Optional Holiday request is refused.
 2. **hr-automation must switch the marriage anniversary job to `emp_marriage_anniversary` in the same
    release.** After the migration the licence field is empty, so the old job would credit no one.
+   The same branch stops the year-start carry-over from carrying expired work anniversary leave.
 3. **Back up the database.**
 4. **Deploy the code, then create the schema.** The instance is already at 5.9.1, so the upgrader will
    not run the fork step:
