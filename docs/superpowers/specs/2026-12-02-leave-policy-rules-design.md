@@ -11,7 +11,7 @@ Company leave policy that OrangeHRM does not enforce today:
    consecutive working days, and never two casual days with only weekend or holidays between them
    (Fri + next Mon), whether in one request or across requests.
 2. **Birthday, marriage anniversary and work anniversary leave are dated.** They can be taken only on
-   the day itself, or the next working day when the day is a weekend or holiday. Unused balance
+   the day itself, or the working day before or after it when the day is a weekend or holiday. Unused balance
    lapses once that day has passed.
 3. **Optional holiday leave** can be taken only on declared optional holidays, which OrangeHRM does
    not store today (the Teams bot reads them from a calendar document).
@@ -68,7 +68,7 @@ casual leave in a window around them:
 | # | Rule | Message |
 |---|---|---|
 | C1 | For each calendar month (of the leave date): existing + requested length ≤ 2 days | `Casual leave is limited to 2 days per month` |
-| C2 | Order all casual dates. Two dates are *linked* when no working day lies between them. A chain of linked dates may have at most 2 dates. | `Use EL. Casual leaves are not intended for that purpose.` |
+| C2 | Order all casual dates. Two dates are *linked* when no working day lies between them. A chain of linked dates may have at most 2 dates. | `Please use EL if you want long duration leaves. Casual leaves are meant to be used for urgent work etc.` |
 | C3 | Two linked dates must be calendar-adjacent (a weekend or holiday between them is not allowed). | same as C2 |
 
 Half days count by length for C1 and as one date for C2/C3. Mon + Fri of the same week are not
@@ -80,7 +80,7 @@ Source dates: birthday `emp_birthday`; marriage anniversary new `emp_marriage_an
 anniversary `joined_date`.
 
 - **Eligible day** for an occurrence: the month/day in that year (29 Feb → 28 Feb in a non-leap
-  year), moved forward to the next working day if it is not a working day.
+  year), moved forward to the next working day if it is not a working day. When it is not a working day, the working day before it is allowed too, if it lies in the same leave period (decided 2026-12-02).
 - **Window**: birthday and marriage anniversary: the eligible day. Work anniversary: the first N
   working days from the eligible day, where N is the employee's entitlement days of that type for
   the period holding the occurrence (1, 3 or 5), at least 1.

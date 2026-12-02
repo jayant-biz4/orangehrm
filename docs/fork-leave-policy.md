@@ -10,10 +10,10 @@ when it is assigned (admin or supervisor), with the same rules for both:
 | Leave type | Rule | Message shown |
 |---|---|---|
 | Casual Leave | At most 2 days per calendar month, counted by the month of each leave date (half days count 0.5) | `Casual leave is limited to 2 days per month` |
-| Casual Leave | At most 2 casual days in a row | `Use EL. Casual leaves are not intended for that purpose.` |
+| Casual Leave | At most 2 casual days in a row | `Please use EL if you want long duration leaves. Casual leaves are meant to be used for urgent work etc.` |
 | Casual Leave | No casual leave on both sides of a weekend or holiday (for example Friday + the following Monday), whether in one request or in two | same |
-| Birthday / Marriage Anniversary Leave | Only on the day itself; if that day is a weekend or full-day holiday, only on the next working day | `<Leave type> can only be taken on <date>` |
-| Work Anniversary Leave | The first N working days from the anniversary (moved like above), N = the days entitled for that anniversary (1, 3 or 5) | same, listing the days |
+| Birthday / Marriage Anniversary Leave | Only on the day itself; if that day is a weekend or full-day holiday, on the working day before it or the working day after it | `<Leave type> can only be taken on <date>` |
+| Work Anniversary Leave | The first N working days from the anniversary (moved forward like above), N = the days entitled for that anniversary (1, 3 or 5); plus the working day before it when the anniversary is a weekend or holiday | same, listing the days |
 | Optional Holiday | Only on a declared optional holiday for the employee (org-wide or their location) | `Optional Holiday leave can only be taken on a declared optional holiday` |
 
 Details:
@@ -25,8 +25,15 @@ Details:
   limit.
 - Only casual-leave chains that touch the new request are checked, so old leave that breaks the rules
   does not block unrelated new requests.
-- A dated leave may also use last year's occurrence: a birthday on Sat 31 Dec can be taken on the
-  first working day of January.
+- A dated leave may also use last year's or next year's occurrence: a birthday on Sat 31 Dec can be
+  taken on the first working day of January, and one on Sat 1 Jan on Fri 31 Dec.
+- The working day *before* is allowed only when it is in the same leave period as the birthday or
+  anniversary, because the leave would otherwise draw on (and lapse with) the other period's
+  entitlement.
+- Birthday and marriage anniversary can be changed only by users allowed to edit sensitive personal
+  details (data group `personal_sensitive_information`: Admin, and Supervisor for subordinates; not ESS
+  for themselves). The personal details API ignores these two fields from other users, so employees
+  cannot move their own dates to suit a leave.
 - 29 Feb becomes 28 Feb in non-leap years. The joining year (or wedding year) itself is not an
   anniversary.
 - An employee without the date on record gets `<Leave type>: no <date of birth | marriage anniversary
@@ -39,7 +46,9 @@ marriage anniversary and work anniversary entitlements with days left whose wind
 entitlement period) has passed. It sets `no_of_days` to the days used and appends
 `Lapsed <date>: <n> day(s)` to the note. "Days used" is the larger of `days_used` and the leave
 actually linked to the entitlement (pending, scheduled or taken), so a drifted `days_used` cannot make
-the balance negative. It is safe to run repeatedly. Run it daily from cron, after the hr-automation
+the balance negative. Only entitlements whose period ended within the last year are looked at. There is no grace
+period: a backdated request made after the lapse fails on balance. It is safe to run repeatedly. Run it
+daily from cron, after the hr-automation
 crediting job:
 
 ```cron
