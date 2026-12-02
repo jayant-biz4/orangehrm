@@ -41,6 +41,9 @@ Details:
 
 ### Lapse of birthday and anniversary leave
 
+**On hold (decided 2026-12-02): not scheduled.** The date rules already stop the leave being taken on
+any other day, so an unused balance just sits until its period ends. The command is kept for later.
+
 `php bin/console orangehrm:leave:lapse-dated-leave [--dry-run] [--date=Y-m-d]` finds birthday,
 marriage anniversary and work anniversary entitlements with days left whose window (in the
 entitlement period) has passed. It sets `no_of_days` to the days used and appends
@@ -116,8 +119,8 @@ UPDATE hs_hr_config SET value = '' WHERE name = 'leave.policy.optional_leave_typ
    is safe to run any number of times. It needs a database user that can CREATE and ALTER.
    (Upgrading from 5.9 or earlier: the upgrader runs it as the last step of `'5.9.1'`.)
 5. **Clear the cache:** `php bin/console cache:clear`, then `php bin/console orm:generate-proxies`.
-6. **Lapse:** run `php bin/console orangehrm:leave:lapse-dated-leave --dry-run`, check the list with
-   HR, then run it without `--dry-run` and add the cron line.
+6. **Lapse:** on hold, skip. (When enabled: run `php bin/console orangehrm:leave:lapse-dated-leave
+   --dry-run`, check the list with HR, then run it without `--dry-run` and add the cron line.)
 
 The compiled frontend (`web/dist`) is committed, so no frontend build is needed.
 

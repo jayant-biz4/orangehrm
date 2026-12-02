@@ -89,7 +89,7 @@ anniversary `joined_date`.
   to 2 Jan). Message: `<Leave type> can only be taken on <window>`.
 - **D2**: missing source date (no birthday / no anniversary on record) → `<Leave type>: no <date
   name> on record`.
-- **Lapse (D3)**: console command `orangehrm:leave:lapse-dated-leave [--dry-run] [--date=Y-m-d]`.
+- **Lapse (D3), on hold (2026-12-02, not scheduled)**: console command `orangehrm:leave:lapse-dated-leave [--dry-run] [--date=Y-m-d]`.
   For each non-deleted entitlement of the three types whose period contains an occurrence whose
   window ended before today and that still has `no_of_days − days_used > 0`: set
   `no_of_days = days_used` and append `Lapsed <today>: <n> day(s)` to the note. Run daily from cron.
