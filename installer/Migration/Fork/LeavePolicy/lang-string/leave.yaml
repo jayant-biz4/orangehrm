@@ -1,0 +1,16 @@
+langStrings:
+  -
+    value: 'Optional Holidays'
+    unitId: optional_holidays
+  -
+    value: 'Add Optional Holiday'
+    unitId: add_optional_holiday
+  -
+    value: 'Edit Optional Holiday'
+    unitId: edit_optional_holiday
+  -
+    value: 'An optional holiday already exists on this date for this location or for all locations'
+    unitId: optional_holiday_date_clash
+  -
+    value: 'Optional'
+    unitId: optional_holiday_tag

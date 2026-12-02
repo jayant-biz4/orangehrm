@@ -1,0 +1,12 @@
+'Optional Holidays':
+  module: leave
+  url: viewOptionalHolidays
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+
+'Save Optional Holiday':
+  module: leave
+  url: saveOptionalHolidays
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+  menuConfigurator: OrangeHRM\Leave\Menu\OptionalHolidayMenuConfigurator

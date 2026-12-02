@@ -78,4 +78,46 @@ class LeaveAllocationServiceException extends Exception
     {
         return new self("Cannot Assign Leave Beyond $endDate");
     }
+
+    // Fork patch (leave policy rules), see docs/fork-leave-policy.md
+
+    /**
+     * @return static
+     */
+    public static function casualLeaveMonthlyLimitExceeded(int $maxDays): self
+    {
+        return new self("Casual leave is limited to $maxDays days per month");
+    }
+
+    /**
+     * @return static
+     */
+    public static function casualLeaveNotForVacation(): self
+    {
+        return new self('Use EL. Casual leaves are not intended for that purpose.');
+    }
+
+    /**
+     * @return static
+     */
+    public static function datedLeaveOutsideWindow(string $leaveTypeName, string $window): self
+    {
+        return new self("$leaveTypeName can only be taken on $window");
+    }
+
+    /**
+     * @return static
+     */
+    public static function datedLeaveSourceDateMissing(string $leaveTypeName, string $dateName): self
+    {
+        return new self("$leaveTypeName: no $dateName on record");
+    }
+
+    /**
+     * @return static
+     */
+    public static function optionalLeaveNotOnOptionalHoliday(): self
+    {
+        return new self('Optional Holiday leave can only be taken on a declared optional holiday');
+    }
 }

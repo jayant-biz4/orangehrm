@@ -71,11 +71,11 @@
     </oxd-table-filter>
     <br />
     <div class="orangehrm-paper-container">
-      <table-header :total="total" :loading="isLoading"></table-header>
+      <table-header :total="rowTotal" :loading="isLoading"></table-header>
       <div class="orangehrm-container">
         <oxd-card-table
           :headers="headers"
-          :items="items?.data"
+          :items="rows"
           :selectable="false"
           :clickable="false"
           :loading="isLoading"
@@ -161,9 +161,31 @@ export default {
           day: formatDate(date, 'EEEE', {locale}),
           length: item.lengthName,
           appliesTo: item.location?.name ?? t('leave.org_wide'),
+          sortKey: item.date,
         };
       });
     };
+
+    // Fork patch (leave policy): optional holidays listed alongside, tagged "Optional"
+    const optionalHttp = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/leave/optional-holidays',
+    );
+    const optionalItems = ref([]);
+    const loadOptional = () =>
+      optionalHttp
+        .getAll(serializedFilters.value)
+        .then(({data}) => {
+          optionalItems.value = dataNormalizer(data.data).map((item) => ({
+            ...item,
+            id: `optional-${item.id}`,
+            length: t('leave.optional_holiday_tag'),
+          }));
+        })
+        .catch(() => {
+          optionalItems.value = [];
+        });
+    loadOptional();
 
     const http = new APIService(
       window.appGlobal.baseUrl,
@@ -174,8 +196,18 @@ export default {
       normalizer: dataNormalizer,
     });
 
+    const rows = computed(() =>
+      [...(response.value?.data ?? []), ...optionalItems.value].sort((a, b) =>
+        a.sortKey.localeCompare(b.sortKey),
+      ),
+    );
+    const rowTotal = computed(() => total.value + optionalItems.value.length);
+
     return {
       total,
+      rows,
+      rowTotal,
+      loadOptional,
       isLoading,
       execQuery,
       items: response,
@@ -221,7 +253,7 @@ export default {
 
   methods: {
     async filterItems() {
-      await this.execQuery();
+      await Promise.all([this.execQuery(), this.loadOptional()]);
     },
     async onReset() {
       // Wait for the form's own reset to settle, then restore the defaults
@@ -230,7 +262,7 @@ export default {
       this.filters.toDate = this.leavePeriod.endDate;
       this.filters.location = this.defaultLocation();
       await nextTick();
-      await this.execQuery();
+      await Promise.all([this.execQuery(), this.loadOptional()]);
     },
   },
 };

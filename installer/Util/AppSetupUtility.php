@@ -83,6 +83,8 @@ class AppSetupUtility
             \OrangeHRM\Installer\Migration\Fork\ClientCredentials\Migration::class,
             // Fork patch, see docs/fork-location-holidays.md
             \OrangeHRM\Installer\Migration\Fork\LocationHolidays\Migration::class,
+            // Fork patch, see docs/fork-leave-policy.md
+            \OrangeHRM\Installer\Migration\Fork\LeavePolicy\Migration::class,
         ],
     ];
 

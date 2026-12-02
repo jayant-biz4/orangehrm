@@ -30,6 +30,9 @@ import Holiday from './pages/configure/holiday/Holiday.vue';
 import HolidayEmployeeList from './pages/holiday/HolidayEmployeeList.vue';
 import SaveHoliday from './pages/configure/holiday/SaveHoliday.vue';
 import EditHoliday from './pages/configure/holiday/EditHoliday.vue';
+// Fork patch (leave policy)
+import OptionalHoliday from './pages/configure/optionalHoliday/OptionalHoliday.vue';
+import SaveOptionalHoliday from './pages/configure/optionalHoliday/SaveOptionalHoliday.vue';
 import LeaveList from './pages/LeaveList.vue';
 import LeaveRequest from './pages/LeaveRequest.vue';
 import MyLeaveList from './pages/MyLeaveList.vue';
@@ -52,6 +55,8 @@ export default {
   'holiday-employee-list': HolidayEmployeeList,
   'holiday-save': SaveHoliday,
   'holiday-edit': EditHoliday,
+  'optional-holiday-list': OptionalHoliday,
+  'optional-holiday-save': SaveOptionalHoliday,
   'leave-list': LeaveList,
   'leave-view-request': LeaveRequest,
   'my-leave-list': MyLeaveList,
