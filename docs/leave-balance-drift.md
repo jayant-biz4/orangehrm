@@ -98,7 +98,7 @@ Common issues:
    subtract only what was linked.
 2. **Make credits idempotent:** compute the target and *set* it, or record what was credited.
    - Optional (`/current-optional-leave`): `no_of_days = 2` when the row exists, insert when it
-     doesn't. (Change prepared in hr-automation, see §6.)
+     doesn't. (Done on a branch, see §6.)
    - Casual: key each credit by quarter, for example a note `Casual Q2 2026` checked before adding.
    - Birthday/anniversary: skip when an entitlement of that type already exists for that period with
      a note for this year's occurrence.
@@ -168,5 +168,7 @@ Proposed order:
 - OrangeHRM branch `feat/leave-policy-rules` (not deployed): casual limits, birthday/anniversary windows
   and lapse, optional holidays with an admin page, and the marriage anniversary field. See
   `docs/fork-leave-policy.md`.
-- hr-automation (to be done on a branch, not deployed): optional leave credit made idempotent, and the
-  marriage anniversary job switched to `emp_marriage_anniversary`.
+- hr-automation branch `fix/optional-leave-anniversary-column` (not deployed): optional leave credit
+  is idempotent (raises to 2, never adds again). All four marriage-anniversary readers (credit job,
+  anniversary leave apply, anniversary alert, missing-data Excel) read `emp_marriage_anniversary`.
+  Must deploy together with the OrangeHRM branch.
