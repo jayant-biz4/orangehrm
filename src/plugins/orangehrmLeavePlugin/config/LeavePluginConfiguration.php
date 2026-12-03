@@ -18,12 +18,14 @@
  */
 
 use OrangeHRM\Core\Traits\EventDispatcherTrait;
+use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Leave\Command\LeaveAuditSchemaCommand;
 use OrangeHRM\Leave\Command\LocationHolidaysSchemaCommand;
 use OrangeHRM\Leave\Service\HolidayService;
 use OrangeHRM\Leave\Service\LeaveConfigurationService;
@@ -33,6 +35,7 @@ use OrangeHRM\Leave\Service\LeaveRequestService;
 use OrangeHRM\Leave\Service\LeaveTypeService;
 use OrangeHRM\Leave\Service\WorkScheduleService;
 use OrangeHRM\Leave\Service\WorkWeekService;
+use OrangeHRM\Leave\Subscriber\LeaveAuditListener;
 use OrangeHRM\Leave\Subscriber\LeaveEventSubscriber;
 use OrangeHRM\Leave\Subscriber\LeaveWebhookSubscriber;
 
@@ -40,6 +43,7 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
 {
     use ServiceContainerTrait;
     use EventDispatcherTrait;
+    use EntityManagerHelperTrait;
 
     /**
      * @inheritDoc
@@ -82,6 +86,8 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
         $this->getEventDispatcher()->addSubscriber(new LeaveEventSubscriber());
         // Fork patch (webhooks)
         $this->getEventDispatcher()->addSubscriber(new LeaveWebhookSubscriber());
+        // Fork patch (leave audit)
+        LeaveAuditListener::register($this->getEntityManager());
     }
 
     /**
@@ -91,5 +97,7 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
     {
         // Fork patch (location-based holidays)
         $console->add(new LocationHolidaysSchemaCommand());
+        // Fork patch (leave audit)
+        $console->add(new LeaveAuditSchemaCommand());
     }
 }

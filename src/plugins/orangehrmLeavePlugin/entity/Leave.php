@@ -134,6 +134,20 @@ class Leave
     private int $durationType = 0;
 
     /**
+     * Fork patch (leave audit): ohrm_user.id; set by LeaveAuditListener
+     *
+     * @ORM\Column(name="created_by", type="integer", nullable=true)
+     */
+    private ?int $createdBy = null;
+
+    /**
+     * Fork patch (leave audit): ohrm_user.id; set by LeaveAuditListener
+     *
+     * @ORM\Column(name="updated_by", type="integer", nullable=true)
+     */
+    private ?int $updatedBy = null;
+
+    /**
      * @var Collection|LeaveLeaveEntitlement[]
      *
      * @ORM\OneToMany(targetEntity="OrangeHRM\Entity\LeaveLeaveEntitlement", mappedBy="leave")
@@ -319,5 +333,25 @@ class Leave
     public function setDurationType(int $durationType): void
     {
         $this->durationType = $durationType;
+    }
+
+    public function getCreatedBy(): ?int
+    {
+        return $this->createdBy;
+    }
+
+    public function setCreatedBy(?int $createdBy): void
+    {
+        $this->createdBy = $createdBy;
+    }
+
+    public function getUpdatedBy(): ?int
+    {
+        return $this->updatedBy;
+    }
+
+    public function setUpdatedBy(?int $updatedBy): void
+    {
+        $this->updatedBy = $updatedBy;
     }
 }
