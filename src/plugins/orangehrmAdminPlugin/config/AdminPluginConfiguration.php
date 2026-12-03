@@ -17,18 +17,30 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+use OrangeHRM\Admin\Command\DeliverWebhooksCommand;
+use OrangeHRM\Admin\Command\WebhookAllowlistCommand;
+use OrangeHRM\Admin\Command\WebhookSchemaCommand;
 use OrangeHRM\Admin\Service\CompanyStructureService;
 use OrangeHRM\Admin\Service\CountryService;
 use OrangeHRM\Admin\Service\LocalizationService;
 use OrangeHRM\Admin\Service\PayGradeService;
 use OrangeHRM\Admin\Service\UserService;
+use OrangeHRM\Admin\Service\WebhookService;
 use OrangeHRM\Admin\Service\WorkShiftService;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
+use OrangeHRM\Framework\Console\Console;
+use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
+use OrangeHRM\Framework\Console\Scheduling\CommandInfo;
+use OrangeHRM\Framework\Console\Scheduling\Schedule;
+use OrangeHRM\Framework\Console\Scheduling\SchedulerConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
 
-class AdminPluginConfiguration implements PluginConfigurationInterface
+class AdminPluginConfiguration implements
+    PluginConfigurationInterface,
+    ConsoleConfigurationInterface,
+    SchedulerConfigurationInterface
 {
     use ServiceContainerTrait;
 
@@ -61,5 +73,27 @@ class AdminPluginConfiguration implements PluginConfigurationInterface
             Services::LOCALIZATION_SERVICE,
             LocalizationService::class
         );
+        // Fork patch (webhooks)
+        $this->getContainer()->register(WebhookService::SERVICE_ID, WebhookService::class);
+    }
+
+    /**
+     * Fork patch (webhooks)
+     * @inheritDoc
+     */
+    public function registerCommands(Console $console): void
+    {
+        $console->add(new DeliverWebhooksCommand());
+        $console->add(new WebhookAllowlistCommand());
+        $console->add(new WebhookSchemaCommand());
+    }
+
+    /**
+     * Fork patch (webhooks): needs the `orangehrm:run-schedule` cron line (every minute)
+     * @inheritDoc
+     */
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->add(new CommandInfo('orangehrm:webhooks:deliver'))->cron('* * * * *');
     }
 }

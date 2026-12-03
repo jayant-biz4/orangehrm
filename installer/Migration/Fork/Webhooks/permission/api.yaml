@@ -1,0 +1,44 @@
+apiv2_admin_webhooks:
+  description: 'API-v2 Admin - Webhooks'
+  api: OrangeHRM\Admin\Api\WebhookAPI
+  module: admin
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+apiv2_admin_webhook_deliveries:
+  description: 'API-v2 Admin - Webhook Deliveries'
+  api: OrangeHRM\Admin\Api\WebhookDeliveryAPI
+  module: admin
+  allowed:
+    read: true
+    create: false
+    update: true
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }
+apiv2_admin_webhook_test:
+  description: 'API-v2 Admin - Webhook Test'
+  api: OrangeHRM\Admin\Api\WebhookTestAPI
+  module: admin
+  allowed:
+    read: false
+    create: true
+    update: false
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: false, create: true, update: false, delete: false } }
+apiv2_admin_webhook_settings:
+  description: 'API-v2 Admin - Webhook Settings'
+  api: OrangeHRM\Admin\Api\WebhookSettingsAPI
+  module: admin
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }

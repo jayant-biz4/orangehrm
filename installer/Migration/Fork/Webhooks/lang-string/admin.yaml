@@ -1,0 +1,94 @@
+langStrings:
+  -
+    value: 'Webhooks'
+    unitId: webhooks
+  -
+    value: 'Add Webhook'
+    unitId: add_webhook
+  -
+    value: 'Edit Webhook'
+    unitId: edit_webhook
+  -
+    value: 'URL'
+    unitId: webhook_url
+  -
+    value: 'Events'
+    unitId: webhook_events
+  -
+    value: 'Secret Header Name'
+    unitId: webhook_secret_header
+  -
+    value: 'Secret'
+    unitId: webhook_secret
+  -
+    value: 'Leave empty to keep the current secret'
+    unitId: webhook_secret_keep
+  -
+    value: 'Generate'
+    unitId: webhook_generate_secret
+  -
+    value: 'Enable Webhook'
+    unitId: webhook_enable
+  -
+    value: 'Send Test'
+    unitId: webhook_send_test
+  -
+    value: 'Test delivered'
+    unitId: webhook_test_sent
+  -
+    value: 'Test failed'
+    unitId: webhook_test_failed
+  -
+    value: 'Deliveries'
+    unitId: webhook_deliveries
+  -
+    value: 'Delivery Log'
+    unitId: webhook_delivery_log
+  -
+    value: 'Event'
+    unitId: webhook_event
+  -
+    value: 'Attempts'
+    unitId: webhook_attempts
+  -
+    value: 'Response'
+    unitId: webhook_response
+  -
+    value: 'Resend'
+    unitId: webhook_resend
+  -
+    value: 'Allowed Hosts'
+    unitId: webhook_allowed_hosts
+  -
+    value: 'No hosts are allowed yet. A server administrator must add them with: php bin/console orangehrm:webhooks:allowlist add <host>'
+    unitId: webhook_allowlist_empty
+  -
+    value: 'Webhooks can only call these hosts. Change them on the server with: php bin/console orangehrm:webhooks:allowlist'
+    unitId: webhook_allowlist_help
+  -
+    value: 'This host is not in the allowed hosts list'
+    unitId: webhook_host_not_allowed
+  -
+    value: 'This URL does not use HTTPS: the secret is sent unencrypted'
+    unitId: webhook_http_warning
+  -
+    value: 'Use letters, digits and hyphens only'
+    unitId: webhook_invalid_header
+  -
+    value: 'Should be at least 16 characters'
+    unitId: webhook_secret_min_length
+  -
+    value: 'Pending'
+    unitId: webhook_status_pending
+  -
+    value: 'Delivered'
+    unitId: webhook_status_success
+  -
+    value: 'Failed'
+    unitId: webhook_status_failed
+  -
+    value: 'Payload'
+    unitId: webhook_payload
+  -
+    value: 'Next Attempt'
+    unitId: webhook_next_attempt

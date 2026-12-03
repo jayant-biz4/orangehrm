@@ -34,6 +34,7 @@ use OrangeHRM\Leave\Service\LeaveTypeService;
 use OrangeHRM\Leave\Service\WorkScheduleService;
 use OrangeHRM\Leave\Service\WorkWeekService;
 use OrangeHRM\Leave\Subscriber\LeaveEventSubscriber;
+use OrangeHRM\Leave\Subscriber\LeaveWebhookSubscriber;
 
 class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleConfigurationInterface
 {
@@ -79,6 +80,8 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
         );
 
         $this->getEventDispatcher()->addSubscriber(new LeaveEventSubscriber());
+        // Fork patch (webhooks)
+        $this->getEventDispatcher()->addSubscriber(new LeaveWebhookSubscriber());
     }
 
     /**
