@@ -22,9 +22,13 @@ use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
+use OrangeHRM\Framework\Console\Scheduling\CommandInfo;
+use OrangeHRM\Framework\Console\Scheduling\Schedule;
+use OrangeHRM\Framework\Console\Scheduling\SchedulerConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Leave\Command\LeaveAuditBackfillCommand;
 use OrangeHRM\Leave\Command\LeaveAuditSchemaCommand;
 use OrangeHRM\Leave\Command\LocationHolidaysSchemaCommand;
 use OrangeHRM\Leave\Service\HolidayService;
@@ -39,7 +43,10 @@ use OrangeHRM\Leave\Subscriber\LeaveAuditListener;
 use OrangeHRM\Leave\Subscriber\LeaveEventSubscriber;
 use OrangeHRM\Leave\Subscriber\LeaveWebhookSubscriber;
 
-class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleConfigurationInterface
+class LeavePluginConfiguration implements
+    PluginConfigurationInterface,
+    ConsoleConfigurationInterface,
+    SchedulerConfigurationInterface
 {
     use ServiceContainerTrait;
     use EventDispatcherTrait;
@@ -99,5 +106,16 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
         $console->add(new LocationHolidaysSchemaCommand());
         // Fork patch (leave audit)
         $console->add(new LeaveAuditSchemaCommand());
+        $console->add(new LeaveAuditBackfillCommand());
+    }
+
+    /**
+     * Fork patch (leave audit): fill audit columns of leave rows written outside OrangeHRM (direct
+     * SQL). Needs the `orangehrm:run-schedule` cron line.
+     * @inheritDoc
+     */
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->add(new CommandInfo('orangehrm:leave:audit-backfill'))->cron('17 * * * *');
     }
 }

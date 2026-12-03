@@ -27,6 +27,7 @@ use Doctrine\ORM\Events;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
 use OrangeHRM\Entity\Leave;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Installer\Migration\Fork\LeaveAudit\Backfill;
 use Throwable;
 
 /**
@@ -44,6 +45,8 @@ class LeaveAuditListener
 
     /** @var array<array{0: Leave, 1: int|null, 2: int, 3: int|null}> leave, old status, new status, user */
     private array $pending = [];
+
+    private ?int $systemUserId = null;
 
     public static function register(EntityManagerInterface $entityManager): void
     {
@@ -69,7 +72,7 @@ class LeaveAuditListener
             if (!$entity instanceof Leave) {
                 continue;
             }
-            $userId ??= $this->getUserId();
+            $userId ??= $this->getUserId($entityManager);
             $metadata ??= $entityManager->getClassMetadata(Leave::class);
             $entity->setCreatedBy($userId);
             $entity->setUpdatedBy($userId);
@@ -85,7 +88,7 @@ class LeaveAuditListener
             if (empty($changeSet)) {
                 continue;
             }
-            $userId ??= $this->getUserId();
+            $userId ??= $this->getUserId($entityManager);
             $metadata ??= $entityManager->getClassMetadata(Leave::class);
             $entity->setUpdatedBy($userId);
             $unitOfWork->recomputeSingleEntityChangeSet($metadata, $entity);
@@ -133,18 +136,22 @@ class LeaveAuditListener
     }
 
     /**
-     * Logged-in user (web or API token); null for console, cron and anything else without a user
+     * Logged-in user (web or API token); the system user (see Backfill::findSystemUserId()) for
+     * console, cron and anything else without a user
      */
-    private function getUserId(): ?int
+    private function getUserId(EntityManagerInterface $entityManager): ?int
     {
         try {
             $container = $this->getContainer();
-            if (!$container->has(Services::AUTH_USER)) {
-                return null;
+            if ($container->has(Services::AUTH_USER)) {
+                $userId = $container->get(Services::AUTH_USER)->getUserId();
+                if ($userId !== null) {
+                    return $userId;
+                }
             }
-            return $container->get(Services::AUTH_USER)->getUserId();
         } catch (Throwable $e) {
-            return null;
+            // No session (console, cron)
         }
+        return $this->systemUserId ??= Backfill::findSystemUserId($entityManager->getConnection());
     }
 }

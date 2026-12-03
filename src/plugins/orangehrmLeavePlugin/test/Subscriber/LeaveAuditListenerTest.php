@@ -40,6 +40,34 @@ use OrangeHRM\Tests\Util\TestDataService;
 class LeaveAuditListenerTest extends KernelTestCase
 {
     private const USER_ID = 5;
+    public const SYSTEM_USER_ID = 10;
+    public const ESS_USER_ID = 11;
+
+    private ?int $authUserId = self::USER_ID;
+
+    /**
+     * Admin user 10 (the system user) and ESS user 11 for employee 1; employees 2+ have no user
+     */
+    public static function insertUsers($connection): void
+    {
+        $roleId = static function (string $name) use ($connection): int {
+            $id = $connection->fetchOne('SELECT id FROM ohrm_user_role WHERE name = ?', [$name]);
+            if ($id === false) {
+                $connection->insert('ohrm_user_role', ['name' => $name, 'display_name' => $name, 'is_assignable' => 1, 'is_predefined' => 1]);
+                $id = $connection->lastInsertId();
+            }
+            return (int)$id;
+        };
+        $adminRole = $roleId('Admin');
+        $essRole = $roleId('ESS');
+        $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
+        $connection->executeStatement('DELETE FROM ohrm_user');
+        $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
+        $connection->insert('ohrm_user', ['id' => self::SYSTEM_USER_ID, 'user_role_id' => $adminRole, 'emp_number' => null, 'user_name' => 'sysadmin', 'user_password' => 'x', 'deleted' => 0, 'status' => 1]);
+        $connection->insert('ohrm_user', ['id' => self::ESS_USER_ID, 'user_role_id' => $essRole, 'emp_number' => 1, 'user_name' => 'kayla', 'user_password' => 'x', 'deleted' => 0, 'status' => 1]);
+        // Inactive admin with a lower id is not the system user
+        $connection->insert('ohrm_user', ['id' => 3, 'user_role_id' => $adminRole, 'emp_number' => null, 'user_name' => 'oldadmin', 'user_password' => 'x', 'deleted' => 0, 'status' => 0]);
+    }
 
     protected function setUp(): void
     {
@@ -47,11 +75,12 @@ class LeaveAuditListenerTest extends KernelTestCase
             Config::get(Config::PLUGINS_DIR) . '/orangehrmLeavePlugin/test/fixtures/LeaveRequestDao.yml'
         );
         $this->getConnection()->executeStatement('DELETE FROM ohrm_leave_status_history');
+        self::insertUsers($this->getConnection());
         $authUser = $this->getMockBuilder(AuthUser::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['getUserId'])
             ->getMock();
-        $authUser->method('getUserId')->willReturn(self::USER_ID);
+        $authUser->method('getUserId')->willReturnCallback(fn () => $this->authUserId);
         $this->createKernelWithMockServices([
             Services::AUTH_USER => $authUser,
             Services::DATETIME_HELPER_SERVICE => new DateTimeHelperService(),
@@ -94,6 +123,17 @@ class LeaveAuditListenerTest extends KernelTestCase
             [['leave_id' => 1, 'leave_request_id' => 1, 'old_status' => 1, 'new_status' => 2, 'changed_by' => self::USER_ID]],
             $this->history()
         );
+    }
+
+    public function testNoLoggedInUserMeansSystemUser(): void
+    {
+        $this->authUserId = null;
+        $leave = $this->getEntityManager()->find(Leave::class, 1);
+        $leave->setStatus(Leave::LEAVE_STATUS_LEAVE_CANCELLED);
+        $this->getEntityManager()->flush();
+
+        $this->assertSame(self::SYSTEM_USER_ID, (int)$this->leaveRow(1)['updated_by']);
+        $this->assertSame(self::SYSTEM_USER_ID, (int)$this->history()[0]['changed_by']);
     }
 
     public function testOtherChangeSetsUpdatedByWithoutHistory(): void
@@ -153,12 +193,15 @@ class LeaveAuditListenerTest extends KernelTestCase
         foreach ($approvedIds as $id) {
             $row = $this->leaveRow($id);
             $this->assertSame(Leave::LEAVE_STATUS_LEAVE_TAKEN, (int)$row['status']);
-            $this->assertNull($row['updated_by']);
+            $this->assertSame(self::SYSTEM_USER_ID, (int)$row['updated_by']);
         }
         $history = $this->history();
         $this->assertSame($approvedIds, array_map('intval', array_column($history, 'leave_id')));
         foreach ($history as $entry) {
-            $this->assertSame([2, 3, null], [(int)$entry['old_status'], (int)$entry['new_status'], $entry['changed_by']]);
+            $this->assertSame(
+                [2, 3, self::SYSTEM_USER_ID],
+                [(int)$entry['old_status'], (int)$entry['new_status'], (int)$entry['changed_by']]
+            );
         }
 
         // A second run finds nothing to mark
