@@ -1,0 +1,19 @@
+'Webhooks':
+  module: admin
+  url: viewWebhooks
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+
+'Save Webhook':
+  module: admin
+  url: saveWebhook
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+  menuConfigurator: OrangeHRM\Admin\Menu\WebhookMenuConfigurator
+
+'Webhook Deliveries':
+  module: admin
+  url: viewWebhookDeliveries
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+  menuConfigurator: OrangeHRM\Admin\Menu\WebhookMenuConfigurator

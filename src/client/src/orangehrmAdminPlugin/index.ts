@@ -71,6 +71,9 @@ import ProviderList from './pages/socialMediaAuth/ProviderList.vue';
 import AddProvider from './pages/socialMediaAuth/AddProvider.vue';
 import EditProvider from './pages/socialMediaAuth/EditProvider.vue';
 import FixLanguageErrors from './pages/languageImport/FixLanguageStringErrors.vue';
+import WebhookList from './pages/webhook/WebhookList.vue';
+import SaveWebhook from './pages/webhook/SaveWebhook.vue';
+import WebhookDeliveries from './pages/webhook/WebhookDeliveries.vue';
 
 export default {
   'job-title-list': JobTitle,
@@ -129,4 +132,7 @@ export default {
   'add-auth-provider': AddProvider,
   'edit-auth-provider': EditProvider,
   'fix-language-errors': FixLanguageErrors,
+  'webhook-list': WebhookList,
+  'webhook-save': SaveWebhook,
+  'webhook-deliveries': WebhookDeliveries,
 };

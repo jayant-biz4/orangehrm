@@ -640,3 +640,69 @@ admin_workspace_notification_configuration:
   path: /admin/workspaceNotificationConfiguration
   controller: OrangeHRM\Admin\Controller\WorkspaceNotificationConfigurationController::handle
   methods: [ GET ]
+
+# Fork patch (webhooks)
+apiv2_admin_webhook:
+  path: /api/v2/admin/webhooks/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Admin\Api\WebhookAPI
+  requirements:
+    id: '\d+'
+
+apiv2_admin_webhooks:
+  path: /api/v2/admin/webhooks
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Admin\Api\WebhookAPI
+
+apiv2_admin_webhook_test:
+  path: /api/v2/admin/webhooks/{id}/test
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Admin\Api\WebhookTestAPI
+  requirements:
+    id: '\d+'
+
+apiv2_admin_webhook_deliveries:
+  path: /api/v2/admin/webhooks/{webhookId}/deliveries
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Admin\Api\WebhookDeliveryAPI
+  requirements:
+    webhookId: '\d+'
+
+apiv2_admin_webhook_delivery:
+  path: /api/v2/admin/webhook-deliveries/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ PUT ]
+  defaults:
+    _api: OrangeHRM\Admin\Api\WebhookDeliveryAPI
+  requirements:
+    id: '\d+'
+
+apiv2_admin_webhook_settings:
+  path: /api/v2/admin/webhook-settings
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Admin\Api\WebhookSettingsAPI
+
+admin_view_webhooks:
+  path: /admin/viewWebhooks
+  controller: OrangeHRM\Admin\Controller\WebhookController::handle
+  methods: [ GET ]
+
+admin_save_webhook:
+  path: /admin/saveWebhook
+  controller: OrangeHRM\Admin\Controller\SaveWebhookController::handle
+  methods: [ GET ]
+
+admin_view_webhook_deliveries:
+  path: /admin/viewWebhookDeliveries
+  controller: OrangeHRM\Admin\Controller\WebhookDeliveryController::handle
+  methods: [ GET ]

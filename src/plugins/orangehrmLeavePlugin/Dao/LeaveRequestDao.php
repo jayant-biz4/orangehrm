@@ -20,7 +20,9 @@
 namespace OrangeHRM\Leave\Dao;
 
 use DateTime;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\ParameterType;
 use Exception;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Core\Traits\Service\DateTimeHelperTrait;
@@ -30,6 +32,7 @@ use OrangeHRM\Entity\LeaveLeaveEntitlement;
 use OrangeHRM\Entity\LeaveRequest;
 use OrangeHRM\Entity\LeaveRequestComment;
 use OrangeHRM\Entity\LeaveStatus;
+use OrangeHRM\Installer\Migration\Fork\LeaveAudit\Backfill;
 use OrangeHRM\Leave\Dto\CurrentAndChangeEntitlement;
 use OrangeHRM\Leave\Dto\EmployeeLeaveSearchFilterParams;
 use OrangeHRM\Leave\Dto\LeaveRequestSearchFilterParams;
@@ -40,6 +43,7 @@ use OrangeHRM\ORM\Exception\TransactionException;
 use OrangeHRM\ORM\ListSorter;
 use OrangeHRM\ORM\Paginator;
 use OrangeHRM\ORM\QueryBuilderWrapper;
+use Throwable;
 
 class LeaveRequestDao extends BaseDao
 {
@@ -471,16 +475,41 @@ class LeaveRequestDao extends BaseDao
             return;
         }
         $now = $this->getDateTimeHelper()->getNow();
-        $q = $this->createQueryBuilder(Leave::class, 'l')
-            ->update()
-            ->set('l.status', ':takenStatus')
-            ->setParameter('takenStatus', Leave::LEAVE_STATUS_LEAVE_TAKEN)
-            ->andWhere('l.status = :approvedStatus')
-            ->setParameter('approvedStatus', Leave::LEAVE_STATUS_LEAVE_APPROVED);
-        $q->andWhere($q->expr()->lt('l.date', ':date'))
-            ->setParameter('date', $now);
-
-        $affectedRows = $q->getQuery()->execute();
+        // Fork patch (leave audit): lock the rows, mark them taken by the system user and record
+        // the change in ohrm_leave_status_history. A concurrent run waits on the lock and then
+        // finds nothing left to mark.
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->beginTransaction();
+        try {
+            $ids = $connection->fetchFirstColumn(
+                'SELECT `id` FROM `ohrm_leave` WHERE `status` = ? AND `date` < ? FOR UPDATE',
+                [Leave::LEAVE_STATUS_LEAVE_APPROVED, $now->format('Y-m-d H:i:s')]
+            );
+            $affectedRows = 0;
+            if (!empty($ids)) {
+                $systemUserId = Backfill::findSystemUserId($connection);
+                $q = $this->createQueryBuilder(Leave::class, 'l')
+                    ->update()
+                    ->set('l.status', ':takenStatus')
+                    ->setParameter('takenStatus', Leave::LEAVE_STATUS_LEAVE_TAKEN)
+                    ->set('l.updatedBy', ':systemUserId')
+                    ->setParameter('systemUserId', $systemUserId);
+                $q->andWhere($q->expr()->in('l.id', ':ids'))
+                    ->setParameter('ids', $ids);
+                $affectedRows = $q->getQuery()->execute();
+                $connection->executeStatement(
+                    'INSERT INTO `ohrm_leave_status_history`
+                        (`leave_id`, `leave_request_id`, `old_status`, `new_status`, `changed_by`)
+                     SELECT `id`, `leave_request_id`, ?, ?, ? FROM `ohrm_leave` WHERE `id` IN (?)',
+                    [Leave::LEAVE_STATUS_LEAVE_APPROVED, Leave::LEAVE_STATUS_LEAVE_TAKEN, $systemUserId, $ids],
+                    [ParameterType::INTEGER, ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER]
+                );
+            }
+            $connection->commit();
+        } catch (Throwable $e) {
+            $connection->rollBack();
+            throw $e;
+        }
         // TODO
         if ($affectedRows > 1) {
             $this->doneMarkingApprovedLeaveAsTaken = true;
