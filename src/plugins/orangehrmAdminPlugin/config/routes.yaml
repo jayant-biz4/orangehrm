@@ -688,7 +688,7 @@ apiv2_admin_webhook_delivery:
 apiv2_admin_webhook_settings:
   path: /api/v2/admin/webhook-settings
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
-  methods: [ GET ]
+  methods: [ GET, PUT ]
   defaults:
     _api: OrangeHRM\Admin\Api\WebhookSettingsAPI
 

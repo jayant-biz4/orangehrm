@@ -38,7 +38,7 @@ apiv2_admin_webhook_settings:
   allowed:
     read: true
     create: false
-    update: false
+    update: true
     delete: false
   permissions:
-    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }

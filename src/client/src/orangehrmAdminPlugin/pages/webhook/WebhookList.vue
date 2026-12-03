@@ -33,13 +33,34 @@
           />
         </div>
       </div>
-      <div class="orangehrm-container orangehrm-webhook-allowlist">
+      <oxd-form
+        class="orangehrm-webhook-allowlist"
+        :loading="isSavingHosts"
+        @submit-valid="onSaveHosts"
+      >
         <oxd-alert
+          v-if="!savedHostCount"
+          type="warn"
           :show="true"
-          :type="allowedHosts.length ? 'info' : 'warn'"
-          :message="allowlistMessage"
+          :message="$t('admin.webhook_allowlist_empty')"
         ></oxd-alert>
-      </div>
+        <oxd-form-row>
+          <oxd-input-field
+            v-model="allowedHostsText"
+            type="textarea"
+            :label="$t('admin.webhook_allowed_hosts')"
+            :rules="rules.allowedHosts"
+            placeholder="hooks.example.com"
+          />
+          <oxd-text tag="p" class="orangehrm-input-hint">
+            {{ $t('admin.webhook_allowlist_help') }}
+          </oxd-text>
+        </oxd-form-row>
+        <oxd-form-actions>
+          <submit-button />
+        </oxd-form-actions>
+      </oxd-form>
+      <oxd-divider />
       <table-header
         :selected="checkedItems.length"
         :total="total"
@@ -123,7 +144,23 @@ export default {
 
   data() {
     return {
-      allowedHosts: [],
+      allowedHostsText: '',
+      savedHostCount: 1,
+      isSavingHosts: false,
+      rules: {
+        allowedHosts: [
+          (v) => {
+            const invalid = this.splitHosts(v).filter(
+              (entry) => !this.isValidHostEntry(entry),
+            );
+            return invalid.length === 0
+              ? true
+              : `${this.$t('admin.webhook_allowlist_invalid')}: ${invalid.join(
+                  ', ',
+                )}`;
+          },
+        ],
+      },
       headers: [
         {
           name: 'name',
@@ -169,25 +206,55 @@ export default {
     };
   },
 
-  computed: {
-    allowlistMessage() {
-      return this.allowedHosts.length
-        ? `${this.$t('admin.webhook_allowed_hosts')}: ${this.allowedHosts.join(
-            ', ',
-          )}. ${this.$t('admin.webhook_allowlist_help')}`
-        : this.$t('admin.webhook_allowlist_empty');
-    },
-  },
-
   created() {
-    new APIService(window.appGlobal.baseUrl, '/api/v2/admin/webhook-settings')
-      .getAll()
-      .then((response) => {
-        this.allowedHosts = response.data.data.allowedHosts;
-      });
+    this.settingsHttp = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/admin/webhook-settings',
+    );
+    this.settingsHttp.getAll().then((response) => {
+      this.setHosts(response.data.data.allowedHosts);
+    });
   },
 
   methods: {
+    splitHosts(value) {
+      return (value || '')
+        .split(/[\s,]+/)
+        .map((entry) => entry.trim().toLowerCase())
+        .filter((entry) => entry !== '');
+    },
+    // Close to HostAllowlist::isValidEntry() for form feedback; the server decides
+    isValidHostEntry(entry) {
+      const hostname =
+        /^(?=.*[a-z])([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+      const ipv4 =
+        /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)(\/(3[0-2]|[12]?\d))?$/;
+      const ipv6 = /^[0-9a-f:.]*:[0-9a-f:.]*(\/(12[0-8]|1[01]\d|[1-9]?\d))?$/;
+      return (
+        (entry.length <= 253 && hostname.test(entry)) ||
+        ipv4.test(entry) ||
+        ipv6.test(entry)
+      );
+    },
+    setHosts(hosts) {
+      this.allowedHostsText = hosts.join('\n');
+      this.savedHostCount = hosts.length;
+    },
+    onSaveHosts() {
+      this.isSavingHosts = true;
+      this.settingsHttp
+        .request({
+          method: 'PUT',
+          data: {allowedHosts: this.splitHosts(this.allowedHostsText)},
+        })
+        .then((response) => {
+          this.setHosts(response.data.data.allowedHosts);
+          return this.$toast.updateSuccess();
+        })
+        .finally(() => {
+          this.isSavingHosts = false;
+        });
+    },
     onClickAdd() {
       navigate('/admin/saveWebhook');
     },
@@ -229,6 +296,10 @@ export default {
 
 <style scoped>
 .orangehrm-webhook-allowlist {
-  margin-bottom: 1rem;
+  padding: 1rem 1.5rem 0;
+}
+.orangehrm-input-hint {
+  font-size: 0.75rem;
+  margin-top: 0.25rem;
 }
 </style>

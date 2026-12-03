@@ -27,8 +27,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Fork patch (webhooks): the allowlist can only be changed here, on the server, so that a stolen
- * admin session cannot point webhooks at arbitrary hosts.
+ * Fork patch (webhooks): view or change the allowlist from the server (it can also be changed on
+ * the admin Webhooks page).
  */
 class WebhookAllowlistCommand extends Command
 {
