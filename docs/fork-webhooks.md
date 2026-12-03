@@ -19,16 +19,21 @@ Admin > Configuration > **Webhooks** (Admin role only).
 "Send Test" (edit page) sends a `webhook.test` event at once and shows the result. The list page has a
 delivery log per webhook (last 30 days), with "Resend" for finished deliveries.
 
-## Allowlist (server only)
+## Allowlist
 
-Webhooks can only call hosts in the allowlist. It is changed **only on the server**, so a stolen admin
-session cannot point webhooks somewhere else. The admin page shows it read-only.
+Webhooks can only call hosts in the allowlist. Admins edit it at the top of the Webhooks page (one
+entry per line; up to 100). It can also be changed on the server:
 
 ```bash
 php bin/console orangehrm:webhooks:allowlist                       # list
 php bin/console orangehrm:webhooks:allowlist add hooks.example.com 10.20.0.0/16
 php bin/console orangehrm:webhooks:allowlist remove 10.20.0.0/16
 ```
+
+Because admins can edit both the allowlist and the URLs, the allowlist limits mistakes rather than a
+stolen admin session: anyone with the Admin role can make OrangeHRM send requests to any host they
+add. Keep the Admin role to few people, and avoid broad ranges (such as `0.0.0.0/0` or your whole
+internal network).
 
 An entry is a host name (exact match, no wildcards), an IP address, or a CIDR range (IPv4 or IPv6).
 
@@ -142,7 +147,7 @@ exist, re-enter their secrets.
    safe to re-run).
 3. `php bin/console orm:generate-proxies` and `php bin/console cache:clear` (new entities: without
    proxies the delivery job fails with "Failed opening required ... __CG__OrangeHRMEntityWebhook.php").
-4. `php bin/console orangehrm:webhooks:allowlist add <host>`.
+4. Add the receiver's host to the allowlist (Webhooks page or `orangehrm:webhooks:allowlist add <host>`).
 5. Check `orangehrm:run-schedule` is in cron (every minute).
 
 No new Composer packages (Guzzle is already present).
@@ -162,7 +167,7 @@ No new Composer packages (Guzzle is already present).
 - `src/plugins/orangehrmAdminPlugin/Dao/WebhookDao.php`, `entity/Webhook*.php`
 - `src/plugins/orangehrmAdminPlugin/Api/Webhook*API.php` - `/api/v2/admin/webhooks`, `.../{id}/test`,
   `.../{webhookId}/deliveries`, `/api/v2/admin/webhook-deliveries/{id}` (PUT resend),
-  `/api/v2/admin/webhook-settings`
+  `/api/v2/admin/webhook-settings` (GET; PUT `{"allowedHosts": [...]}`)
 - `src/plugins/orangehrmAdminPlugin/Command/` - deliver, allowlist, schema
 - `src/plugins/orangehrmLeavePlugin/Subscriber/LeaveWebhookSubscriber.php`
 - `src/client/src/orangehrmAdminPlugin/pages/webhook/`
