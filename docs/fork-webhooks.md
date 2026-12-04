@@ -54,10 +54,14 @@ The URL is checked when the webhook is saved and again at every send.
 | `leave.approved` | Approved (whole request or some days) | Only the days that changed |
 | `leave.rejected` | Rejected | Only the days that changed |
 | `leave.cancelled` | Cancelled | Only the days that changed |
-| `webhook.test` | "Send Test" | n/a |
+| `webhook.test` | "Send Test" | n/a: `data` is `{"message": "Test event from OrangeHRM", "webhook": {"id": 1, "name": "..."}}` |
 
 Events are queued after the leave change is saved. A webhook problem never blocks or undoes a leave
 action.
+
+One event is about one leave request. A bulk action (for example approving several requests from the
+leave list) sends one event per request. Each enabled webhook subscribed to the event gets its own
+delivery with its own event `id`.
 
 ## Request
 
@@ -87,8 +91,30 @@ action.
 }
 ```
 
-No email addresses or leave comments are sent. `status` is the OrangeHRM leave status name
-(`PENDING APPROVAL`, `SCHEDULED`, `TAKEN`, `REJECTED`, `CANCELLED`). Times are UTC.
+No email addresses or leave comments are sent. Times are UTC.
+
+`leaves` has one entry per calendar day of the request, weekends and holidays included. `status` is the
+OrangeHRM leave status name:
+
+| `status` | Meaning |
+|---|---|
+| `PENDING APPROVAL` | Applied, waiting for a decision |
+| `SCHEDULED` | Approved (or assigned), not yet taken |
+| `TAKEN` | Approved and the day has passed |
+| `REJECTED` | Rejected |
+| `CANCELLED` | Cancelled |
+| `WEEKEND` | Non-working day inside the range; `lengthDays` is 0 |
+| `HOLIDAY` | Holiday inside the range; `lengthDays` is 0 |
+
+`fromDate`, `toDate` and `lengthDays` are worked out from the days in this event's `leaves`
+(`lengthDays` is their sum, so weekends and holidays add 0). For `leave.applied` and `leave.assigned`
+that is the whole request. For `leave.approved`, `leave.rejected` and `leave.cancelled` it is only the
+days that changed: approving one day of a three-day request gives that one day, with `fromDate` =
+`toDate` = that day. Read the request from the OrangeHRM API if you need its full range or the current
+status of the other days.
+
+`actor` is the user who did the action. `actor.empNumber` is `null` when that user is not linked to an
+employee (for example the default admin).
 
 `createdAt` is when the event fired (the leave action, UTC, to the second). It is fixed when the event is queued
 and stays the same on every retry, so a late delivery still carries the real time of the action: for
