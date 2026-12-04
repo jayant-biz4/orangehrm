@@ -305,7 +305,8 @@ abstract class AbstractLeaveAllocationService
     {
         $leaveRequest = new LeaveRequest();
         $leaveRequest->getDecorator()->setLeaveTypeById($leaveAssignmentData->getLeaveType());
-        $leaveRequest->setDateApplied($leaveAssignmentData->getFromDate());
+        // Fork patch: the day the leave is applied or assigned (upstream stores the leave's from date)
+        $leaveRequest->setDateApplied($this->getDateTimeHelper()->getNow());
         $leaveRequest->getDecorator()->setEmployeeByEmpNumber($leaveAssignmentData->getEmployeeNumber());
 
         return $leaveRequest;

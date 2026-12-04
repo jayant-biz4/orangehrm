@@ -73,6 +73,7 @@ action.
       "id": 1,
       "employee": {"empNumber": 1, "employeeId": "0001", "firstName": "Asha", "lastName": "Rao"},
       "leaveType": {"id": 1, "name": "Casual"},
+      "dateApplied": "2026-12-03",
       "fromDate": "2026-12-14",
       "toDate": "2026-12-15",
       "lengthDays": 2,
@@ -88,6 +89,14 @@ action.
 
 No email addresses or leave comments are sent. `status` is the OrangeHRM leave status name
 (`PENDING APPROVAL`, `SCHEDULED`, `TAKEN`, `REJECTED`, `CANCELLED`). Times are UTC.
+
+`createdAt` is when the event fired (the leave action, UTC, to the second). It is fixed when the event is queued
+and stays the same on every retry, so a late delivery still carries the real time of the action: for
+`leave.applied` the moment the leave was applied, for approve, reject and cancel the moment of the decision.
+
+`dateApplied` is the day the leave was applied or assigned (server date, UTC). Fork patch: upstream stores the leave's
+from date in `ohrm_leave_request.date_applied`; requests saved before this patch still hold the from date. The
+from and to dates are not stored on the request; they are the first and last day in `leaves`.
 
 Headers:
 

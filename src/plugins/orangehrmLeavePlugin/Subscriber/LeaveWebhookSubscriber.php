@@ -128,6 +128,8 @@ class LeaveWebhookSubscriber extends AbstractEventSubscriber
                     'id' => $leaveRequest->getLeaveType()->getId(),
                     'name' => $leaveRequest->getLeaveType()->getName(),
                 ],
+                // Day the leave was applied or assigned (requests saved before this fork patch hold the from date)
+                'dateApplied' => $leaveRequest->getDateApplied()->format('Y-m-d'),
                 'fromDate' => $dates[0] ?? null,
                 'toDate' => empty($dates) ? null : end($dates),
                 'lengthDays' => round($total, 4),

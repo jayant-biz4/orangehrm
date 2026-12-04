@@ -78,6 +78,7 @@ class LeaveWebhookSubscriberTest extends KernelTestCase
         $request->setId(55);
         $request->setEmployee($employee);
         $request->setLeaveType($leaveType);
+        $request->setDateApplied(new DateTime('2026-12-04'));
         $leaves = [];
         foreach (['2026-12-11' => 0.5, '2026-12-10' => 1.0] as $date => $length) {
             $leave = new Leave();
@@ -115,6 +116,7 @@ class LeaveWebhookSubscriberTest extends KernelTestCase
             $data['leaveRequest']['employee']
         );
         $this->assertSame(['id' => 2, 'name' => 'Casual'], $data['leaveRequest']['leaveType']);
+        $this->assertSame('2026-12-04', $data['leaveRequest']['dateApplied']);
         $this->assertSame('2026-12-10', $data['leaveRequest']['fromDate']);
         $this->assertSame('2026-12-11', $data['leaveRequest']['toDate']);
         $this->assertSame(1.5, $data['leaveRequest']['lengthDays']);
