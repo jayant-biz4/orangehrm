@@ -26,7 +26,8 @@ use Doctrine\DBAL\Connection;
  * MySQL / MariaDB only (as OrangeHRM). Every step runs only when needed, so it is safe to repeat.
  *
  * - created_at / updated_at are filled by the database (also for writes that bypass the app).
- * - Existing rows are filled by Backfill (from comments, else date_applied and the employee's user).
+ *   Existing rows stay NULL: there is no record of when they were created (upstream stores the
+ *   leave's from date in ohrm_leave_request.date_applied, not the date it was applied).
  * - created_by / updated_by (ohrm_user.id) are filled by the app; no foreign key, so the id is kept
  *   when a user is deleted.
  */
@@ -92,8 +93,6 @@ class SchemaUpdate
                 KEY `leave_status_history_changed_at` (`changed_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         );
-
-        (new Backfill($this->connection))->run();
     }
 
     /**
