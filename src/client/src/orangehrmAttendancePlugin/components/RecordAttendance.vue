@@ -18,7 +18,15 @@
  -->
 
 <template>
-  <oxd-form :loading="isLoading" @submit-valid="onSave">
+  <!-- Fork patch: no own punch in/out on phones (touch-only device with a small screen) -->
+  <oxd-text
+    v-if="isPhoneBlocked"
+    tag="p"
+    class="orangehrm-attendance-phone-blocked"
+  >
+    Punch in/out is not available on mobile phones. Please use a computer.
+  </oxd-text>
+  <oxd-form v-else :loading="isLoading" @submit-valid="onSave">
     <oxd-form-row>
       <oxd-grid :cols="4" class="orangehrm-full-width-grid">
         <template v-if="attendanceRecord.previousRecord">
@@ -198,6 +206,12 @@ export default {
         note: [shouldNotExceedCharLength(250)],
       },
       previousRecordTimezone: null,
+      // Fork patch: decided once on load. Uses the physical screen and input type, which a
+      // phone browser's "Desktop site" mode does not change (it only widens the layout viewport).
+      isPhoneBlocked:
+        !this.employeeId &&
+        !window.matchMedia('(any-pointer: fine)').matches &&
+        Math.min(window.screen.width, window.screen.height) < 768,
     };
   },
   computed: {
@@ -225,6 +239,7 @@ export default {
     },
   },
   beforeMount() {
+    if (this.isPhoneBlocked) return;
     this.isLoading = true;
     // set default timezone
     if (this.isTimezoneEditable) {
@@ -267,7 +282,7 @@ export default {
       });
   },
   mounted() {
-    if (this.followsClock) {
+    if (this.followsClock && !this.isPhoneBlocked) {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
   },
