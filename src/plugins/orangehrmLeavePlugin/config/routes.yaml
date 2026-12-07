@@ -5,6 +5,21 @@ apiv2_leave_holiday:
   defaults:
     _api: OrangeHRM\Leave\Api\HolidayAPI
 
+# Fork patch (leave policy)
+apiv2_leave_optional_holiday:
+  path: /api/v2/leave/optional-holidays/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Leave\Api\OptionalHolidayAPI
+
+apiv2_leave_optional_holidays:
+  path: /api/v2/leave/optional-holidays
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Leave\Api\OptionalHolidayAPI
+
 apiv2_leave_holidays:
   path: /api/v2/leave/holidays
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
@@ -325,6 +340,22 @@ add_holiday:
 edit_holiday:
   path: /leave/saveHolidays/{id}
   controller: OrangeHRM\Leave\Controller\SaveHolidayController::handle
+  methods: [ GET ]
+
+# Fork patch (leave policy)
+list_optional_holidays:
+  path: /leave/viewOptionalHolidays
+  controller: OrangeHRM\Leave\Controller\OptionalHolidayController::handle
+  methods: [ GET ]
+
+add_optional_holiday:
+  path: /leave/saveOptionalHolidays
+  controller: OrangeHRM\Leave\Controller\SaveOptionalHolidayController::handle
+  methods: [ GET ]
+
+edit_optional_holiday:
+  path: /leave/saveOptionalHolidays/{id}
+  controller: OrangeHRM\Leave\Controller\SaveOptionalHolidayController::handle
   methods: [ GET ]
 
 leave_view_leave_entitlement_report:
