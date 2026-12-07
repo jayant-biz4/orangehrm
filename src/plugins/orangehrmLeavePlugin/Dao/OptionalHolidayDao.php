@@ -1,0 +1,184 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Leave\Dao;
+
+use DateTime;
+use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\OptionalHoliday;
+use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
+use OrangeHRM\Leave\Dto\OptionalHolidaySearchFilterParams;
+use OrangeHRM\ORM\Paginator;
+
+/**
+ * Fork patch (leave policy), see docs/fork-leave-policy.md
+ */
+class OptionalHolidayDao extends BaseDao
+{
+    /**
+     * @param OptionalHoliday $optionalHoliday
+     * @return OptionalHoliday
+     */
+    public function saveOptionalHoliday(OptionalHoliday $optionalHoliday): OptionalHoliday
+    {
+        $this->persist($optionalHoliday);
+        return $optionalHoliday;
+    }
+
+    /**
+     * @param int $id
+     * @return OptionalHoliday|null
+     */
+    public function getOptionalHolidayById(int $id): ?OptionalHoliday
+    {
+        return $this->getRepository(OptionalHoliday::class)->find($id);
+    }
+
+    /**
+     * @param int[] $ids
+     * @return int[]
+     */
+    public function getExistingOptionalHolidayIds(array $ids): array
+    {
+        $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->select('optionalHoliday.id')
+            ->andWhere($q->expr()->in('optionalHoliday.id', ':ids'))
+            ->setParameter('ids', $ids);
+        return $q->getQuery()->getSingleColumnResult();
+    }
+
+    /**
+     * @param int[] $ids
+     * @return int
+     */
+    public function deleteOptionalHolidays(array $ids): int
+    {
+        $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->delete()
+            ->andWhere($q->expr()->in('optionalHoliday.id', ':ids'))
+            ->setParameter('ids', $ids);
+        return $q->getQuery()->execute();
+    }
+
+    /**
+     * @param OptionalHolidaySearchFilterParams $filterParams
+     * @return OptionalHoliday[]
+     */
+    public function searchOptionalHolidays(OptionalHolidaySearchFilterParams $filterParams): array
+    {
+        return $this->getSearchPaginator($filterParams)->getQuery()->execute();
+    }
+
+    /**
+     * @param OptionalHolidaySearchFilterParams $filterParams
+     * @return int
+     */
+    public function getSearchOptionalHolidaysCount(OptionalHolidaySearchFilterParams $filterParams): int
+    {
+        return $this->getSearchPaginator($filterParams)->count();
+    }
+
+    /**
+     * @param OptionalHolidaySearchFilterParams $filterParams
+     * @return Paginator
+     */
+    private function getSearchPaginator(OptionalHolidaySearchFilterParams $filterParams): Paginator
+    {
+        $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->leftJoin('optionalHoliday.location', 'location')->addSelect('location');
+        $this->setSortingAndPaginationParams($q, $filterParams);
+        if ($filterParams->getFromDate() !== null) {
+            $q->andWhere('optionalHoliday.date >= :fromDate')
+                ->setParameter('fromDate', $filterParams->getFromDate());
+        }
+        if ($filterParams->getToDate() !== null) {
+            $q->andWhere('optionalHoliday.date <= :toDate')
+                ->setParameter('toDate', $filterParams->getToDate());
+        }
+        switch ($filterParams->getLocationFilter()) {
+            case HolidaySearchFilterParams::LOCATION_FILTER_LOCATION:
+                $q->andWhere('optionalHoliday.location = :locationId')
+                    ->setParameter('locationId', $filterParams->getLocationId());
+                break;
+            case HolidaySearchFilterParams::LOCATION_FILTER_ORG_WIDE:
+                $q->andWhere($q->expr()->isNull('optionalHoliday.location'));
+                break;
+            case HolidaySearchFilterParams::LOCATION_FILTER_EFFECTIVE:
+                $q->andWhere(
+                    $q->expr()->orX(
+                        $q->expr()->isNull('optionalHoliday.location'),
+                        $q->expr()->eq('optionalHoliday.location', ':locationId')
+                    )
+                )->setParameter('locationId', $filterParams->getLocationId());
+                break;
+        }
+        return $this->getPaginator($q);
+    }
+
+    /**
+     * Optional holidays on the given date (any location), other than $excludeId.
+     *
+     * @param DateTime $date
+     * @param int|null $excludeId
+     * @return OptionalHoliday[]
+     */
+    public function getSameDateOptionalHolidays(DateTime $date, ?int $excludeId): array
+    {
+        $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->andWhere('optionalHoliday.date = :date')
+            ->setParameter('date', $date);
+        if ($excludeId !== null) {
+            $q->andWhere('optionalHoliday.id != :excludeId')
+                ->setParameter('excludeId', $excludeId);
+        }
+        return $q->getQuery()->execute();
+    }
+
+    /**
+     * Dates (Y-m-d) between $fromDate and $toDate holding an optional holiday that applies to the
+     * location: org-wide ones plus the location's own (only org-wide when $locationId is null).
+     *
+     * @param DateTime $fromDate
+     * @param DateTime $toDate
+     * @param int|null $locationId
+     * @return string[]
+     */
+    public function getEffectiveOptionalHolidayDates(DateTime $fromDate, DateTime $toDate, ?int $locationId): array
+    {
+        $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->select('optionalHoliday.date')
+            ->andWhere($q->expr()->between('optionalHoliday.date', ':fromDate', ':toDate'))
+            ->setParameter('fromDate', $fromDate)
+            ->setParameter('toDate', $toDate);
+        if ($locationId === null) {
+            $q->andWhere($q->expr()->isNull('optionalHoliday.location'));
+        } else {
+            $q->andWhere(
+                $q->expr()->orX(
+                    $q->expr()->isNull('optionalHoliday.location'),
+                    $q->expr()->eq('optionalHoliday.location', ':locationId')
+                )
+            )->setParameter('locationId', $locationId);
+        }
+        return array_map(
+            static fn (array $row) => $row['date']->format('Y-m-d'),
+            $q->getQuery()->getArrayResult()
+        );
+    }
+}

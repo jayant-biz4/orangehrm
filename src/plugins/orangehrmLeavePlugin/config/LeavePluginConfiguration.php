@@ -24,6 +24,7 @@ use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Leave\Command\LeavePolicySchemaCommand;
 use OrangeHRM\Leave\Command\LocationHolidaysSchemaCommand;
 use OrangeHRM\Leave\Service\HolidayService;
 use OrangeHRM\Leave\Service\LeaveConfigurationService;
@@ -31,6 +32,7 @@ use OrangeHRM\Leave\Service\LeaveEntitlementService;
 use OrangeHRM\Leave\Service\LeavePeriodService;
 use OrangeHRM\Leave\Service\LeaveRequestService;
 use OrangeHRM\Leave\Service\LeaveTypeService;
+use OrangeHRM\Leave\Service\OptionalHolidayService;
 use OrangeHRM\Leave\Service\WorkScheduleService;
 use OrangeHRM\Leave\Service\WorkWeekService;
 use OrangeHRM\Leave\Subscriber\LeaveEventSubscriber;
@@ -79,6 +81,12 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
             WorkWeekService::class
         );
 
+        // Fork patch (leave policy: optional holidays)
+        $this->getContainer()->register(
+            OptionalHolidayService::SERVICE_ID,
+            OptionalHolidayService::class
+        );
+
         $this->getEventDispatcher()->addSubscriber(new LeaveEventSubscriber());
         // Fork patch (webhooks)
         $this->getEventDispatcher()->addSubscriber(new LeaveWebhookSubscriber());
@@ -91,5 +99,7 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
     {
         // Fork patch (location-based holidays)
         $console->add(new LocationHolidaysSchemaCommand());
+        // Fork patch (leave policy: optional holidays)
+        $console->add(new LeavePolicySchemaCommand());
     }
 }
