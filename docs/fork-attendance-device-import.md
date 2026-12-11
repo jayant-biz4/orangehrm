@@ -104,10 +104,15 @@ and skips it if the data group already exists. The console command
 | `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `dayStartsAt` (`08:00`), `overlapHours` (24). |
 | `install-task.ps1` | Registers the scheduled task: Monday to Friday, every 15 minutes, 08:00 to 22:00, as SYSTEM, in 32-bit PowerShell. |
 
-- It reads the monthly `DeviceLogs_<month>_<year>` tables covering the window, plus the plain `DeviceLogs` table (usually empty), columns `UserId` (the employee code) and `LogDate`.
-  These are eTimeTrackLite's usual names. Confirm them with `-Inspect` before the first sync, and
-  check that `UserId` holds the same code as the reports' "Emp. Code".
-- Each run sends punches from (last successful sync - `overlapHours`) up to now. `state.json` keeps
+- It reads the monthly `DeviceLogs_<month>_<year>` tables covering the window and the month before
+  it, plus the plain `DeviceLogs` table (usually empty), columns `UserId` (the employee code, the
+  same as the OrangeHRM Employee Id), `LogDate` (when the punch was made) and `DownloadDate` (when
+  eTimeTrackLite fetched it from the device). Confirmed on the office PC with `-Inspect`.
+- Punches are picked by `DownloadDate`, not `LogDate`: eTimeTrackLite does not always download at
+  once (a punch at 21:27 was seen downloaded at 12:52 the next day), and a late download would
+  otherwise fall behind the sync window. A punch downloaded more than a month after it was made is
+  missed: load it by putting an earlier `lastSyncedAt` in `state.json`.
+- Each run sends punches downloaded from (last successful sync - `overlapHours`) up to now. `state.json` keeps
   the last successful sync and only moves after OrangeHRM accepts every batch, so a failed run
   (internet down, database locked) is caught up by the next one. Punches made after 22:00 go with
   the next morning's 08:00 run, and weekend punches with Monday's, so a late departure shows up

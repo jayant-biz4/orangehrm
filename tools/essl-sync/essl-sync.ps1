@@ -3,9 +3,10 @@
     Sends eTimeTrackLite punch logs to OrangeHRM.
 .DESCRIPTION
     Reads punches from the eTimeTrackLite MS Access database (read-only) and POSTs them to the
-    OrangeHRM device-import endpoint. Each run re-sends an overlap window (overlapHours) so that
-    late-downloaded punches are not missed; OrangeHRM ignores punches it already has. The sync
-    watermark (state.json) only advances after OrangeHRM accepts every batch.
+    OrangeHRM device-import endpoint. Punches are picked by when eTimeTrackLite downloaded them from
+    the device (DownloadDate), not when they were made, so a punch downloaded hours or days late is
+    still sent. Each run re-sends an overlap window (overlapHours); OrangeHRM ignores punches it
+    already has. The sync watermark (state.json) only advances after OrangeHRM accepts every batch.
 
     Run with 32-bit PowerShell: the Access drivers eTimeTrackLite installs are 32-bit.
 .PARAMETER Inspect
@@ -60,13 +61,15 @@ function Get-TableNames($connection) {
 # eTimeTrackLite keeps one punch table per month: DeviceLogs_<month>_<year>, e.g. DeviceLogs_12_2026.
 # A plain DeviceLogs table also exists and is usually empty; it is read too in case punches wait there.
 # A punch read twice does no harm: OrangeHRM only keeps the first and last of the day.
+# A punch is stored by the month it was made, but picked by when it was downloaded, so the month
+# before $from is read too: a punch made on the 30th may be downloaded on the 1st.
 function Get-LogTables($connection, [datetime]$from, [datetime]$to) {
     $existing = Get-TableNames $connection
     $tables = @()
     if ($existing -contains 'DeviceLogs') {
         $tables += 'DeviceLogs'
     }
-    $month = (Get-Date -Year $from.Year -Month $from.Month -Day 1).Date
+    $month = (Get-Date -Year $from.Year -Month $from.Month -Day 1).Date.AddMonths(-1)
     while ($month -le $to) {
         $name = 'DeviceLogs_{0}_{1}' -f $month.Month, $month.Year
         if ($existing -contains $name) {
@@ -81,7 +84,7 @@ function Read-Punches($connection, [datetime]$from, [datetime]$to) {
     $punches = New-Object System.Collections.Generic.List[object]
     foreach ($table in (Get-LogTables $connection $from $to)) {
         $command = $connection.CreateCommand()
-        $command.CommandText = "SELECT [UserId], [LogDate] FROM [$table] WHERE [LogDate] >= ? AND [LogDate] < ?"
+        $command.CommandText = "SELECT [UserId], [LogDate] FROM [$table] WHERE [DownloadDate] >= ? AND [DownloadDate] < ?"
         $fromParam = $command.Parameters.Add('@from', [System.Data.OleDb.OleDbType]::Date)
         $fromParam.Value = $from
         $toParam = $command.Parameters.Add('@to', [System.Data.OleDb.OleDbType]::Date)
@@ -175,7 +178,7 @@ try {
         $connection.Close()
     }
 
-    Write-Log ('Read {0} punches from {1:yyyy-MM-dd HH:mm} to {2:yyyy-MM-dd HH:mm}' -f $punches.Count, $from, $runStart)
+    Write-Log ('Read {0} punches downloaded from {1:yyyy-MM-dd HH:mm} to {2:yyyy-MM-dd HH:mm}' -f $punches.Count, $from, $runStart)
     if ($punches.Count -gt 0) {
         Send-Punches (Get-AccessToken) $punches
     }
