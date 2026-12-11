@@ -1,0 +1,12 @@
+Employee:
+  - { empNumber: 1, firstName: 'Sanket', lastName: 'Joshi', employeeId: '1123' }
+  - { empNumber: 2, firstName: 'Alkesh', lastName: 'Pradhan', employeeId: '1053' }
+  - { empNumber: 3, firstName: 'Minal', lastName: 'Joshi', employeeId: 'DUP' }
+  - { empNumber: 4, firstName: 'Alisha', lastName: 'Bade', employeeId: 'DUP' }
+  - { empNumber: 5, firstName: 'Purged', lastName: 'Employee', employeeId: '9999', purged_at: '2026-01-01' }
+
+AttendanceRecord:
+  # Punched on the web: never touched by the import
+  - { id: 1, employee_id: 2, punch_in_utc_time: '2026-12-07 03:30:00', punch_in_note: 'web', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-07 09:00:00', punch_out_utc_time: '2026-12-07 12:30:00', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-07 18:00:00', state: 'PUNCHED OUT' }
+  # Device record from an earlier sync: one punch so far
+  - { id: 2, employee_id: 1, punch_in_utc_time: '2026-12-06 04:00:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-06 09:30:00', state: 'PUNCHED IN' }
