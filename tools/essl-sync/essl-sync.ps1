@@ -1,0 +1,187 @@
+<#
+.SYNOPSIS
+    Sends eTimeTrackLite punch logs to OrangeHRM.
+.DESCRIPTION
+    Reads punches from the eTimeTrackLite MS Access database (read-only) and POSTs them to the
+    OrangeHRM device-import endpoint. Each run re-sends an overlap window (overlapHours) so that
+    late-downloaded punches are not missed; OrangeHRM ignores punches it already has. The sync
+    watermark (state.json) only advances after OrangeHRM accepts every batch.
+
+    Run with 32-bit PowerShell: the Access drivers eTimeTrackLite installs are 32-bit.
+.PARAMETER Inspect
+    Print the database tables, plus the newest rows of the DeviceLogs table and of Employees,
+    then exit. Sends nothing to OrangeHRM.
+#>
+param(
+    [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'),
+    [switch]$Inspect
+)
+
+$ErrorActionPreference = 'Stop'
+$BatchSize = 500
+$Invariant = [System.Globalization.CultureInfo]::InvariantCulture
+$config = Get-Content $ConfigPath -Raw | ConvertFrom-Json
+$statePath = Join-Path $PSScriptRoot 'state.json'
+$logPath = Join-Path $PSScriptRoot 'essl-sync.log'
+
+function Write-Log([string]$message) {
+    $line = '{0} {1}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $Invariant), $message
+    Add-Content -Path $logPath -Value $line
+    Write-Output $line
+}
+
+function Open-Database {
+    $errors = @()
+    foreach ($provider in 'Microsoft.ACE.OLEDB.12.0', 'Microsoft.Jet.OLEDB.4.0') {
+        # Shared modes only: eTimeTrackLite keeps reading and writing while this connection is open.
+        # Some drivers reject the read-only flag, so fall back to the default mode, which is also shared.
+        # The script only runs SELECTs either way.
+        foreach ($mode in 'Mode=Read|Share Deny None;', 'Mode=Share Deny None;', '') {
+            $connection = New-Object System.Data.OleDb.OleDbConnection(
+                "Provider=$provider;Data Source=$($config.dbPath);$mode"
+            )
+            try {
+                $connection.Open()
+                return $connection
+            } catch {
+                $errors += "$provider [$mode]: $($_.Exception.Message)"
+            }
+        }
+    }
+    throw "Cannot open $($config.dbPath) (are you in 32-bit PowerShell?) $($errors -join ' | ')"
+}
+
+function Get-TableNames($connection) {
+    $connection.GetSchema('Tables') |
+        Where-Object { $_.TABLE_TYPE -eq 'TABLE' } |
+        ForEach-Object { $_.TABLE_NAME }
+}
+
+# eTimeTrackLite keeps one punch table per month: DeviceLogs_<month>_<year>, e.g. DeviceLogs_12_2026.
+# A plain DeviceLogs table also exists and is usually empty; it is read too in case punches wait there.
+# A punch read twice does no harm: OrangeHRM only keeps the first and last of the day.
+function Get-LogTables($connection, [datetime]$from, [datetime]$to) {
+    $existing = Get-TableNames $connection
+    $tables = @()
+    if ($existing -contains 'DeviceLogs') {
+        $tables += 'DeviceLogs'
+    }
+    $month = (Get-Date -Year $from.Year -Month $from.Month -Day 1).Date
+    while ($month -le $to) {
+        $name = 'DeviceLogs_{0}_{1}' -f $month.Month, $month.Year
+        if ($existing -contains $name) {
+            $tables += $name
+        }
+        $month = $month.AddMonths(1)
+    }
+    return $tables
+}
+
+function Read-Punches($connection, [datetime]$from, [datetime]$to) {
+    $punches = New-Object System.Collections.Generic.List[object]
+    foreach ($table in (Get-LogTables $connection $from $to)) {
+        $command = $connection.CreateCommand()
+        $command.CommandText = "SELECT [UserId], [LogDate] FROM [$table] WHERE [LogDate] >= ? AND [LogDate] < ?"
+        $fromParam = $command.Parameters.Add('@from', [System.Data.OleDb.OleDbType]::Date)
+        $fromParam.Value = $from
+        $toParam = $command.Parameters.Add('@to', [System.Data.OleDb.OleDbType]::Date)
+        $toParam.Value = $to
+        $reader = $command.ExecuteReader()
+        try {
+            while ($reader.Read()) {
+                $punches.Add([ordered]@{
+                    empCode   = ([string]$reader['UserId']).Trim()
+                    timestamp = ([datetime]$reader['LogDate']).ToString("yyyy-MM-dd'T'HH:mm:ss", $Invariant)
+                })
+            }
+        } finally {
+            $reader.Close()
+        }
+    }
+    return ,$punches
+}
+
+function Show-Sample($connection, [string]$table, [string]$orderBy) {
+    $command = $connection.CreateCommand()
+    $command.CommandText = "SELECT COUNT(*) FROM [$table]"
+    $count = $command.ExecuteScalar()
+    $command.CommandText = "SELECT TOP 10 * FROM [$table]"
+    if ($orderBy) {
+        $command.CommandText += " ORDER BY $orderBy"
+    }
+    $rows = New-Object System.Data.DataTable
+    $rows.Load($command.ExecuteReader())
+    "--- $table ($count rows) ---"
+    $rows | Format-Table -AutoSize | Out-String -Width 300
+}
+
+function Show-Inspection($connection) {
+    $tables = Get-TableNames $connection
+    "Tables: $($tables -join ', ')"
+    $logTables = Get-LogTables $connection (Get-Date).AddMonths(-1) (Get-Date)
+    if ($logTables) {
+        foreach ($table in $logTables) {
+            Show-Sample $connection $table '[LogDate] DESC'
+        }
+    } else {
+        'No DeviceLogs table, nor DeviceLogs_<month>_<year> for this or last month'
+    }
+    if ($tables -contains 'Employees') {
+        Show-Sample $connection 'Employees' '[EmployeeId] DESC'
+    }
+}
+
+function Get-AccessToken {
+    $response = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/oauth2/token" -Body @{
+        grant_type    = 'client_credentials'
+        client_id     = $config.clientId
+        client_secret = $config.clientSecret
+    }
+    return $response.access_token
+}
+
+function Send-Punches([string]$token, $punches) {
+    $headers = @{ Authorization = "Bearer $token" }
+    for ($i = 0; $i -lt $punches.Count; $i += $BatchSize) {
+        $batch = $punches.GetRange($i, [Math]::Min($BatchSize, $punches.Count - $i))
+        $body = @{ timezone = $config.timezone; dayStartsAt = $config.dayStartsAt; punches = $batch } |
+            ConvertTo-Json -Depth 4 -Compress
+        $result = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/api/v2/attendance/device-import" `
+            -Headers $headers -ContentType 'application/json; charset=utf-8' `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+        Write-Log ('Sent {0} punches: {1}' -f $batch.Count, ($result | ConvertTo-Json -Depth 5 -Compress))
+    }
+}
+
+try {
+    # Windows PowerShell 5.1 may default to TLS 1.0, which cloud hosts refuse
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $runStart = Get-Date
+
+    $connection = Open-Database
+    try {
+        if ($Inspect) {
+            Show-Inspection $connection
+            exit 0
+        }
+        if (Test-Path $statePath) {
+            $lastSync = [datetime]::Parse((Get-Content $statePath -Raw | ConvertFrom-Json).lastSyncedAt, $Invariant)
+        } else {
+            $lastSync = $runStart.Date
+        }
+        $from = $lastSync.AddHours(-[double]$config.overlapHours)
+        $punches = Read-Punches $connection $from $runStart
+    } finally {
+        $connection.Close()
+    }
+
+    Write-Log ('Read {0} punches from {1:yyyy-MM-dd HH:mm} to {2:yyyy-MM-dd HH:mm}' -f $punches.Count, $from, $runStart)
+    if ($punches.Count -gt 0) {
+        Send-Punches (Get-AccessToken) $punches
+    }
+    @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
+    exit 0
+} catch {
+    Write-Log "FAILED: $_"
+    exit 1
+}

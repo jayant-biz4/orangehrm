@@ -153,3 +153,11 @@ attendance_employee_edit_attendance:
   methods: [ GET ]
 
 
+
+# Fork patch (eSSL device import), see docs/fork-attendance-device-import.md
+apiv2_attendance_device_import:
+  path: /api/v2/attendance/device-import
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Attendance\Api\AttendanceDeviceImportAPI

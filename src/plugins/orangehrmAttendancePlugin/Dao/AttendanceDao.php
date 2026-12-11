@@ -356,6 +356,55 @@ class AttendanceDao extends BaseDao
     }
 
     /**
+     * Fork patch (eSSL device import): employees (not purged) by Employee Id, e.g. the eSSL "Emp. Code"
+     * @param string[] $employeeIds
+     * @return array<string, int[]> Employee Id => emp numbers (more than one when the Employee Id is shared)
+     */
+    public function getEmpNumbersByEmployeeIds(array $employeeIds): array
+    {
+        $q = $this->createQueryBuilder(Employee::class, 'employee');
+        $q->select('employee.empNumber', 'employee.employeeId');
+        $q->andWhere($q->expr()->in('employee.employeeId', ':employeeIds'))
+            ->setParameter('employeeIds', $employeeIds);
+        $q->andWhere($q->expr()->isNull('employee.purgedAt'));
+
+        $empNumbers = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $empNumbers[$row['employeeId']][] = $row['empNumber'];
+        }
+        return $empNumbers;
+    }
+
+    /**
+     * Fork patch (eSSL device import): the employee's device record whose punch-in falls in the work day
+     * @param int $empNumber
+     * @param string $from Y-m-d H:i:s, start of the work day (inclusive), in the device's timezone
+     * @param string $to Y-m-d H:i:s, start of the next work day (exclusive)
+     * @param string $punchInNote The note that marks device records
+     * @return AttendanceRecord|null
+     */
+    public function getDeviceAttendanceRecord(
+        int $empNumber,
+        string $from,
+        string $to,
+        string $punchInNote
+    ): ?AttendanceRecord {
+        $q = $this->createQueryBuilder(AttendanceRecord::class, 'attendanceRecord');
+        $q->andWhere('attendanceRecord.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber);
+        $q->andWhere('attendanceRecord.punchInNote = :note')
+            ->setParameter('note', $punchInNote);
+        $q->andWhere('attendanceRecord.punchInUserTime >= :from')
+            ->setParameter('from', $from);
+        $q->andWhere('attendanceRecord.punchInUserTime < :to')
+            ->setParameter('to', $to);
+        $q->orderBy('attendanceRecord.id', ListSorter::ASCENDING);
+        $q->setMaxResults(1);
+
+        return $q->getQuery()->getOneOrNullResult();
+    }
+
+    /**
      * @param AttendanceReportSearchFilterParams $attendanceReportSearchFilterParams
      * @return array
      * Example [ Employee full name (first name and last name), attendance record id, termination id, employee number, total hours in sec ]
