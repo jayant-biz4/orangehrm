@@ -53,6 +53,8 @@ class AttendanceDeviceImportAPITest extends EndpointTestCase
             'created' => 1,
             'updated' => 0,
             'unchanged' => 0,
+            'skipped' => 0,
+            'skippedDays' => [],
             'unknownEmpCodes' => ['7777'],
             'ambiguousEmpCodes' => [],
         ], $api->create()->normalize());

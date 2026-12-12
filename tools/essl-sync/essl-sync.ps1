@@ -12,10 +12,15 @@
 .PARAMETER Inspect
     Print the database tables, plus the newest rows of the DeviceLogs table and of Employees,
     then exit. Sends nothing to OrangeHRM.
+.PARAMETER ListEmployees
+    Write employees.csv (eTimeTrackLite's employee codes, device codes and names) and
+    device-users.csv (each device UserId punching in the last two months) next to the script,
+    then exit. Sends nothing to OrangeHRM. The files hold employee names: delete them after use.
 #>
 param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'),
-    [switch]$Inspect
+    [switch]$Inspect,
+    [switch]$ListEmployees
 )
 
 $ErrorActionPreference = 'Stop'
@@ -134,6 +139,50 @@ function Show-Inspection($connection) {
     }
 }
 
+function Export-Employees($connection) {
+    $command = $connection.CreateCommand()
+    $command.CommandText = 'SELECT TOP 1 * FROM [Employees]'
+    $sample = New-Object System.Data.DataTable
+    $sample.Load($command.ExecuteReader())
+    $columns = $sample.Columns | ForEach-Object { $_.ColumnName }
+    "Employees columns: $($columns -join ', ')"
+    # Only the columns needed to match codes: the table also holds personal details
+    $wanted = 'EmployeeId', 'EmployeeCode', 'EmployeeCodeInDevice', 'EmployeeName', 'Status', 'DOJ', 'DOC', 'RecordStatus'
+    $selected = $wanted | Where-Object { $columns -contains $_ }
+    $command.CommandText = "SELECT [$($selected -join '], [')] FROM [Employees]"
+    $employees = New-Object System.Data.DataTable
+    $employees.Load($command.ExecuteReader())
+    $employeesPath = Join-Path $PSScriptRoot 'employees.csv'
+    $employees | Select-Object $selected | Export-Csv -Path $employeesPath -NoTypeInformation -Encoding UTF8
+    "Wrote $($employees.Rows.Count) employees ($($selected -join ', ')) to $employeesPath"
+
+    $users = @{}
+    foreach ($table in (Get-LogTables $connection (Get-Date).AddMonths(-1) (Get-Date))) {
+        $command.CommandText = "SELECT [UserId], COUNT(*) AS Punches, MAX([LogDate]) AS LastPunch FROM [$table] GROUP BY [UserId]"
+        $reader = $command.ExecuteReader()
+        try {
+            while ($reader.Read()) {
+                $userId = ([string]$reader['UserId']).Trim()
+                $last = [datetime]$reader['LastPunch']
+                if (-not $users.ContainsKey($userId)) {
+                    $users[$userId] = [pscustomobject]@{ UserId = $userId; Punches = 0; LastPunch = $last }
+                }
+                $users[$userId].Punches += [int]$reader['Punches']
+                if ($last -gt $users[$userId].LastPunch) {
+                    $users[$userId].LastPunch = $last
+                }
+            }
+        } finally {
+            $reader.Close()
+        }
+    }
+    $usersPath = Join-Path $PSScriptRoot 'device-users.csv'
+    $users.Values | Sort-Object UserId |
+        Select-Object UserId, Punches, @{ n = 'LastPunch'; e = { $_.LastPunch.ToString('yyyy-MM-dd HH:mm', $Invariant) } } |
+        Export-Csv -Path $usersPath -NoTypeInformation -Encoding UTF8
+    "Wrote $($users.Count) device users to $usersPath"
+}
+
 function Get-AccessToken {
     $response = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/oauth2/token" -Body @{
         grant_type    = 'client_credentials'
@@ -165,6 +214,10 @@ try {
     try {
         if ($Inspect) {
             Show-Inspection $connection
+            exit 0
+        }
+        if ($ListEmployees) {
+            Export-Employees $connection
             exit 0
         }
         if (Test-Path $statePath) {

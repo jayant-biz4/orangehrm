@@ -4,9 +4,16 @@ Employee:
   - { empNumber: 3, firstName: 'Minal', lastName: 'Joshi', employeeId: 'DUP' }
   - { empNumber: 4, firstName: 'Alisha', lastName: 'Bade', employeeId: 'DUP' }
   - { empNumber: 5, firstName: 'Purged', lastName: 'Employee', employeeId: '9999', purged_at: '2026-01-01' }
+  - { empNumber: 6, firstName: 'Kiran', lastName: 'Rao', employeeId: '1200' }
+  - { empNumber: 7, firstName: 'Neha', lastName: 'Kale', employeeId: '1300' }
 
 AttendanceRecord:
-  # Punched on the web: never touched by the import
+  # Punched in and out on the web: the import never touches it and skips its work day
   - { id: 1, employee_id: 2, punch_in_utc_time: '2026-12-07 03:30:00', punch_in_note: 'web', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-07 09:00:00', punch_out_utc_time: '2026-12-07 12:30:00', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-07 18:00:00', state: 'PUNCHED OUT' }
   # Device record from an earlier sync: one punch so far
   - { id: 2, employee_id: 1, punch_in_utc_time: '2026-12-06 04:00:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-06 09:30:00', state: 'PUNCHED IN' }
+  # Device record, then a web record added to the same work day
+  - { id: 3, employee_id: 6, punch_in_utc_time: '2026-12-06 04:00:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-06 09:30:00', state: 'PUNCHED IN' }
+  - { id: 4, employee_id: 6, punch_in_utc_time: '2026-12-06 08:30:00', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-06 14:00:00', punch_out_utc_time: '2026-12-06 09:30:00', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-06 15:00:00', state: 'PUNCHED OUT' }
+  # Punched in on the web, no punch out yet, no note
+  - { id: 5, employee_id: 7, punch_in_utc_time: '2026-12-08 03:30:00', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-08 09:00:00', state: 'PUNCHED IN' }

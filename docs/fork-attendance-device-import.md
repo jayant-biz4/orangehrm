@@ -22,11 +22,11 @@ There is no schema change. Device records are marked by their punch-in note.
 |---|---|
 | R1 | One attendance record per employee per **work day**. A work day starts at `dayStartsAt` (sent by the script, `08:00`) and ends at the same time the next morning. A punch before `dayStartsAt` belongs to the work day before: leaving at 04:00 closes the previous evening. |
 | R2 | Punch in is the earliest punch of the work day, punch out is the latest. Punches in between (lunch, errands) are ignored. If the latest is less than 5 minutes after the earliest (`MIN_WORK_SECONDS`), it is a repeated tap: the record stays `PUNCHED IN` with no punch out. |
-| R3 | A device record has the punch-in note `eSSL device` (`AttendanceDeviceImportService::DEVICE_NOTE`). The import reads and changes only those records. Records punched on the web are never touched. |
+| R3 | A device record has the punch-in note `eSSL device` (`AttendanceDeviceImportService::DEVICE_NOTE`). The import changes only those records. Records punched on the web (or added by hand) are never touched. |
 | R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. |
 | R5 | The device's employee code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
 | R6 | Absent days create nothing. Leave is not touched. |
-| R7 | The device wins: the import skips the overlap checks of web punching, so a device record may overlap a web record for the same day. Both then count in the attendance reports. |
+| R7 | A work day keeps a single record. If its only record was punched in on the web (or added by hand), the import never touches the punch in; while that record has no punch out, the device's last punch of the day becomes its punch out, marked with the punch-out note `eSSL device`, and later syncs move that punch out later as the day goes on (5-minute rule of R2 applies, counted from the web punch in). A punch out made on the web is never touched: the day is skipped. A day with more than one record that is not all device is skipped too. The response's `skipped` and `skippedDays` (`"<empCode> <work date>"`) list skipped days. |
 
 ### Documented behaviours
 
@@ -35,8 +35,19 @@ There is no schema change. Device records are marked by their punch-in note.
   an edit that moves punch in later or punch out earlier is undone on the next sync, and a deleted
   record comes back. Correct device records after the day's punches have left that window (in
   practice, from the next working day), and keep the note.
-- **Changing or removing the note** makes it a web record to the import. If that day's punches are
-  re-sent, the import creates a second, device record for the day.
+- **Changing or removing the note** makes it a web record to the import: the day is skipped from
+  then on (R7), and HR's times stay.
+- **Web punch in, no punch out.** The device fills the punch out (R7). Because syncs run all day, the
+  punch out first shows the latest punch so far (say, going out for lunch) and moves later with each
+  sync. Meanwhile the record reads `PUNCHED OUT`, so the employee's Punch In/Out page offers Punch In
+  again: punching in on the web then creates a second record, and the day is skipped from then on.
+- **Editing a device-filled punch out** on a web record behaves like editing a device record: while
+  the day's punches are still re-sent, an earlier punch out is moved back to the last device punch.
+  Clear the punch-out note to keep HR's time.
+- **Web record added after the device record**, for example an employee punching in on the web
+  after leaving. The day then has two records: the import cannot remove the web one, and it stops
+  updating the device one (R7). HR deletes one of them. Telling staff not to punch on the web once
+  the device sync is live avoids this.
 - **Web punch out on a device record.** While a device record is `PUNCHED IN`, the employee's own
   Punch In/Out page offers Punch Out on it. That punch-out time is then kept like a device punch
   (R4) if it is later than the device punches.
@@ -70,7 +81,7 @@ permission of data group `apiv2_attendance_device_import`.
 - `timezone`: a PHP timezone name. `dayStartsAt`: `HH:MM`, 24-hour, two digits. `timestamp`: exactly `Y-m-d\TH:i:s`, local time in that timezone,
   no offset. `empCode`: string, 1 to 50 characters, no surrounding spaces. 1 to 1000 punches.
 - One transaction per request. Response `data`:
-  `{"punches": 2, "created": 1, "updated": 0, "unchanged": 0, "unknownEmpCodes": [], "ambiguousEmpCodes": []}`.
+  `{"punches": 2, "created": 1, "updated": 0, "unchanged": 0, "skipped": 0, "skippedDays": [], "unknownEmpCodes": [], "ambiguousEmpCodes": []}`.
   `created`, `updated` and `unchanged` count employee-days.
 
 ## Database migration

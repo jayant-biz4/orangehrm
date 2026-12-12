@@ -376,32 +376,24 @@ class AttendanceDao extends BaseDao
     }
 
     /**
-     * Fork patch (eSSL device import): the employee's device record whose punch-in falls in the work day
+     * Fork patch (eSSL device import): the employee's records, of any origin, whose punch-in falls in the work day
      * @param int $empNumber
      * @param string $from Y-m-d H:i:s, start of the work day (inclusive), in the device's timezone
      * @param string $to Y-m-d H:i:s, start of the next work day (exclusive)
-     * @param string $punchInNote The note that marks device records
-     * @return AttendanceRecord|null
+     * @return AttendanceRecord[]
      */
-    public function getDeviceAttendanceRecord(
-        int $empNumber,
-        string $from,
-        string $to,
-        string $punchInNote
-    ): ?AttendanceRecord {
+    public function getAttendanceRecordsInWorkDay(int $empNumber, string $from, string $to): array
+    {
         $q = $this->createQueryBuilder(AttendanceRecord::class, 'attendanceRecord');
         $q->andWhere('attendanceRecord.employee = :empNumber')
             ->setParameter('empNumber', $empNumber);
-        $q->andWhere('attendanceRecord.punchInNote = :note')
-            ->setParameter('note', $punchInNote);
         $q->andWhere('attendanceRecord.punchInUserTime >= :from')
             ->setParameter('from', $from);
         $q->andWhere('attendanceRecord.punchInUserTime < :to')
             ->setParameter('to', $to);
         $q->orderBy('attendanceRecord.id', ListSorter::ASCENDING);
-        $q->setMaxResults(1);
 
-        return $q->getQuery()->getOneOrNullResult();
+        return $q->getQuery()->execute();
     }
 
     /**
