@@ -487,4 +487,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Authorization\WfoRoleResolver
      */
     public const WFO_ROLE_RESOLVER = 'orangehrm.wfo.role_resolver';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoSettingsService
+     */
+    public const WFO_SETTINGS_SERVICE = 'orangehrm.wfo.settings_service';
 }

@@ -1,0 +1,82 @@
+GetOne:
+  'Get settings - defaults':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: [ ]
+    data: {"goLiveDate": null, "makeupWeeks": 2, "allowMakeupBefore": false, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    meta: [ ]
+
+Update:
+  'Update makeupWeeks from today':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    data: {"goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    meta: [ ]
+
+  'Update with empty goLiveDate':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": null, "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    data: {"goLiveDate": null, "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    meta: [ ]
+
+  'Past effectiveFrom is invalid':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-11", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    invalidOnly: ["effectiveFrom"]
+
+  'Invalid hometownVisibility':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "everyone", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    invalidOnly: ["hometownVisibility"]
+
+  'goLiveDate not a Monday is invalid':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-15", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    invalidOnly: ["goLiveDate"]
+
+  'Out of range values are invalid':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 9, "allowMakeupBefore": true, "settlingWorkDays": 11, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 11, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 0, "blockPlanDeadlineDays": 61}
+    invalidOnly: ["makeupWeeks", "settlingWorkDays", "blockMinDays", "blockPlanDeadlineDays", "attachmentMaxMb"]
+

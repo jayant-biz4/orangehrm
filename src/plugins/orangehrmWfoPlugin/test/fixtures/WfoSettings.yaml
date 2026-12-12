@@ -1,0 +1,24 @@
+Config:
+  - { name: 'authorize_user_role_manager_class', value: 'BasicUserRoleManager' }
+  - { name: 'wfo.go_live_date', value: '' }
+  - { name: 'wfo.exception_backdate_days', value: '7' }
+  - { name: 'wfo.attachment_max_mb', value: '5' }
+  - { name: 'wfo.hometown_visibility', value: 'link' }
+  - { name: 'wfo.hometown_warn_days', value: '30' }
+  - { name: 'wfo.block_min_days', value: '5' }
+  - { name: 'wfo.block_plan_deadline_days', value: '14' }
+
+Employee:
+  - { empNumber: 1, firstName: 'Admin', lastName: 'User', middleName: '', employeeId: 'E001' }
+
+UserRole:
+  - { id: 1, name: Admin, display_name: Admin, is_assignable: 1, is_predefined: 1 }
+
+User:
+  - { id: 1, user_role_id: 1, emp_number: 1, user_name: 'admin', user_password: 'admin', deleted: 0, status: 1, date_modified: '2026-12-01 09:00:00', modified_user_id: 1 }
+
+WfoSetting:
+  - { id: 1, effective_from: '1970-01-01', name: 'makeup_weeks', value: '2', created_at: '2026-12-01 00:00:00' }
+  - { id: 2, effective_from: '1970-01-01', name: 'allow_makeup_before', value: '0', created_at: '2026-12-01 00:00:00' }
+  - { id: 3, effective_from: '1970-01-01', name: 'settling_work_days', value: '2', created_at: '2026-12-01 00:00:00' }
+  - { id: 4, effective_from: '1970-01-01', name: 'half_day_excuses', value: '0', created_at: '2026-12-01 00:00:00' }
