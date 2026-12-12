@@ -28,6 +28,7 @@ Employee:
   - {empNumber: 18, firstName: 'Gail', lastName: 'Good', employeeId: 'E018', job_title_code: 1}
   - {empNumber: 19, firstName: 'Gone', lastName: 'Away', employeeId: 'E019', job_title_code: 2, termination_id: 1}
   - {empNumber: 20, firstName: 'Eve', lastName: 'Exempt', employeeId: 'E020', job_title_code: 1}
+  - {empNumber: 22, firstName: 'Xena', lastName: 'Exemptunseen', employeeId: 'E022', job_title_code: 2}
   - {empNumber: 21, firstName: 'Adam', lastName: 'Aardvark', employeeId: 'E021', job_title_code: 2}
 
 User:
@@ -53,6 +54,7 @@ EmpLocations:
   - {emp_number: 18, location_id: 1}
   - {emp_number: 20, location_id: 1}
   - {emp_number: 21, location_id: 1}
+  - {emp_number: 22, location_id: 1}
 
 WfoPolicy:
   - {id: 1, name: 'Standard', is_active: 1, created_at: '2026-12-01 00:00:00'}
@@ -78,6 +80,7 @@ WfoAssignment:
   - {id: 7, emp_number: 17, policy_id: 3, effective_from: '2026-12-01', created_at: '2026-12-01 00:00:00'}
   - {id: 8, emp_number: 18, policy_id: 1, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
   - {id: 9, emp_number: 20, policy_id: null, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
+  - {id: 11, emp_number: 22, policy_id: null, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
   - {id: 10, emp_number: 21, policy_id: 3, effective_from: '2026-12-01', created_at: '2026-12-01 00:00:00'}
 
 WfoSchedule:

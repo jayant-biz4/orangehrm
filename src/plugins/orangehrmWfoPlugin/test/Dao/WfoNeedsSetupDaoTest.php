@@ -111,6 +111,12 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
         );
     }
 
+    public function testExemptEmployeeNeverSeenOnDeviceIsNotFlagged(): void
+    {
+        $this->assertArrayNotHasKey(22, $this->rows());
+        $this->assertArrayNotHasKey(22, $this->rows('NOT_SEEN_ON_DEVICE'));
+    }
+
     public function testFilterByReason(): void
     {
         $this->assertEquals([14], array_keys($this->rows('INACTIVE_POLICY')));

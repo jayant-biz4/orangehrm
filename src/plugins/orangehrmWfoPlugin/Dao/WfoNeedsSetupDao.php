@@ -100,7 +100,7 @@ class WfoNeedsSetupDao extends BaseDao
             if (!isset($located[$empNumber])) {
                 $reasons[] = self::REASON_NO_LOCATION;
             }
-            if ($hasAssignment && !isset($seenOnDevice[$empNumber])) {
+            if ($policyId !== null && !isset($seenOnDevice[$empNumber])) {
                 $reasons[] = self::REASON_NOT_SEEN_ON_DEVICE;
             }
 
