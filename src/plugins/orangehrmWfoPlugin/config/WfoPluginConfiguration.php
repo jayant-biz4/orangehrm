@@ -24,6 +24,7 @@ use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Wfo\Authorization\WfoRoleResolver;
 use OrangeHRM\Wfo\Command\WfoSchemaCommand;
 use OrangeHRM\Wfo\Service\WfoClock;
 use OrangeHRM\Wfo\Subscriber\WfoModuleStatusSubscriber;
@@ -37,6 +38,7 @@ class WfoPluginConfiguration implements PluginConfigurationInterface, ConsoleCon
     public function initialize(Request $request): void
     {
         $this->getContainer()->register(Services::WFO_CLOCK, WfoClock::class);
+        $this->getContainer()->register(Services::WFO_ROLE_RESOLVER, WfoRoleResolver::class);
         $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
     }
 

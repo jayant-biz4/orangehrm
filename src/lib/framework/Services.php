@@ -481,4 +481,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\WfoClock
      */
     public const WFO_CLOCK = 'orangehrm.wfo.clock';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Authorization\WfoRoleResolver
+     */
+    public const WFO_ROLE_RESOLVER = 'orangehrm.wfo.role_resolver';
 }

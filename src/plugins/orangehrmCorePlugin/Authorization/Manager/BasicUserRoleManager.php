@@ -43,6 +43,10 @@ use OrangeHRM\Pim\Traits\Service\EmployeeServiceTrait;
 use OrangeHRM\Recruitment\Traits\Service\CandidateServiceTrait;
 use OrangeHRM\Recruitment\Traits\Service\VacancyServiceTrait;
 use OrangeHRM\Time\Traits\Service\ProjectServiceTrait;
+use OrangeHRM\Wfo\Authorization\WfoHrUserRole; // Fork patch (WFO)
+use OrangeHRM\Wfo\Authorization\WfoRoleResolver; // Fork patch (WFO)
+use OrangeHRM\Wfo\Authorization\WfoViewerUserRole; // Fork patch (WFO)
+use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait; // Fork patch (WFO)
 
 class BasicUserRoleManager extends AbstractUserRoleManager
 {
@@ -54,6 +58,7 @@ class BasicUserRoleManager extends AbstractUserRoleManager
     use PerformanceTrackerServiceTrait;
     use VacancyServiceTrait;
     use CandidateServiceTrait;
+    use WfoRoleResolverTrait; // Fork patch (WFO)
 
     public const PERMISSION_TYPE_DATA_GROUP = 'data_group';
     public const PERMISSION_TYPE_ACTION = 'action';
@@ -105,7 +110,14 @@ class BasicUserRoleManager extends AbstractUserRoleManager
             ],
             'Reviewer' => [
                 'class' => 'ReviewerUserRole',
-            ]
+            ],
+            // Fork patch (WFO)
+            WfoRoleResolver::ROLE_HR => [
+                'class' => WfoHrUserRole::class,
+            ],
+            WfoRoleResolver::ROLE_VIEWER => [
+                'class' => WfoViewerUserRole::class,
+            ],
         ];
 
         foreach ($configurations as $roleName => $roleObj) {
@@ -593,6 +605,14 @@ class BasicUserRoleManager extends AbstractUserRoleManager
                 $reviewerRole = $this->getUserService()->getUserRole('Reviewer');
                 if (!is_null($reviewerRole)) {
                     $roles[] = $reviewerRole;
+                }
+            }
+
+            // Fork patch (WFO)
+            foreach ($this->getWfoRoleResolver()->getRoleNames($user) as $wfoRoleName) {
+                $wfoRole = $this->getUserService()->getUserRole($wfoRoleName);
+                if (!is_null($wfoRole)) {
+                    $roles[] = $wfoRole;
                 }
             }
         }
