@@ -135,15 +135,27 @@ class WfoScheduleAPI extends Endpoint implements CollectionEndpoint
                 new ParamRule(
                     self::PARAMETER_WEEKDAYS,
                     new Rule(Rules::ARRAY_TYPE),
-                    new Rule(
-                        Rules::CALLBACK,
-                        [fn ($weekdays) => is_array($weekdays) && $weekdays !== []
-                            && array_diff($weekdays, WfoSchedule::WEEKDAY_NAMES) === []]
-                    )
+                    new Rule(Rules::CALLBACK, [fn ($weekdays) => $this->isValidWeekdays($weekdays)])
                 )
             ),
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_EFFECTIVE_FROM, new Rule(Rules::API_DATE))),
         );
+    }
+
+    /**
+     * @param mixed $weekdays
+     */
+    private function isValidWeekdays($weekdays): bool
+    {
+        if (!is_array($weekdays) || $weekdays === []) {
+            return false;
+        }
+        foreach ($weekdays as $weekday) {
+            if (!is_string($weekday) || !in_array($weekday, WfoSchedule::WEEKDAY_NAMES, true)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public function delete(): EndpointResourceResult

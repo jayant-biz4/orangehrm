@@ -20,7 +20,7 @@
 namespace OrangeHRM\Wfo\Service;
 
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
-use RuntimeException;
+use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use Throwable;
 
 /**
@@ -39,14 +39,14 @@ class WfoEmployeeLock
      * @template T
      * @param callable(): T $fn
      * @return T
-     * @throws RuntimeException when the lock isn't free within TIMEOUT_SECONDS
+     * @throws WfoEmployeeLockedException when the lock isn't free within getTimeoutSeconds()
      */
     public function run(int $empNumber, callable $fn)
     {
         $connection = $this->getEntityManager()->getConnection();
         $name = 'wfo_emp_' . $empNumber;
-        if ((int)$connection->fetchOne('SELECT GET_LOCK(?, ?)', [$name, self::TIMEOUT_SECONDS]) !== 1) {
-            throw new RuntimeException(self::LOCK_FAILED_MESSAGE);
+        if ((int)$connection->fetchOne('SELECT GET_LOCK(?, ?)', [$name, $this->getTimeoutSeconds()]) !== 1) {
+            throw new WfoEmployeeLockedException(self::LOCK_FAILED_MESSAGE);
         }
         try {
             $this->beginTransaction();
@@ -61,5 +61,13 @@ class WfoEmployeeLock
         } finally {
             $connection->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
         }
+    }
+
+    /**
+     * Seconds to wait for the lock
+     */
+    public function getTimeoutSeconds(): int
+    {
+        return self::TIMEOUT_SECONDS;
     }
 }

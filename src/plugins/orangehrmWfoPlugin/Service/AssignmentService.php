@@ -34,6 +34,7 @@ use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Pim\Dto\EmployeeSearchFilterParams;
 use OrangeHRM\Pim\Traits\Service\EmployeeServiceTrait;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
@@ -135,8 +136,8 @@ class AssignmentService
     }
 
     /**
-     * Assigns every current employee matching the filters, one by one. The caller's own record and employees the
-     * assignment is invalid for are skipped and reported.
+     * Assigns every current employee matching the filters, one by one. The caller's own record, employees the
+     * assignment is invalid for and employees whose setup is locked by another request are skipped and reported.
      * @param array<string, int> $filters keys from BULK_FILTERS
      * @return array{assigned: WfoAssignment[], skipped: array{empNumber: int, reason: string}[]}
      * @throws InvalidParamException when the policy isn't active
@@ -159,7 +160,7 @@ class AssignmentService
         foreach ($empNumbers as $empNumber) {
             try {
                 $assigned[] = $this->assign($empNumber, $policyId, $effectiveFrom);
-            } catch (ForbiddenException $e) {
+            } catch (ForbiddenException | WfoEmployeeLockedException $e) {
                 $skipped[] = ['empNumber' => $empNumber, 'reason' => $e->getMessage()];
             } catch (InvalidParamException $e) {
                 $errors = array_map(fn (InvalidArgumentException $error) => $error->getMessage(), $e->getErrorBag());

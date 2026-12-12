@@ -46,3 +46,15 @@ Create:
     attributes: {"empNumber": 7}
     body: {"weekdays": ["Tuesday"], "effectiveFrom": "14-12-2026"}
     invalidOnly: ["weekdays", "effectiveFrom"]
+
+  'Nested weekday':
+    userId: 1
+    attributes: {"empNumber": 7}
+    body: {"weekdays": [["Mon"]], "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["weekdays"]
+
+  'Numeric weekday':
+    userId: 1
+    attributes: {"empNumber": 7}
+    body: {"weekdays": [1, "Tue"], "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["weekdays"]

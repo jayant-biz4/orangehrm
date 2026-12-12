@@ -20,8 +20,10 @@
 namespace OrangeHRM\Tests\Wfo\Service;
 
 use DateTime;
+use Doctrine\DBAL\DriverManager;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Wfo\Service\AssignmentService;
+use OrangeHRM\Wfo\Service\WfoEmployeeLock;
 
 /**
  * Policies: 1 Standard (W), 2 Managers (W), 3 Retired (inactive), 4 Monthly flex (M).
@@ -132,6 +134,34 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals([], $result['assigned']);
         $this->assertEquals(4, $result['skipped'][0]['empNumber']);
         $this->assertNotEmpty($result['skipped'][0]['reason']);
+    }
+
+    public function testBulkAssignSkipsLockedEmployee(): void
+    {
+        $lock = $this->getMockBuilder(WfoEmployeeLock::class)
+            ->onlyMethods(['getTimeoutSeconds'])
+            ->getMock();
+        $lock->method('getTimeoutSeconds')->willReturn(0);
+        $service = $this->getMockBuilder(AssignmentService::class)
+            ->onlyMethods(['getWfoEmployeeLock'])
+            ->getMock();
+        $service->method('getWfoEmployeeLock')->willReturn($lock);
+
+        $other = DriverManager::getConnection($this->getEntityManager()->getConnection()->getParams());
+        try {
+            $this->assertEquals(1, (int)$other->fetchOne("SELECT GET_LOCK('wfo_emp_7', 0)"));
+            $result = $service->assignBulk(['subunitId' => 3], 2, new DateTime('2026-12-21'));
+        } finally {
+            $other->fetchOne("SELECT RELEASE_LOCK('wfo_emp_7')");
+            $other->close();
+        }
+        $assigned = array_map(fn ($a) => $a->getEmployee()->getEmpNumber(), $result['assigned']);
+        sort($assigned);
+        $this->assertEquals([3, 4, 5], $assigned);
+        $this->assertEquals(
+            [['empNumber' => 7, 'reason' => WfoEmployeeLock::LOCK_FAILED_MESSAGE]],
+            $result['skipped']
+        );
     }
 
     public function testBulkAssignInactivePolicyRefused(): void

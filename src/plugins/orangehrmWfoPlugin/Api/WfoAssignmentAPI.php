@@ -171,8 +171,11 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
                     new Rule(Rules::CALLBACK, [fn ($filters) => $this->isValidFilters($filters)])
                 )
             ),
-            // null means Exempt
-            $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_POLICY_ID, new Rule(Rules::POSITIVE))),
+            // null means Exempt; an empty string is validated (and refused), not read as null
+            $decorator->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_POLICY_ID, new Rule(Rules::POSITIVE)),
+                true
+            ),
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_EFFECTIVE_FROM, new Rule(Rules::API_DATE))),
         );
     }

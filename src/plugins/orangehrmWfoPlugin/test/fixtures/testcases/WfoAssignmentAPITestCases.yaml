@@ -65,6 +65,16 @@ Create:
     exception:
       class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
 
+  'Empty policy id is not Exempt':
+    userId: 1
+    body: {"empNumber": 7, "policyId": "", "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["policyId"]
+
+  'Empty policy id is not Exempt in bulk':
+    userId: 1
+    body: {"filters": {"subunitId": 3}, "policyId": "", "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["policyId"]
+
   'Either an employee or filters':
     userId: 1
     body: {"empNumber": 7, "filters": {"subunitId": 2}, "policyId": 1, "effectiveFrom": "2026-12-14"}
