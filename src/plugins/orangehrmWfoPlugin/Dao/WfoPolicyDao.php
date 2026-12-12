@@ -173,6 +173,16 @@ class WfoPolicyDao extends BaseDao
         $this->remove($default);
     }
 
+    public function isJobTitleDefaultPolicy(int $policyId): bool
+    {
+        return $this->createQueryBuilder(WfoJobTitleDefault::class, 'jobTitleDefault')
+            ->select('COUNT(jobTitleDefault.policy)')
+            ->andWhere('jobTitleDefault.policy = :policyId')
+            ->setParameter('policyId', $policyId)
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
     public function getJobTitle(int $jobTitleId): ?JobTitle
     {
         return $this->getRepository(JobTitle::class)->find($jobTitleId);

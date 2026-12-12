@@ -262,4 +262,43 @@ class PolicyServiceTest extends KernelTestCase
         $this->service->setJobTitleDefault(1, 1);
         $this->assertInvalid(fn () => $this->service->deletePolicy(1));
     }
+
+    public function testUpdatePolicyWithInvalidActivationChangesNothing(): void
+    {
+        $this->assertInvalid(fn () => $this->service->updatePolicy(1, 'Renamed', 'x', true));
+        $this->getEntityManager()->clear();
+        $this->assertEquals('Standard', $this->getEntityManager()->find(WfoPolicy::class, 1)->getName());
+        $this->assertEquals(0, $this->historyCount('policy', WfoHistory::ACTION_UPDATE));
+    }
+
+    public function testUpdatePolicyRenamesAndActivatesTogether(): void
+    {
+        $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
+        $policy = $this->service->updatePolicy(1, 'Renamed', null, true);
+        $this->assertEquals('Renamed', $policy->getName());
+        $this->assertTrue($policy->isActive());
+        $this->assertEquals(1, $this->historyCount('policy', WfoHistory::ACTION_UPDATE));
+    }
+
+    public function testCannotDeactivateJobTitleDefaultPolicy(): void
+    {
+        $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
+        $this->service->setActive(1, true);
+        $this->service->setJobTitleDefault(1, 1);
+        $this->assertInvalid(fn () => $this->service->setActive(1, false));
+        $this->assertInvalid(fn () => $this->service->updatePolicy(1, 'Standard', null, false));
+        $this->assertTrue($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
+        $this->service->setJobTitleDefault(1, null);
+        $this->service->setActive(1, false);
+        $this->assertFalse($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
+    }
+
+    public function testVersionDateComparedAsLocalDate(): void
+    {
+        // today (Asia/Kolkata) is 2026-12-12; a version dated today must be deletable even with a time part
+        $this->save(1, 'W', 'FIXED', 2, '2026-12-07');
+        $version = $this->save(1, 'M', 'FLEX', 3, '2027-01-01');
+        $this->service->deleteVersion(1, $version->getId());
+        $this->assertCount(1, $this->getEntityManager()->getRepository(WfoPolicyVersion::class)->findAll());
+    }
 }

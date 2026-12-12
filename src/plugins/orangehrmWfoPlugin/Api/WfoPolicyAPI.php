@@ -190,13 +190,12 @@ class WfoPolicyAPI extends Endpoint implements CrudEndpoint
     {
         $body = RequestParams::PARAM_TYPE_BODY;
         $id = $this->getAttributeId();
-        $service = $this->getPolicyService();
-        $policy = $service->updatePolicy(
+        $policy = $this->getPolicyService()->updatePolicy(
             $id,
             $this->getRequestParams()->getString($body, self::PARAMETER_NAME),
-            $this->getRequestParams()->getStringOrNull($body, self::PARAMETER_DESCRIPTION)
+            $this->getRequestParams()->getStringOrNull($body, self::PARAMETER_DESCRIPTION),
+            $this->getRequestParams()->getBoolean($body, self::PARAMETER_IS_ACTIVE)
         );
-        $service->setActive($id, $this->getRequestParams()->getBoolean($body, self::PARAMETER_IS_ACTIVE));
         return new EndpointResourceResult(WfoPolicyModel::class, $policy);
     }
 

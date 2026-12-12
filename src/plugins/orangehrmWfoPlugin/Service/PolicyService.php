@@ -101,23 +101,35 @@ class PolicyService
         $policy->setActive(false);
         $policy->setCreatedAt($this->getWfoClock()->nowUtc());
         $policy->setCreatedBy($this->getUserReference());
-        $this->getWfoPolicyDao()->savePolicy($policy);
-        $this->recordPolicy($policy, WfoHistory::ACTION_CREATE, null, $this->getPolicySnapshot($policy));
+        $this->inTransaction(function () use ($policy): void {
+            $this->getWfoPolicyDao()->savePolicy($policy);
+            $this->recordPolicy($policy, WfoHistory::ACTION_CREATE, null, $this->getPolicySnapshot($policy));
+        });
         return $policy;
     }
 
     /**
+     * Validates everything first, then writes name, description and active flag in one transaction.
+     * @param bool|null $active null leaves the flag as is
      * @throws InvalidParamException|RecordNotFoundException
      */
-    public function updatePolicy(int $id, string $name, ?string $description): WfoPolicy
+    public function updatePolicy(int $id, string $name, ?string $description, ?bool $active = null): WfoPolicy
     {
         $policy = $this->getPolicy($id);
         $name = trim($name);
         $this->assertNameFree($name, $id);
+        if ($active !== null) {
+            $this->assertCanSetActive($policy, $active);
+        }
         $old = $this->getPolicySnapshot($policy);
-        $policy->setName($name);
-        $policy->setDescription($description);
-        $this->saveUpdatedPolicy($policy, $old);
+        $this->inTransaction(function () use ($policy, $name, $description, $active, $old): void {
+            $policy->setName($name);
+            $policy->setDescription($description);
+            if ($active !== null) {
+                $policy->setActive($active);
+            }
+            $this->saveUpdatedPolicy($policy, $old);
+        });
         return $policy;
     }
 
@@ -127,15 +139,29 @@ class PolicyService
     public function setActive(int $id, bool $active): void
     {
         $policy = $this->getPolicy($id);
+        $this->assertCanSetActive($policy, $active);
         if ($policy->isActive() === $active) {
             return;
         }
-        if ($active && $this->getWfoPolicyDao()->getPolicyVersionCount($id) === 0) {
+        $old = $this->getPolicySnapshot($policy);
+        $this->inTransaction(function () use ($policy, $active, $old): void {
+            $policy->setActive($active);
+            $this->saveUpdatedPolicy($policy, $old);
+        });
+    }
+
+    private function assertCanSetActive(WfoPolicy $policy, bool $active): void
+    {
+        if ($policy->isActive() === $active) {
+            return;
+        }
+        $dao = $this->getWfoPolicyDao();
+        if ($active && $dao->getPolicyVersionCount($policy->getId()) === 0) {
             throw $this->invalidParam('isActive', 'A policy without a version can not be activated');
         }
-        $old = $this->getPolicySnapshot($policy);
-        $policy->setActive($active);
-        $this->saveUpdatedPolicy($policy, $old);
+        if (!$active && $dao->isJobTitleDefaultPolicy($policy->getId())) {
+            throw $this->invalidParam('isActive', 'A policy that is a job title default can not be deactivated');
+        }
     }
 
     /**
@@ -207,7 +233,7 @@ class PolicyService
             throw $this->invalidParam('effectiveFrom', 'The policy already has a version from this date');
         }
         if (
-            $effectiveFrom < $this->getWfoClock()->today()
+            $effectiveFrom->format('Y-m-d') < $this->getWfoClock()->today()->format('Y-m-d')
             && $dao->getPolicyVersionCount($policyId) > 0
         ) {
             throw $this->invalidParam('effectiveFrom', 'A new version can not start in the past');
@@ -221,15 +247,17 @@ class PolicyService
         $version->setRequiredDays($requiredDays);
         $version->setCreatedAt($this->getWfoClock()->nowUtc());
         $version->setCreatedBy($this->getUserReference());
-        $dao->savePolicyVersion($version);
-        $this->getWfoHistoryService()->record(
-            self::HISTORY_POLICY_VERSION,
-            $version->getId(),
-            null,
-            WfoHistory::ACTION_CREATE,
-            null,
-            $this->getVersionSnapshot($version)
-        );
+        $this->inTransaction(function () use ($dao, $version): void {
+            $dao->savePolicyVersion($version);
+            $this->getWfoHistoryService()->record(
+                self::HISTORY_POLICY_VERSION,
+                $version->getId(),
+                null,
+                WfoHistory::ACTION_CREATE,
+                null,
+                $this->getVersionSnapshot($version)
+            );
+        });
         return $version;
     }
 
@@ -245,7 +273,7 @@ class PolicyService
         if ($version === null || $version->getPolicy()->getId() !== $policyId) {
             throw new RecordNotFoundException();
         }
-        if ($version->getEffectiveFrom() < $this->getWfoClock()->today()) {
+        if ($version->getEffectiveFrom()->format('Y-m-d') < $this->getWfoClock()->today()->format('Y-m-d')) {
             throw $this->invalidParam('id', 'A version that has started can not be deleted');
         }
         if ($version->getPolicy()->isActive() && $dao->getPolicyVersionCount($policyId) <= 1) {
@@ -270,15 +298,17 @@ class PolicyService
         if ($policyId === null) {
             if ($default !== null) {
                 $snapshot = $this->getDefaultSnapshot($default);
-                $dao->deleteJobTitleDefault($default);
-                $this->getWfoHistoryService()->record(
-                    self::HISTORY_JOB_TITLE_DEFAULT,
-                    $jobTitleId,
-                    null,
-                    WfoHistory::ACTION_DELETE,
-                    $snapshot,
-                    null
-                );
+                $this->inTransaction(function () use ($dao, $default, $jobTitleId, $snapshot): void {
+                    $dao->deleteJobTitleDefault($default);
+                    $this->getWfoHistoryService()->record(
+                        self::HISTORY_JOB_TITLE_DEFAULT,
+                        $jobTitleId,
+                        null,
+                        WfoHistory::ACTION_DELETE,
+                        $snapshot,
+                        null
+                    );
+                });
             }
             return;
         }
@@ -297,15 +327,17 @@ class PolicyService
             $action = WfoHistory::ACTION_UPDATE;
         }
         $default->setPolicy($policy);
-        $dao->saveJobTitleDefault($default);
-        $this->getWfoHistoryService()->record(
-            self::HISTORY_JOB_TITLE_DEFAULT,
-            $jobTitleId,
-            null,
-            $action,
-            $old,
-            $this->getDefaultSnapshot($default)
-        );
+        $this->inTransaction(function () use ($dao, $default, $jobTitleId, $action, $old): void {
+            $dao->saveJobTitleDefault($default);
+            $this->getWfoHistoryService()->record(
+                self::HISTORY_JOB_TITLE_DEFAULT,
+                $jobTitleId,
+                null,
+                $action,
+                $old,
+                $this->getDefaultSnapshot($default)
+            );
+        });
     }
 
     private function inTransaction(callable $fn): void

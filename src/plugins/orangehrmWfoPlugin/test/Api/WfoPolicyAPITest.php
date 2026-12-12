@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Tests\Wfo\Api;
 
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\User;
@@ -105,6 +106,23 @@ class WfoPolicyAPITest extends EndpointIntegrationTestCase
     public function dataProviderForTestUpdate(): array
     {
         return $this->getTestCases('WfoPolicyAPITestCases.yaml', 'Update');
+    }
+
+    public function testUpdateActivatingWithoutVersionFailsAndKeepsName(): void
+    {
+        $testCaseParams = $this->getTestCases('WfoPolicyAPITestCases.yaml', 'Update')['Rename a policy'][0];
+        $testCaseParams->setBody(['name' => 'Renamed', 'description' => null, 'isActive' => true]);
+        $this->populateFixtures('WfoPolicies.yaml', null, true);
+        $this->createKernelWithMockServices([Services::AUTH_USER => $this->getMockAuthUser($testCaseParams)]);
+        $api = $this->getApiEndpointMock(WfoPolicyAPI::class, $testCaseParams);
+        try {
+            $api->update();
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertEquals(['isActive'], array_keys($e->getErrorBag()));
+        }
+        $this->getEntityManager()->clear();
+        $this->assertEquals('Standard', $this->getEntityManager()->find(WfoPolicy::class, 1)->getName());
     }
 
     /**
