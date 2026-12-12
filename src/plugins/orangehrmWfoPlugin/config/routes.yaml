@@ -76,3 +76,18 @@ apiv2_wfo_client_postings:
   methods: [ GET, POST, DELETE ]
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoClientPostingAPI
+
+apiv2_wfo_needs_setup:
+  path: /api/v2/wfo/needs-setup
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoNeedsSetupAPI
+
+apiv2_wfo_my_summary:
+  path: /api/v2/wfo/my/summary
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoMySummaryAPI
