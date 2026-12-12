@@ -22,15 +22,20 @@ namespace OrangeHRM\Installer\Migration\Fork\Wfo;
 use DateTime;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Schema\ForeignKeyConstraint;
 use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Service\MenuService;
 use OrangeHRM\Framework\ServiceContainer;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Installer\Util\V1\DataGroupHelper;
+use OrangeHRM\Installer\Util\V1\Dto\Api;
+use OrangeHRM\Installer\Util\V1\Dto\Screen;
 use OrangeHRM\Installer\Util\V1\Dto\Table;
 use OrangeHRM\Installer\Util\V1\LangStringHelper;
 use OrangeHRM\Installer\Util\V1\SchemaHelper;
+use RuntimeException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Fork patch (WFO): WFO tables, module, roles, permissions, screens, menu, lang strings and default
@@ -43,7 +48,6 @@ class SchemaUpdate
     public const MODULE = 'wfo';
     public const ROLE_HR = 'WfoHr';
     public const ROLE_VIEWER = 'WfoViewer';
-    public const API_DATA_GROUP = 'apiv2_wfo_settings';
     public const MY_WFO_SCREEN_URL = 'viewMyWfo';
 
     public const SETTING_TABLE = 'ohrm_wfo_setting';
@@ -433,19 +437,137 @@ class SchemaUpdate
     }
 
     /**
-     * Each file is inserted in one transaction, so checking its first entry is enough
+     * Checked per entry, so data groups, screens and role permissions added to the yaml files later are
+     * inserted on the next run. Each entry is inserted in its own transaction.
      */
     private function seedPermissions(): void
     {
-        if (!$this->dataGroupExists(self::API_DATA_GROUP)) {
-            $this->connection->transactional(function () {
-                $this->dataGroupHelper->insertApiPermissions(__DIR__ . '/permission/api.yaml');
+        foreach (Yaml::parseFile(__DIR__ . '/permission/api.yaml') as $name => $definition) {
+            $api = Api::createFromArray($name, $definition);
+            $this->connection->transactional(function () use ($api) {
+                $this->seedApiPermission($api);
             });
         }
-        if ($this->findScreenId(self::MY_WFO_SCREEN_URL) === false) {
-            $this->connection->transactional(function () {
-                $this->dataGroupHelper->insertScreenPermissions(__DIR__ . '/permission/screen.yaml');
+        foreach (Yaml::parseFile(__DIR__ . '/permission/screen.yaml') as $name => $definition) {
+            $screen = Screen::createFromArray($name, $definition);
+            $this->connection->transactional(function () use ($screen) {
+                $this->seedScreen($screen);
             });
+        }
+    }
+
+    private function seedApiPermission(Api $api): void
+    {
+        if (!$this->dataGroupExists($api->getName())) {
+            $this->connection->createQueryBuilder()
+                ->insert('ohrm_data_group')
+                ->values([
+                    'name' => ':name',
+                    'description' => ':description',
+                    'can_read' => ':read',
+                    'can_create' => ':create',
+                    'can_update' => ':update',
+                    'can_delete' => ':delete',
+                ])
+                ->setParameter('name', $api->getName())
+                ->setParameter('description', $api->getDescription())
+                ->setParameter('read', $api->getAllowed()->canRead(), ParameterType::BOOLEAN)
+                ->setParameter('create', $api->getAllowed()->canCreate(), ParameterType::BOOLEAN)
+                ->setParameter('update', $api->getAllowed()->canUpdate(), ParameterType::BOOLEAN)
+                ->setParameter('delete', $api->getAllowed()->canDelete(), ParameterType::BOOLEAN)
+                ->executeStatement();
+        }
+        $dataGroupId = $this->dataGroupHelper->getDataGroupIdByName($api->getName());
+        $apiPermissionExists = $this->connection->createQueryBuilder()
+            ->select('apiPermission.id')
+            ->from('ohrm_api_permission', 'apiPermission')
+            ->where('apiPermission.api_name = :api')
+            ->setParameter('api', $api->getApi())
+            ->executeQuery()
+            ->fetchOne() !== false;
+        if (!$apiPermissionExists) {
+            $this->connection->createQueryBuilder()
+                ->insert('ohrm_api_permission')
+                ->values(['api_name' => ':api', 'module_id' => ':moduleId', 'data_group_id' => ':dataGroupId'])
+                ->setParameter('api', $api->getApi())
+                ->setParameter('moduleId', $this->dataGroupHelper->getModuleIdByName($api->getModule()))
+                ->setParameter('dataGroupId', $dataGroupId)
+                ->executeStatement();
+        }
+        foreach ($api->getPermissions() as $permission) {
+            $exists = $this->connection->createQueryBuilder()
+                ->select('permission.id')
+                ->from('ohrm_user_role_data_group', 'permission')
+                ->where('permission.data_group_id = :dataGroupId')
+                ->setParameter('dataGroupId', $dataGroupId)
+                ->andWhere('permission.user_role_id = :userRoleId')
+                ->setParameter('userRoleId', $this->dataGroupHelper->getUserRoleIdByName($permission->getUserRole()))
+                ->executeQuery()
+                ->fetchOne() !== false;
+            if (!$exists) {
+                $this->dataGroupHelper->addDataGroupPermissions(
+                    $api->getName(),
+                    $permission->getUserRole(),
+                    $permission->canRead(),
+                    $permission->canCreate(),
+                    $permission->canUpdate(),
+                    $permission->canDelete(),
+                    $permission->isSelf()
+                );
+            }
+        }
+    }
+
+    private function seedScreen(Screen $screen): void
+    {
+        $screenId = $this->findScreenId($screen->getUrl());
+        if ($screenId === false) {
+            $this->connection->createQueryBuilder()
+                ->insert('ohrm_screen')
+                ->values([
+                    'name' => ':name',
+                    'module_id' => ':moduleId',
+                    'action_url' => ':url',
+                    'menu_configurator' => ':menuConfigurator',
+                ])
+                ->setParameter('name', $screen->getName())
+                ->setParameter('moduleId', $this->dataGroupHelper->getModuleIdByName($screen->getModule()))
+                ->setParameter('url', $screen->getUrl())
+                ->setParameter('menuConfigurator', $screen->getMenuConfigurator())
+                ->executeStatement();
+            $screenId = $this->findScreenId($screen->getUrl());
+        }
+        foreach ($screen->getPermissions() as $permission) {
+            $userRoleId = $this->dataGroupHelper->getUserRoleIdByName($permission->getUserRole());
+            $exists = $this->connection->createQueryBuilder()
+                ->select('permission.screen_id')
+                ->from('ohrm_user_role_screen', 'permission')
+                ->where('permission.screen_id = :screenId')
+                ->setParameter('screenId', $screenId)
+                ->andWhere('permission.user_role_id = :userRoleId')
+                ->setParameter('userRoleId', $userRoleId)
+                ->executeQuery()
+                ->fetchOne() !== false;
+            if ($exists) {
+                continue;
+            }
+            $this->connection->createQueryBuilder()
+                ->insert('ohrm_user_role_screen')
+                ->values([
+                    'screen_id' => ':screenId',
+                    'user_role_id' => ':userRoleId',
+                    'can_read' => ':read',
+                    'can_create' => ':create',
+                    'can_update' => ':update',
+                    'can_delete' => ':delete',
+                ])
+                ->setParameter('screenId', $screenId)
+                ->setParameter('userRoleId', $userRoleId)
+                ->setParameter('read', $permission->canRead(), ParameterType::BOOLEAN)
+                ->setParameter('create', $permission->canCreate(), ParameterType::BOOLEAN)
+                ->setParameter('update', $permission->canUpdate(), ParameterType::BOOLEAN)
+                ->setParameter('delete', $permission->canDelete(), ParameterType::BOOLEAN)
+                ->executeStatement();
         }
     }
 
@@ -467,7 +589,7 @@ class SchemaUpdate
         $adminMenuId = $this->findMenuId('Admin', null, 1);
         $configurationMenuId = $adminMenuId === false ? false : $this->findMenuId('Configuration', $adminMenuId, 2);
         if ($configurationMenuId === false) {
-            return;
+            throw new RuntimeException('Menu item Admin > Configuration not found');
         }
         foreach (self::ADMIN_CONFIGURATION_MENU_ITEMS as $title => $url) {
             if ($this->findMenuId($title, $configurationMenuId, 3) !== false) {

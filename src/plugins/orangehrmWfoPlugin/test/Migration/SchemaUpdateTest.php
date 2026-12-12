@@ -20,8 +20,10 @@
 namespace OrangeHRM\Tests\Wfo\Migration;
 
 use Doctrine\DBAL\Connection;
+use OrangeHRM\Config\Config;
 use OrangeHRM\Installer\Migration\Fork\Wfo\SchemaUpdate;
 use OrangeHRM\Tests\Util\KernelTestCase;
+use OrangeHRM\Tests\Util\TestDataService;
 
 /**
  * @group Wfo
@@ -29,6 +31,21 @@ use OrangeHRM\Tests\Util\KernelTestCase;
  */
 class SchemaUpdateTest extends KernelTestCase
 {
+    /**
+     * Other suites' fixtures truncate the core rows the migration builds on (roles, modules, screens,
+     * menu items, data groups), so restore them from the core fixtures first
+     */
+    protected function setUp(): void
+    {
+        $fixtures = Config::get(Config::TEST_DIR) . '/phpunit/fixtures/';
+        TestDataService::populate($fixtures . 'MenuItem.yaml', true);
+        TestDataService::populate($fixtures . 'DataGroupPermission.yaml', true);
+        // Left over from an earlier run whose data groups were just truncated
+        $this->connection()->executeStatement(
+            "DELETE FROM ohrm_api_permission WHERE api_name LIKE 'OrangeHRM\\\\\\\\Wfo\\\\\\\\%'"
+        );
+    }
+
     private function connection(): Connection
     {
         return $this->getEntityManager()->getConnection();
@@ -62,7 +79,9 @@ class SchemaUpdateTest extends KernelTestCase
     {
         $this->apply();
 
-        $this->assertEquals(0, $this->countRows("SELECT status FROM ohrm_module WHERE name = 'wfo'"));
+        $status = $this->connection()->fetchOne("SELECT status FROM ohrm_module WHERE name = 'wfo'");
+        $this->assertNotFalse($status, 'Module wfo is missing');
+        $this->assertEquals(0, $status);
     }
 
     public function testAdminConfigurationMenuItemsExist(): void
@@ -83,6 +102,78 @@ class SchemaUpdateTest extends KernelTestCase
                 $title
             );
         }
+    }
+
+    public function testReapplyRestoresMissingDataGroupAndScreen(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        $c->executeStatement(
+            'DELETE urdg FROM ohrm_user_role_data_group urdg'
+            . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id WHERE dg.name = :name',
+            ['name' => 'apiv2_wfo_schedules']
+        );
+        $c->executeStatement(
+            'DELETE ap FROM ohrm_api_permission ap'
+            . ' JOIN ohrm_data_group dg ON dg.id = ap.data_group_id WHERE dg.name = :name',
+            ['name' => 'apiv2_wfo_schedules']
+        );
+        $c->executeStatement("DELETE FROM ohrm_data_group WHERE name = 'apiv2_wfo_schedules'");
+        $c->executeStatement(
+            'DELETE urs FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
+            . " WHERE s.action_url = 'viewNeedsSetup'"
+        );
+        $c->executeStatement("DELETE FROM ohrm_screen WHERE action_url = 'viewNeedsSetup'");
+        // Also a missing role permission on a data group that still exists
+        $c->executeStatement(
+            'DELETE urdg FROM ohrm_user_role_data_group urdg'
+            . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+            . ' JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
+            . " WHERE dg.name = 'apiv2_wfo_needs_setup' AND ur.name = 'WfoViewer'"
+        );
+
+        $this->apply();
+
+        $this->assertEquals(
+            2,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_user_role_data_group urdg'
+                . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+                . " WHERE dg.name = 'apiv2_wfo_schedules'"
+            )
+        );
+        $this->assertEquals(
+            1,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_api_permission ap JOIN ohrm_data_group dg ON dg.id = ap.data_group_id'
+                . " WHERE dg.name = 'apiv2_wfo_schedules'"
+            )
+        );
+        $this->assertEquals(
+            2,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
+                . " WHERE s.action_url = 'viewNeedsSetup'"
+            )
+        );
+        $this->assertEquals(
+            2,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_user_role_data_group urdg'
+                . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+                . " WHERE dg.name = 'apiv2_wfo_needs_setup'"
+            )
+        );
+        $this->assertEquals(
+            10,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
+        );
+        $this->assertEquals(
+            6,
+            $this->countRows(
+                "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
+            )
+        );
     }
 
     public function testUserForeignKeysSetNullOnDelete(): void
