@@ -1,0 +1,43 @@
+UserRole:
+  - {id: 1, name: 'Admin', display_name: 'Admin', is_assignable: 1, is_predefined: 1}
+  - {id: 2, name: 'ESS', display_name: 'ESS', is_assignable: 1, is_predefined: 1}
+  - {id: 3, name: 'Supervisor', display_name: 'Supervisor', is_assignable: 0, is_predefined: 1}
+  - {id: 20, name: 'WfoHr', display_name: 'WFO HR', is_assignable: 0, is_predefined: 1}
+  - {id: 21, name: 'WfoViewer', display_name: 'WFO Viewer', is_assignable: 0, is_predefined: 1}
+
+Subunit:
+  - {id: 1, name: 'Organization', lft: 1, rgt: 10, level: 0}
+  - {id: 2, name: 'HR', lft: 2, rgt: 5, level: 1}
+  - {id: 5, name: 'HR Operations', lft: 3, rgt: 4, level: 2}
+  - {id: 3, name: 'Engineering', lft: 6, rgt: 9, level: 1}
+  - {id: 4, name: 'Platform', lft: 7, rgt: 8, level: 2}
+
+JobTitle:
+  - {id: 1, jobTitleName: 'Delivery Manager', isDeleted: 0}
+  - {id: 2, jobTitleName: 'Engineer', isDeleted: 0}
+  - {id: 3, jobTitleName: 'Retired Title', isDeleted: 1}
+
+Employee:
+  - {empNumber: 1, firstName: 'Hema', lastName: 'Ops', employeeId: 'E001', work_station: 5}
+  - {empNumber: 2, firstName: 'Dev', lastName: 'Manager', employeeId: 'E002', work_station: 4, job_title_code: 1}
+  - {empNumber: 3, firstName: 'Named', lastName: 'User', employeeId: 'E003', work_station: 4, job_title_code: 2}
+  - {empNumber: 4, firstName: 'HR', lastName: 'Bot', employeeId: 'E004', work_station: 3}
+  - {empNumber: 5, firstName: 'Ada', lastName: 'Admin', employeeId: 'E005', work_station: 3}
+  - {empNumber: 6, firstName: 'Boss', lastName: 'Both', employeeId: 'E006', work_station: 2}
+
+# 1 HR (sub-unit rule), 5 Admin only, 6 Admin and HR, 4 service account, 7 deleted
+User:
+  - {id: 1, user_role_id: 2, emp_number: 1, user_name: 'hema', user_password: 'x', status: 1, deleted: 0}
+  - {id: 2, user_role_id: 2, emp_number: 2, user_name: 'dev', user_password: 'x', status: 1, deleted: 0}
+  - {id: 3, user_role_id: 2, emp_number: 3, user_name: 'named', user_password: 'x', status: 1, deleted: 0}
+  - {id: 4, user_role_id: 2, emp_number: 4, user_name: 'hrbot', user_password: 'x', status: 1, deleted: 0}
+  - {id: 5, user_role_id: 1, emp_number: 5, user_name: 'ada', user_password: 'x', status: 1, deleted: 0}
+  - {id: 6, user_role_id: 1, emp_number: 6, user_name: 'boss', user_password: 'x', status: 1, deleted: 0}
+  - {id: 7, user_role_id: 2, emp_number: 3, user_name: 'gone', user_password: 'x', status: 1, deleted: 1}
+
+OAuthClient:
+  - {id: 1, name: 'HR integration', client_id: 'hr-bot', client_secret: 'x', redirect_uri: 'https://example.com/cb', is_confidential: 1, enabled: 1, client_credentials_user_id: 4}
+
+WfoRoleRule:
+  - {id: 1, role: 'HR', rule_type: 'SUBUNIT', ref_id: 2, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, role: 'VIEWER', rule_type: 'JOB_TITLE', ref_id: 1, created_at: '2026-12-01 00:00:00'}

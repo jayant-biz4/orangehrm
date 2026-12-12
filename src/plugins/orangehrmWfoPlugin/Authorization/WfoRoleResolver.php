@@ -86,6 +86,14 @@ class WfoRoleResolver
     }
 
     /**
+     * Forget the cached role names, so later checks in this request see changed role rules
+     */
+    public function clearCache(): void
+    {
+        $this->roleNames = [];
+    }
+
+    /**
      * @return string[]
      */
     private function resolveRoleNames(User $user): array

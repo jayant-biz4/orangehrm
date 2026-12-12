@@ -1,0 +1,91 @@
+# Users (WfoRoleRules.yaml): 1 HR, 2 viewer, 5 Admin only, 6 Admin and HR, 4 service account
+GetAll:
+  'List all rules ordered by id':
+    userId: 5
+    data: [
+      {"id": 1, "role": "HR", "ruleType": "SUBUNIT", "refId": 2, "refName": "HR", "employeeName": null},
+      {"id": 2, "role": "VIEWER", "ruleType": "JOB_TITLE", "refId": 1, "refName": "Delivery Manager", "employeeName": null}
+    ]
+    meta: {"total": 2}
+
+  'Filter by role':
+    userId: 1
+    query: {"role": "VIEWER"}
+    data: [
+      {"id": 2, "role": "VIEWER", "ruleType": "JOB_TITLE", "refId": 1, "refName": "Delivery Manager", "employeeName": null}
+    ]
+    meta: {"total": 1}
+
+  'Invalid role filter':
+    userId: 1
+    query: {"role": "ADMIN"}
+    invalidOnly: ["role"]
+
+Create:
+  'HR adds an HR user rule':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"role": "HR", "ruleType": "USER", "refId": 5}
+    data: {"id": 3, "role": "HR", "ruleType": "USER", "refId": 5, "refName": "ada", "employeeName": "Ada Admin"}
+    meta: [ ]
+
+  'Admin adds a viewer sub-unit rule':
+    userId: 5
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"role": "VIEWER", "ruleType": "SUBUNIT", "refId": 4}
+    data: {"id": 3, "role": "VIEWER", "ruleType": "SUBUNIT", "refId": 4, "refName": "Platform", "employeeName": null}
+    meta: [ ]
+
+  'Admin cannot add an HR rule once one exists':
+    userId: 5
+    body: {"role": "HR", "ruleType": "USER", "refId": 5}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\ForbiddenException
+
+  'HR cannot add a viewer rule':
+    userId: 1
+    body: {"role": "VIEWER", "ruleType": "USER", "refId": 3}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\ForbiddenException
+
+  'Service account user refused':
+    userId: 1
+    body: {"role": "HR", "ruleType": "USER", "refId": 4}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
+
+  'Invalid role, rule type and ref':
+    userId: 1
+    body: {"role": "OWNER", "ruleType": "EMPLOYEE", "refId": 0}
+    invalidOnly: ["role", "ruleType", "refId"]
+
+Delete:
+  'Admin deletes a viewer rule':
+    userId: 5
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"ids": [2]}
+    data: [2]
+
+  'HR cannot delete the last HR rule':
+    userId: 1
+    body: {"ids": [1]}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
+
+  'Admin cannot delete the last HR rule':
+    userId: 5
+    body: {"ids": [1]}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
+
+  'Unknown id':
+    userId: 5
+    body: {"ids": [99]}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException

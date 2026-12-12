@@ -19,13 +19,22 @@
 
 namespace OrangeHRM\Wfo\Dao;
 
+use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\OAuthClient;
 use OrangeHRM\Entity\Subunit;
+use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoRoleRule;
+use OrangeHRM\Wfo\Dto\WfoRoleRuleSearchFilterParams;
 
 class WfoRoleRuleDao extends BaseDao
 {
+    /**
+     * MySQL named lock taken while role rules change (see acquireLock)
+     */
+    public const LOCK_NAME = 'ohrm_wfo_role_rule';
+
     /**
      * @return WfoRoleRule[]
      */
@@ -94,5 +103,165 @@ class WfoRoleRuleDao extends BaseDao
             ->andWhere('client.clientCredentialsUserId = :userId')
             ->setParameter('userId', $userId);
         return (int)$q->getQuery()->getSingleScalarResult() > 0;
+    }
+
+    /**
+     * Rule rows with a readable name for the ref: id, role, ruleType, refId, subunitName, jobTitleName,
+     * userName, empFirstName, empLastName
+     *
+     * @return array[]
+     */
+    public function getRoleRuleRows(WfoRoleRuleSearchFilterParams $filterParams): array
+    {
+        $q = $this->getRoleRuleRowsQueryBuilder($filterParams);
+        $this->setSortingAndPaginationParams($q, $filterParams);
+        return $q->getQuery()->getArrayResult();
+    }
+
+    public function getRoleRuleRowCount(WfoRoleRuleSearchFilterParams $filterParams): int
+    {
+        $q = $this->createQueryBuilder(WfoRoleRule::class, 'roleRule')
+            ->select('COUNT(roleRule.id)');
+        if ($filterParams->getRole() !== null) {
+            $q->andWhere('roleRule.role = :role')
+                ->setParameter('role', $filterParams->getRole());
+        }
+        return (int)$q->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * @see getRoleRuleRows
+     */
+    public function getRoleRuleRow(int $id): ?array
+    {
+        $q = $this->getRoleRuleRowsQueryBuilder(new WfoRoleRuleSearchFilterParams())
+            ->andWhere('roleRule.id = :id')
+            ->setParameter('id', $id);
+        return $q->getQuery()->getArrayResult()[0] ?? null;
+    }
+
+    private function getRoleRuleRowsQueryBuilder(WfoRoleRuleSearchFilterParams $filterParams): QueryBuilder
+    {
+        $q = $this->createQueryBuilder(WfoRoleRule::class, 'roleRule')
+            ->select(
+                'roleRule.id, roleRule.role, roleRule.ruleType, roleRule.refId',
+                'subunit.name AS subunitName',
+                'jobTitle.jobTitleName AS jobTitleName',
+                'user.userName AS userName',
+                'employee.firstName AS empFirstName',
+                'employee.lastName AS empLastName'
+            )
+            ->leftJoin(
+                Subunit::class,
+                'subunit',
+                'WITH',
+                'roleRule.ruleType = :subunitType AND subunit.id = roleRule.refId'
+            )
+            ->leftJoin(
+                JobTitle::class,
+                'jobTitle',
+                'WITH',
+                'roleRule.ruleType = :jobTitleType AND jobTitle.id = roleRule.refId'
+            )
+            ->leftJoin(User::class, 'user', 'WITH', 'roleRule.ruleType = :userType AND user.id = roleRule.refId')
+            ->leftJoin('user.employee', 'employee')
+            ->setParameter('subunitType', WfoRoleRule::RULE_TYPE_SUBUNIT)
+            ->setParameter('jobTitleType', WfoRoleRule::RULE_TYPE_JOB_TITLE)
+            ->setParameter('userType', WfoRoleRule::RULE_TYPE_USER);
+        if ($filterParams->getRole() !== null) {
+            $q->andWhere('roleRule.role = :role')
+                ->setParameter('role', $filterParams->getRole());
+        }
+        return $q;
+    }
+
+    /**
+     * @param int[] $ids
+     * @return WfoRoleRule[]
+     */
+    public function getRoleRulesByIds(array $ids): array
+    {
+        $q = $this->createQueryBuilder(WfoRoleRule::class, 'roleRule')
+            ->andWhere('roleRule.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->addOrderBy('roleRule.id', 'ASC');
+        return $q->getQuery()->execute();
+    }
+
+    public function getRoleRuleCount(string $role): int
+    {
+        $q = $this->createQueryBuilder(WfoRoleRule::class, 'roleRule')
+            ->select('COUNT(roleRule.id)')
+            ->andWhere('roleRule.role = :role')
+            ->setParameter('role', $role);
+        return (int)$q->getQuery()->getSingleScalarResult();
+    }
+
+    public function hasRoleRule(string $role, string $ruleType, int $refId): bool
+    {
+        $q = $this->createQueryBuilder(WfoRoleRule::class, 'roleRule')
+            ->select('COUNT(roleRule.id)')
+            ->andWhere('roleRule.role = :role')
+            ->andWhere('roleRule.ruleType = :ruleType')
+            ->andWhere('roleRule.refId = :refId')
+            ->setParameter('role', $role)
+            ->setParameter('ruleType', $ruleType)
+            ->setParameter('refId', $refId);
+        return (int)$q->getQuery()->getSingleScalarResult() > 0;
+    }
+
+    /**
+     * Whether the ref exists for its rule type: any sub-unit, a job title that isn't deleted, a user that
+     * isn't deleted
+     */
+    public function isValidRef(string $ruleType, int $refId): bool
+    {
+        switch ($ruleType) {
+            case WfoRoleRule::RULE_TYPE_SUBUNIT:
+                return $this->getRepository(Subunit::class)->find($refId) instanceof Subunit;
+            case WfoRoleRule::RULE_TYPE_JOB_TITLE:
+                $jobTitle = $this->getRepository(JobTitle::class)->find($refId);
+                return $jobTitle instanceof JobTitle && !$jobTitle->isDeleted();
+            case WfoRoleRule::RULE_TYPE_USER:
+                $user = $this->getRepository(User::class)->find($refId);
+                return $user instanceof User && !$user->isDeleted();
+        }
+        return false;
+    }
+
+    public function saveRoleRule(WfoRoleRule $roleRule): WfoRoleRule
+    {
+        $this->persist($roleRule);
+        return $roleRule;
+    }
+
+    public function deleteRoleRule(WfoRoleRule $roleRule): void
+    {
+        $this->remove($roleRule);
+    }
+
+    /**
+     * Take the MySQL named lock that serialises role rule changes (held by the DB session, not the
+     * transaction). Two requests can't both pass the "last HR rule" or "no HR rule yet" checks.
+     */
+    public function acquireLock(): bool
+    {
+        return (int)$this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT GET_LOCK(?, ?)',
+            [self::LOCK_NAME, $this->getLockTimeout()]
+        ) === 1;
+    }
+
+    public function releaseLock(): void
+    {
+        $this->getEntityManager()->getConnection()->fetchOne('SELECT RELEASE_LOCK(?)', [self::LOCK_NAME]);
+    }
+
+    /**
+     * Seconds to wait for the lock
+     */
+    public function getLockTimeout(): int
+    {
+        return 10;
     }
 }

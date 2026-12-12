@@ -5,3 +5,10 @@ apiv2_wfo_settings:
   defaults:
     id: 0
     _api: OrangeHRM\Wfo\Api\WfoSettingsAPI
+
+apiv2_wfo_role_rules:
+  path: /api/v2/wfo/role-rules
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoRoleRuleAPI
