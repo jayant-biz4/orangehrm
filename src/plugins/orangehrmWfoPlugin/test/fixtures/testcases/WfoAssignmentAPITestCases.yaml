@@ -55,7 +55,7 @@ Create:
     body: {"filters": {"subunitId": 2}, "policyId": 1, "effectiveFrom": "2026-12-14"}
     data: {
       "assigned": [{"id": 5, "empNumber": 2, "policy": {"id": 1, "name": "Standard"}, "effectiveFrom": "2026-12-14"}],
-      "skipped": [{"empNumber": 1, "reason": "You can not change your own WFO records"}]
+      "skipped": [{"empNumber": 1, "name": "Hema Ops", "reason": "You can not change your own WFO records"}]
     }
     meta: [ ]
 

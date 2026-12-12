@@ -122,10 +122,7 @@ import {
 } from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
-import {
-  getErrorStatus,
-  getInvalidParamKeys,
-} from '@/orangehrmWfoPlugin/util/wfo';
+import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 
 /**
  * One employee's client postings: list, add, end, delete
@@ -150,7 +147,8 @@ export default {
       '/api/v2/wfo/client-postings',
     );
     http.setIgnorePath('/client-postings');
-    return {http, userDateFormat, formatApiDate};
+    const {handleError} = useWfoError();
+    return {http, userDateFormat, formatApiDate, handleError};
   },
 
   data() {
@@ -187,17 +185,7 @@ export default {
           slot: 'action',
           style: {flex: 1},
           cellType: 'oxd-table-cell-actions',
-          cellConfig: {
-            delete: {
-              onClick: this.onClickDelete,
-              component: 'oxd-icon-button',
-              props: {name: 'trash'},
-            },
-            edit: {
-              onClick: this.onClickEnd,
-              props: {name: 'pencil-fill'},
-            },
-          },
+          cellRenderer: this.actionCellRenderer,
         },
       ],
     };
@@ -208,8 +196,23 @@ export default {
   },
 
   methods: {
-    toast(message) {
-      this.$toast.error({title: this.$t('general.error'), message});
+    // Only an open-ended posting is given an end date
+    actionCellRenderer(...[, , , row]) {
+      const cellConfig = {
+        delete: {
+          onClick: this.onClickDelete,
+          component: 'oxd-icon-button',
+          props: {name: 'trash'},
+        },
+      };
+      if (!row.rawToDate) {
+        cellConfig.end = {
+          onClick: this.onClickEnd,
+          component: 'oxd-icon-button',
+          props: {name: 'calendar-x', title: this.$t('wfo.end_posting')},
+        };
+      }
+      return {props: {header: {cellConfig}}};
     },
     load() {
       this.isLoading = true;
@@ -251,16 +254,17 @@ export default {
           };
           this.load();
         })
-        .catch((error) => this.onError(error))
+        .catch((error) =>
+          this.handleError(error, {
+            fromDate: this.$t('wfo.posting_dates_not_allowed'),
+            toDate: this.$t('wfo.posting_dates_not_allowed'),
+          }),
+        )
         .finally(() => {
           this.isSaving = false;
         });
     },
     onClickEnd(item) {
-      if (item.rawToDate) {
-        // Only an open-ended posting is given an end date
-        return this.toast(this.$t('wfo.posting_already_ended'));
-      }
       this.ending = item;
       this.endDate = null;
     },
@@ -273,7 +277,12 @@ export default {
           this.ending = null;
           this.load();
         })
-        .catch((error) => this.onError(error))
+        .catch((error) =>
+          this.handleError(error, {
+            fromDate: this.$t('wfo.posting_dates_not_allowed'),
+            toDate: this.$t('wfo.posting_dates_not_allowed'),
+          }),
+        )
         .finally(() => {
           this.isSaving = false;
         });
@@ -288,21 +297,11 @@ export default {
             this.$toast.deleteSuccess();
             this.load();
           })
+          .catch((error) => this.handleError(error))
           .finally(() => {
             this.isLoading = false;
           });
       });
-    },
-    onError(error) {
-      if (getErrorStatus(error) !== 422) return;
-      const keys = getInvalidParamKeys(error);
-      this.toast(
-        this.$t(
-          keys.includes('fromDate') || keys.includes('toDate')
-            ? 'wfo.posting_dates_not_allowed'
-            : 'general.unexpected_error',
-        ),
-      );
     },
   },
 };

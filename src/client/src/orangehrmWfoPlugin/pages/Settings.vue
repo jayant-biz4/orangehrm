@@ -145,12 +145,15 @@
     </div>
     <br />
     <role-rule-list
-      v-if="hrRuleTotal === 0"
+      v-if="hrBootstrapOpen"
       role="HR"
       :title="$t('wfo.hr_rules')"
-      @changed="loadHrRuleTotal"
+      @changed="loadHrBootstrap"
     />
-    <div v-else-if="hrRuleTotal > 0" class="orangehrm-paper-container">
+    <div
+      v-else-if="hrBootstrapOpen === false"
+      class="orangehrm-paper-container"
+    >
       <oxd-text tag="h6" class="orangehrm-main-title">
         {{ $t('wfo.hr_rules') }}
       </oxd-text>
@@ -172,7 +175,7 @@ import {
 } from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import RoleRuleList from '@/orangehrmWfoPlugin/components/RoleRuleList';
-import {wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
+import {isMonday, wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
 
 const INT_FIELDS = {
   makeupWeeks: [1, 8],
@@ -214,8 +217,8 @@ export default {
     });
     return {
       isLoading: false,
-      // null until loaded; the Admin may add HR rules only while there are none
-      hrRuleTotal: null,
+      // null until loaded; the backend says whether the Admin may still add HR rules (nobody active is WFO HR)
+      hrBootstrapOpen: null,
       settings: {
         goLiveDate: null,
         effectiveFrom: wfoToday(),
@@ -237,9 +240,7 @@ export default {
         goLiveDate: [
           validDateFormat(this.userDateFormat),
           (value) =>
-            !value ||
-            new Date(`${value}T00:00:00`).getDay() === 1 ||
-            this.$t('wfo.date_must_be_a_monday'),
+            !value || isMonday(value) || this.$t('wfo.date_must_be_a_monday'),
         ],
       },
     };
@@ -276,13 +277,13 @@ export default {
       .finally(() => {
         this.isLoading = false;
       });
-    this.loadHrRuleTotal();
+    this.loadHrBootstrap();
   },
 
   methods: {
-    loadHrRuleTotal() {
+    loadHrBootstrap() {
       this.roleRuleHttp.getAll({role: 'HR', limit: 1}).then(({data}) => {
-        this.hrRuleTotal = data.meta.total;
+        this.hrBootstrapOpen = data.meta.hrBootstrapOpen;
       });
     },
     onSave() {

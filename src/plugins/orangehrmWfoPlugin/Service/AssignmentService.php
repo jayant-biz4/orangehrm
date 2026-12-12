@@ -139,7 +139,7 @@ class AssignmentService
      * Assigns every current employee matching the filters, one by one. The caller's own record, employees the
      * assignment is invalid for and employees whose setup is locked by another request are skipped and reported.
      * @param array<string, int> $filters keys from BULK_FILTERS
-     * @return array{assigned: WfoAssignment[], skipped: array{empNumber: int, reason: string}[]}
+     * @return array{assigned: WfoAssignment[], skipped: array{empNumber: int, name: string, reason: string}[]}
      * @throws InvalidParamException when the policy isn't active
      */
     public function assignBulk(array $filters, ?int $policyId, DateTimeInterface $effectiveFrom): array
@@ -161,10 +161,18 @@ class AssignmentService
             try {
                 $assigned[] = $this->assign($empNumber, $policyId, $effectiveFrom);
             } catch (ForbiddenException | WfoEmployeeLockedException $e) {
-                $skipped[] = ['empNumber' => $empNumber, 'reason' => $e->getMessage()];
+                $skipped[] = [
+                    'empNumber' => $empNumber,
+                    'name' => $this->getEmployeeName($empNumber),
+                    'reason' => $e->getMessage(),
+                ];
             } catch (InvalidParamException $e) {
                 $errors = array_map(fn (InvalidArgumentException $error) => $error->getMessage(), $e->getErrorBag());
-                $skipped[] = ['empNumber' => $empNumber, 'reason' => implode(' ', $errors)];
+                $skipped[] = [
+                    'empNumber' => $empNumber,
+                    'name' => $this->getEmployeeName($empNumber),
+                    'reason' => implode(' ', $errors),
+                ];
             }
         }
         return ['assigned' => $assigned, 'skipped' => $skipped];
@@ -233,6 +241,12 @@ class AssignmentService
     {
         $userId = $this->getAuthUser()->getUserId();
         return $userId === null ? null : $this->getReference(User::class, $userId);
+    }
+
+    private function getEmployeeName(int $empNumber): string
+    {
+        $employee = $this->getWfoEmployeeSetupDao()->getEmployee($empNumber);
+        return $employee === null ? '' : $employee->getDecorator()->getFirstAndLastNames();
     }
 
     private function invalidParam(string $key, string $message): InvalidParamException

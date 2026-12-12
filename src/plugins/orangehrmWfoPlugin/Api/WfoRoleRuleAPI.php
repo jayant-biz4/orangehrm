@@ -46,6 +46,7 @@ class WfoRoleRuleAPI extends Endpoint implements CollectionEndpoint
     public const PARAMETER_ROLE = 'role';
     public const PARAMETER_RULE_TYPE = 'ruleType';
     public const PARAMETER_REF_ID = 'refId';
+    public const META_HR_BOOTSTRAP_OPEN = 'hrBootstrapOpen';
 
     public const ROLES = [WfoRoleRule::ROLE_HR, WfoRoleRule::ROLE_VIEWER];
     public const RULE_TYPES = [
@@ -77,7 +78,8 @@ class WfoRoleRuleAPI extends Endpoint implements CollectionEndpoint
      *         description="Success",
      *         @OA\JsonContent(
      *             @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/Wfo-RoleRuleModel")),
-     *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"))
+     *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"),
+     *             @OA\Property(property="hrBootstrapOpen", type="boolean"))
      *         )
      *     )
      * )
@@ -94,9 +96,10 @@ class WfoRoleRuleAPI extends Endpoint implements CollectionEndpoint
         return new EndpointCollectionResult(
             WfoRoleRuleModel::class,
             $this->getWfoRoleRuleService()->getRoleRuleRows($filterParams),
-            new ParameterBag(
-                [CommonParams::PARAMETER_TOTAL => $this->getWfoRoleRuleService()->getRoleRuleRowCount($filterParams)]
-            )
+            new ParameterBag([
+                CommonParams::PARAMETER_TOTAL => $this->getWfoRoleRuleService()->getRoleRuleRowCount($filterParams),
+                self::META_HR_BOOTSTRAP_OPEN => $this->getWfoRoleRuleService()->isHrBootstrapOpen(),
+            ])
         );
     }
 

@@ -183,11 +183,7 @@ export default {
 
   methods: {
     onClickSetUp(item) {
-      navigate(
-        '/wfo/viewSchedules',
-        {},
-        {empNumber: item.empNumber, empName: item.name},
-      );
+      navigate('/wfo/viewSchedules', {}, {empNumber: item.empNumber});
     },
   },
 };

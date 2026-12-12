@@ -213,6 +213,15 @@ class WfoRoleRuleService
     }
 
     /**
+     * Whether the caller is an Admin who may add HR rules because nobody active resolves to WfoHr yet
+     */
+    public function isHrBootstrapOpen(): bool
+    {
+        return $this->isAdminCaller()
+            && !$this->getWfoRoleRuleDao()->hasActiveUserWithRole(WfoRoleRule::ROLE_HR);
+    }
+
+    /**
      * WfoHr, or Admin while nobody active resolves to WfoHr (Admin bootstrap: no HR rule, or none matching an
      * active user)
      */

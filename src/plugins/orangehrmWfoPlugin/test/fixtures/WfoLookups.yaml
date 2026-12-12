@@ -1,0 +1,56 @@
+# Sub-units: 1 Organization > (2 HR > 5 HR Operations), (3 Engineering)
+Subunit:
+  - {id: 1, name: 'Organization', lft: 1, rgt: 8, level: 0}
+  - {id: 2, name: 'HR', lft: 2, rgt: 5, level: 1}
+  - {id: 5, name: 'HR Operations', lft: 3, rgt: 4, level: 2}
+  - {id: 3, name: 'Engineering', lft: 6, rgt: 7, level: 1}
+
+JobTitle:
+  - {id: 1, jobTitleName: 'Engineer', isDeleted: 0}
+  - {id: 2, jobTitleName: 'Analyst', isDeleted: 0}
+  - {id: 3, jobTitleName: 'Old Title', isDeleted: 1}
+
+EmploymentStatus:
+  - {id: 1, name: 'Full Time'}
+  - {id: 2, name: 'Intern'}
+
+Country:
+  - { cou_code: 'IN', name: 'INDIA', cou_name: 'India', iso3: 'IND', numcode: 356 }
+
+Location:
+  - {id: 1, name: 'Pune', country_code: 'IN'}
+  - {id: 2, name: 'Mumbai', country_code: 'IN'}
+
+TerminationReason:
+  - {id: 1, name: 'Resigned'}
+
+EmployeeTerminationRecord:
+  - {id: 1, reason_id: 1, termination_date: '2026-11-30'}
+
+UserRole:
+  - {id: 1, name: 'Admin', display_name: 'Admin', is_assignable: 1, is_predefined: 1}
+  - {id: 2, name: 'ESS', display_name: 'ESS', is_assignable: 1, is_predefined: 1}
+
+# 1 Hema (HR Operations, Engineer, Full Time, Pune, has user), 2 Ravi (Engineering, Analyst, Intern, Mumbai, no user),
+# 3 Ada (Engineering, Engineer, Full Time, Pune, deleted user), 4 Bot (HR, service account user),
+# 5 Gone (terminated, has user)
+Employee:
+  - {empNumber: 1, firstName: 'Hema', lastName: 'Ops', employeeId: 'E001', work_station: 5, job_title_code: 1, emp_status: 1}
+  - {empNumber: 2, firstName: 'Ravi', lastName: 'Rao', employeeId: 'E002', work_station: 3, job_title_code: 2, emp_status: 2}
+  - {empNumber: 3, firstName: 'Ada', lastName: 'Admin', employeeId: 'E003', work_station: 3, job_title_code: 1, emp_status: 1}
+  - {empNumber: 4, firstName: 'Hr', lastName: 'Bot', employeeId: 'E004', work_station: 2}
+  - {empNumber: 5, firstName: 'Gone', lastName: 'Away', employeeId: 'E005', work_station: 3, termination_id: 1}
+
+EmpLocations:
+  - {emp_number: 1, location_id: 1}
+  - {emp_number: 2, location_id: 2}
+  - {emp_number: 3, location_id: 1}
+
+User:
+  - {id: 1, user_role_id: 2, emp_number: 1, user_name: 'hema', user_password: 'x', status: 1, deleted: 0}
+  - {id: 3, user_role_id: 2, emp_number: 3, user_name: 'ada', user_password: 'x', status: 1, deleted: 1}
+  - {id: 4, user_role_id: 2, emp_number: 4, user_name: 'hrbot', user_password: 'x', status: 1, deleted: 0}
+  - {id: 5, user_role_id: 2, emp_number: 5, user_name: 'gone', user_password: 'x', status: 1, deleted: 0}
+
+OAuthClient:
+  - {id: 1, name: 'HR integration', client_id: 'hr-bot', client_secret: 'x', redirect_uri: 'https://example.com/cb', is_confidential: 1, enabled: 1, client_credentials_user_id: 4}

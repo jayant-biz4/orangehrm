@@ -27,9 +27,9 @@
       <oxd-divider />
       <oxd-grid :cols="3" class="orangehrm-full-width-grid">
         <oxd-grid-item>
-          <employee-autocomplete
+          <wfo-employee-autocomplete
             v-model="employee"
-            :params="{includeEmployees: 'onlyCurrent'}"
+            :label="$t('general.employee_name')"
           />
         </oxd-grid-item>
       </oxd-grid>
@@ -50,22 +50,22 @@
 </template>
 
 <script>
-import EmployeeAutocomplete from '@/core/components/inputs/EmployeeAutocomplete';
 import {APIService} from '@/core/util/services/api.service';
 import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import ClientPostings from '@/orangehrmWfoPlugin/components/ClientPostings';
 import EmployeeSetup from '@/orangehrmWfoPlugin/components/EmployeeSetup';
+import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 
 export default {
   name: 'WfoSchedules',
   components: {
-    'employee-autocomplete': EmployeeAutocomplete,
+    'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'employee-setup': EmployeeSetup,
     'client-postings': ClientPostings,
     'bulk-assign': BulkAssign,
   },
   props: {
-    // Set when arriving from Needs Setup
+    // Set (name resolved by the server) when arriving from Needs Setup
     empNumber: {
       type: Number,
       default: null,

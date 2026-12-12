@@ -187,9 +187,11 @@ import {
 } from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {
   getErrorStatus,
   getInvalidParamKeys,
+  isMonday,
   wfoToday,
 } from '@/orangehrmWfoPlugin/util/wfo';
 
@@ -201,7 +203,7 @@ const startsPeriod = (date, period) => {
   const [, month, day] = date.split('-').map(Number);
   switch (period) {
     case 'W':
-      return new Date(`${date}T00:00:00`).getDay() === 1;
+      return isMonday(date);
     case 'M':
       return day === 1;
     case 'Q':
@@ -225,7 +227,8 @@ export default {
     );
     // 422 is explained here (the API names only the invalid parameter)
     http.setIgnorePath('/wfo/policies');
-    return {http, userDateFormat, formatApiDate};
+    const {showError, handleError} = useWfoError();
+    return {http, userDateFormat, formatApiDate, showError, handleError};
   },
 
   data() {
@@ -352,9 +355,6 @@ export default {
   },
 
   methods: {
-    toast(message) {
-      this.$toast.error({title: this.$t('general.error'), message});
-    },
     loadPolicies() {
       this.isLoading = true;
       return this.http
@@ -414,10 +414,10 @@ export default {
           );
         })
         .catch((error) => {
-          if (getErrorStatus(error) !== 422) return;
+          if (getErrorStatus(error) !== 422) return this.handleError(error);
           const keys = getInvalidParamKeys(error);
           if (keys.includes('isActive')) {
-            this.toast(
+            this.showError(
               this.$t(
                 this.policy.isActive
                   ? 'wfo.policy_needs_a_version_to_activate'
@@ -425,9 +425,9 @@ export default {
               ),
             );
           } else if (keys.includes('name')) {
-            this.toast(this.$t('wfo.policy_name_is_taken'));
+            this.showError(this.$t('wfo.policy_name_is_taken'));
           } else {
-            this.toast(this.$t('general.unexpected_error'));
+            this.showError(this.$t('general.unexpected_error'));
           }
         })
         .finally(() => {
@@ -453,7 +453,9 @@ export default {
           })
           .catch((error) => {
             if (getErrorStatus(error) === 422) {
-              this.toast(this.$t('wfo.policy_in_use_cannot_be_deleted'));
+              this.showError(this.$t('wfo.policy_in_use_cannot_be_deleted'));
+            } else {
+              this.handleError(error);
             }
           })
           .finally(() => {
@@ -501,9 +503,9 @@ export default {
           this.loadVersions();
         })
         .catch((error) => {
-          if (getErrorStatus(error) !== 422) return;
+          if (getErrorStatus(error) !== 422) return this.handleError(error);
           const keys = getInvalidParamKeys(error);
-          this.toast(
+          this.showError(
             this.$t(
               keys.includes('effectiveFrom')
                 ? 'wfo.version_date_is_not_allowed'
@@ -518,7 +520,7 @@ export default {
     onClickDeleteVersion(item) {
       // Versions are immutable; only one that starts in the future can go
       if (item.rawDate <= wfoToday()) {
-        return this.toast(this.$t('wfo.started_version_cannot_be_deleted'));
+        return this.showError(this.$t('wfo.started_version_cannot_be_deleted'));
       }
       this.$refs.deleteDialog.showDialog().then((confirmation) => {
         if (confirmation !== 'ok') return;
@@ -531,7 +533,9 @@ export default {
           })
           .catch((error) => {
             if (getErrorStatus(error) === 422) {
-              this.toast(this.$t('wfo.last_version_cannot_be_deleted'));
+              this.showError(this.$t('wfo.last_version_cannot_be_deleted'));
+            } else {
+              this.handleError(error);
             }
           })
           .finally(() => {

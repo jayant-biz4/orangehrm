@@ -139,13 +139,13 @@ import {APIService} from '@/core/util/services/api.service';
 import {required, validDateFormat} from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {
-  getErrorStatus,
-  getInvalidParamKeys,
+  EXEMPT,
+  isMonday,
   WEEKDAYS,
+  withExempt,
 } from '@/orangehrmWfoPlugin/util/wfo';
-
-const EXEMPT = 0;
 
 /**
  * One employee's policy assignments and fixed office weekdays (history, newest first, and add)
@@ -177,7 +177,14 @@ export default {
       `/api/v2/wfo/employees/${props.empNumber}/schedules`,
     );
     schedulesHttp.setIgnorePath('/schedules');
-    return {userDateFormat, formatApiDate, assignmentsHttp, schedulesHttp};
+    const {handleError} = useWfoError();
+    return {
+      userDateFormat,
+      formatApiDate,
+      assignmentsHttp,
+      schedulesHttp,
+      handleError,
+    };
   },
 
   data() {
@@ -201,9 +208,7 @@ export default {
         scheduleFrom: [
           ...dateRules,
           (value) =>
-            !value ||
-            new Date(`${value}T00:00:00`).getDay() === 1 ||
-            this.$t('wfo.date_must_be_a_monday'),
+            !value || isMonday(value) || this.$t('wfo.date_must_be_a_monday'),
         ],
       },
       assignmentHeaders: [
@@ -227,10 +232,18 @@ export default {
 
   computed: {
     assignOptions() {
-      return [
-        {id: EXEMPT, label: this.$t('wfo.exempt')},
-        ...this.policyOptions,
-      ];
+      return withExempt(this.policyOptions, this.$t('wfo.exempt'));
+    },
+  },
+
+  watch: {
+    'schedule.days': {
+      deep: true,
+      handler() {
+        if (this.weekdays.some((day) => this.schedule.days[day])) {
+          this.noWeekdayChosen = false;
+        }
+      },
     },
   },
 
@@ -239,9 +252,6 @@ export default {
   },
 
   methods: {
-    toast(message) {
-      this.$toast.error({title: this.$t('general.error'), message});
-    },
     load() {
       this.isLoading = true;
       Promise.all([
@@ -279,17 +289,10 @@ export default {
           this.load();
         })
         .catch((error) => {
-          if (getErrorStatus(error) !== 422) return;
-          const keys = getInvalidParamKeys(error);
-          this.toast(
-            this.$t(
-              keys.includes('policyId')
-                ? 'wfo.policy_must_be_active'
-                : keys.includes('effectiveFrom')
-                ? 'wfo.assignment_date_not_allowed'
-                : 'general.unexpected_error',
-            ),
-          );
+          this.handleError(error, {
+            policyId: this.$t('wfo.policy_must_be_active'),
+            effectiveFrom: this.$t('wfo.assignment_date_not_allowed'),
+          });
         })
         .finally(() => {
           this.isAssigning = false;
@@ -308,17 +311,10 @@ export default {
           this.load();
         })
         .catch((error) => {
-          if (getErrorStatus(error) !== 422) return;
-          const keys = getInvalidParamKeys(error);
-          this.toast(
-            this.$t(
-              keys.includes('weekdays')
-                ? 'wfo.weekdays_not_allowed'
-                : keys.includes('effectiveFrom')
-                ? 'wfo.schedule_date_not_allowed'
-                : 'general.unexpected_error',
-            ),
-          );
+          this.handleError(error, {
+            weekdays: this.$t('wfo.weekdays_not_allowed'),
+            effectiveFrom: this.$t('wfo.schedule_date_not_allowed'),
+          });
         })
         .finally(() => {
           this.isSavingSchedule = false;

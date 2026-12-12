@@ -95,9 +95,9 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     expect(wrapper.text()).not.toContain('Other requests');
   });
 
-  test('shows the Other requests link when the setting allows it', async () => {
+  test('never shows the Other requests link in step 1, even when the setting allows it', async () => {
     const wrapper = await mountPage({showOtherRequestsLink: true});
-    expect(wrapper.text()).toContain('Other requests');
+    expect(wrapper.text()).not.toContain('Other requests');
     expect(wrapper.text()).not.toContain('WFO starts on');
   });
 

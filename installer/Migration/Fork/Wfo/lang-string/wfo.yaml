@@ -192,8 +192,8 @@ langStrings:
     value: '{type}, {days} office days ({period})'
     unitId: policy_summary
   -
-    value: 'This posting already has an end date'
-    unitId: posting_already_ended
+    value: 'End Posting'
+    unitId: end_posting
   -
     value: 'The dates are not allowed. A posting cannot overlap another posting of the employee, and cannot end before it starts.'
     unitId: posting_dates_not_allowed

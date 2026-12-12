@@ -21,6 +21,7 @@ apiv2_wfo_policies:
     delete: true
   permissions:
     - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_policy_versions:
   description: 'API-v2 WFO - Policy Versions'
@@ -120,3 +121,31 @@ apiv2_wfo_my_summary:
     delete: false
   permissions:
     - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_lookups:
+  description: 'API-v2 WFO - Lookups'
+  api: OrangeHRM\Wfo\Api\WfoLookupAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_employees:
+  description: 'API-v2 WFO - Employees'
+  api: OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }

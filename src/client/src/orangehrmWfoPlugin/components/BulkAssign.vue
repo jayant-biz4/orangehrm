@@ -30,15 +30,38 @@
     </oxd-text>
     <oxd-form :loading="isLoading" @submit-valid="onSubmit">
       <oxd-form-row>
-        <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+        <oxd-grid :cols="4" class="orangehrm-full-width-grid">
           <oxd-grid-item>
-            <subunit-dropdown v-model="filters.subunit" />
+            <oxd-input-field
+              v-model="filters.subunit"
+              type="select"
+              :label="$t('general.sub_unit')"
+              :options="lookups.subunits"
+            />
           </oxd-grid-item>
           <oxd-grid-item>
-            <jobtitle-dropdown v-model="filters.jobTitle" />
+            <oxd-input-field
+              v-model="filters.jobTitle"
+              type="select"
+              :label="$t('general.job_title')"
+              :options="lookups.jobTitles"
+            />
           </oxd-grid-item>
           <oxd-grid-item>
-            <employment-status-dropdown v-model="filters.empStatus" />
+            <oxd-input-field
+              v-model="filters.empStatus"
+              type="select"
+              :label="$t('general.employment_status')"
+              :options="lookups.employmentStatuses"
+            />
+          </oxd-grid-item>
+          <oxd-grid-item>
+            <oxd-input-field
+              v-model="filters.location"
+              type="select"
+              :label="$t('general.location')"
+              :options="lookups.locations"
+            />
           </oxd-grid-item>
         </oxd-grid>
       </oxd-form-row>
@@ -77,7 +100,7 @@
     <template v-if="result">
       <oxd-divider />
       <oxd-text tag="p">
-        {{ $t('wfo.bulk_assigned_count', {count: result.assigned}) }}
+        {{ $t('wfo.bulk_assigned_count', {count: result.assigned.length}) }}
       </oxd-text>
       <template v-if="result.skipped.length > 0">
         <oxd-text tag="p" class="wfo-skipped">
@@ -106,18 +129,12 @@
 
 <script>
 import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
-import EmploymentStatusDropdown from '@/orangehrmPimPlugin/components/EmploymentStatusDropdown';
-import JobtitleDropdown from '@/orangehrmPimPlugin/components/JobtitleDropdown';
-import SubunitDropdown from '@/orangehrmPimPlugin/components/SubunitDropdown';
 import {APIService} from '@/core/util/services/api.service';
 import {required, validDateFormat} from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
-import {
-  getErrorStatus,
-  getInvalidParamKeys,
-} from '@/orangehrmWfoPlugin/util/wfo';
-
-const EXEMPT = 0;
+import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
+import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
+import {EXEMPT, withExempt} from '@/orangehrmWfoPlugin/util/wfo';
 
 /**
  * Assign a policy to every current employee matching the filters (no filter: all current employees)
@@ -126,9 +143,6 @@ export default {
   name: 'WfoBulkAssign',
   components: {
     'confirmation-dialog': ConfirmationDialog,
-    'subunit-dropdown': SubunitDropdown,
-    'jobtitle-dropdown': JobtitleDropdown,
-    'employment-status-dropdown': EmploymentStatusDropdown,
   },
   props: {
     // {id, label} of the active policies
@@ -147,19 +161,26 @@ export default {
     http.setIgnorePath('/wfo/assignments');
     const employeesHttp = new APIService(
       window.appGlobal.baseUrl,
-      '/api/v2/pim/employees',
+      '/api/v2/wfo/employees',
     );
-    return {http, employeesHttp, userDateFormat};
+    const {showError, handleError} = useWfoError();
+    return {http, employeesHttp, userDateFormat, showError, handleError};
   },
 
   data() {
     return {
       isLoading: false,
-      filters: {subunit: null, jobTitle: null, empStatus: null},
+      filters: {subunit: null, jobTitle: null, empStatus: null, location: null},
+      lookups: {
+        subunits: [],
+        jobTitles: [],
+        employmentStatuses: [],
+        locations: [],
+      },
       policy: null,
       effectiveFrom: null,
       confirmSubtitle: '',
-      // {assigned: number, skipped: {empNumber, reason}[]} of the last run
+      // {assigned: number, skipped: {empNumber, name, reason}[]} of the last run
       result: null,
       rules: {
         required: [required],
@@ -167,9 +188,9 @@ export default {
       },
       skippedHeaders: [
         {
-          name: 'empNumber',
-          title: this.$t('wfo.employee_number'),
-          style: {flex: 1},
+          name: 'name',
+          title: this.$t('general.name'),
+          style: {flex: 2},
         },
         {name: 'reason', title: this.$t('wfo.reason'), style: {flex: 4}},
       ],
@@ -178,10 +199,7 @@ export default {
 
   computed: {
     assignOptions() {
-      return [
-        {id: EXEMPT, label: this.$t('wfo.exempt')},
-        ...this.policyOptions,
-      ];
+      return withExempt(this.policyOptions, this.$t('wfo.exempt'));
     },
     // The filters as the assignments API takes them
     apiFilters() {
@@ -191,8 +209,26 @@ export default {
       if (this.filters.empStatus) {
         filters.empStatusId = this.filters.empStatus.id;
       }
+      if (this.filters.location) filters.locationId = this.filters.location.id;
       return filters;
     },
+  },
+
+  beforeMount() {
+    loadWfoLookups().then((lookups) => {
+      const options = (items) =>
+        items.map((item) => ({id: item.id, label: item.name}));
+      this.lookups = {
+        subunits: lookups.subunits.map((item) => ({
+          id: item.id,
+          label: item.name,
+          _indent: item.level + 1,
+        })),
+        jobTitles: options(lookups.jobTitles),
+        employmentStatuses: options(lookups.employmentStatuses),
+        locations: options(lookups.locations),
+      };
+    });
   },
 
   methods: {
@@ -203,7 +239,6 @@ export default {
       return this.employeesHttp
         .getAll({
           limit: 1,
-          includeEmployees: 'onlyCurrent',
           ...this.apiFilters,
         })
         .then(({data}) => data.meta.total);
@@ -232,15 +267,8 @@ export default {
           this.result = data.data;
         })
         .catch((error) => {
-          if (getErrorStatus(error) !== 422) return;
-          const keys = getInvalidParamKeys(error);
-          this.$toast.error({
-            title: this.$t('general.error'),
-            message: this.$t(
-              keys.includes('policyId')
-                ? 'wfo.policy_must_be_active'
-                : 'general.unexpected_error',
-            ),
+          this.handleError(error, {
+            policyId: this.$t('wfo.policy_must_be_active'),
           });
         })
         .finally(() => {

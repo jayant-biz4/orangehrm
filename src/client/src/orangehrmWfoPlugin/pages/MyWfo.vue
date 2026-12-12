@@ -72,13 +72,6 @@
             })
           }}
         </oxd-text>
-        <a
-          v-if="summary.showOtherRequestsLink"
-          class="oxd-text oxd-text--p wfo-my-wfo-link"
-          :href="otherRequestsUrl"
-        >
-          {{ $t('wfo.other_requests') }}
-        </a>
       </template>
     </div>
   </div>
@@ -87,7 +80,6 @@
 <script>
 import {ref} from 'vue';
 import {APIService} from '@/core/util/services/api.service';
-import {urlFor} from '@/core/util/helper/url';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 
 export default {
@@ -107,7 +99,6 @@ export default {
     return {
       summary,
       formatApiDate,
-      otherRequestsUrl: urlFor('/wfo/otherRequests'),
     };
   },
 };

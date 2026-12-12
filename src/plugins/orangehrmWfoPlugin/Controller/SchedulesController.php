@@ -23,10 +23,11 @@ use OrangeHRM\Core\Controller\AbstractVueController;
 use OrangeHRM\Core\Vue\Component;
 use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 
 /**
  * Fork patch (WFO)
- * Needs Setup links here with ?empNumber=&empName= to open the employee's setup
+ * Needs Setup links here with ?empNumber= to open the employee's setup
  */
 class SchedulesController extends AbstractVueController
 {
@@ -38,8 +39,13 @@ class SchedulesController extends AbstractVueController
         $component = new Component('wfo-schedules');
         $empNumber = $request->query->get('empNumber');
         if (is_string($empNumber) && ctype_digit($empNumber) && (int)$empNumber > 0) {
-            $component->addProp(new Prop('emp-number', Prop::TYPE_NUMBER, (int)$empNumber));
-            $component->addProp(new Prop('emp-name', Prop::TYPE_STRING, (string)$request->query->get('empName', '')));
+            $employee = (new WfoEmployeeSetupDao())->getEmployee((int)$empNumber);
+            if ($employee !== null) {
+                $component->addProp(new Prop('emp-number', Prop::TYPE_NUMBER, $employee->getEmpNumber()));
+                $component->addProp(
+                    new Prop('emp-name', Prop::TYPE_STRING, $employee->getDecorator()->getFirstAndLastNames())
+                );
+            }
         }
         $this->setComponent($component);
     }

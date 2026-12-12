@@ -41,6 +41,9 @@ use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Time\Service\ProjectService;
 use OrangeHRM\Wfo\Api\WfoAssignmentAPI;
 use OrangeHRM\Wfo\Api\WfoClientPostingAPI;
+use OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI;
+use OrangeHRM\Wfo\Api\WfoLookupAPI;
+use OrangeHRM\Wfo\Api\WfoPolicyAPI;
 use OrangeHRM\Wfo\Api\WfoRoleRuleAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleAPI;
 
@@ -134,5 +137,31 @@ class WfoApiPermissionTest extends KernelTestCase
         $this->assertFalse($this->getPermissions(7, WfoClientPostingAPI::class)->canRead());
         // carried over from the Task 7 review
         $this->assertFalse($this->getPermissions(7, WfoRoleRuleAPI::class)->canRead());
+    }
+
+    public function testHrReadsLookupsEmployeesAndPoliciesButCannotChangePolicies(): void
+    {
+        $this->assertTrue($this->getPermissions(1, WfoLookupAPI::class)->canRead());
+        $this->assertTrue($this->getPermissions(1, WfoEmployeeLookupAPI::class)->canRead());
+        $policies = $this->getPermissions(1, WfoPolicyAPI::class);
+        $this->assertTrue($policies->canRead());
+        $this->assertFalse($policies->canCreate());
+        $this->assertFalse($policies->canUpdate());
+        $this->assertFalse($policies->canDelete());
+        $this->assertFalse($this->getPermissions(1, WfoLookupAPI::class)->canCreate());
+    }
+
+    public function testAdminReadsLookupsAndEmployeesAndManagesPolicies(): void
+    {
+        $this->assertTrue($this->getPermissions(5, WfoLookupAPI::class)->canRead());
+        $this->assertTrue($this->getPermissions(5, WfoEmployeeLookupAPI::class)->canRead());
+        $this->assertTrue($this->getPermissions(5, WfoPolicyAPI::class)->canCreate());
+    }
+
+    public function testPlainEssCannotReadLookupsEmployeesOrPolicies(): void
+    {
+        $this->assertFalse($this->getPermissions(7, WfoLookupAPI::class)->canRead());
+        $this->assertFalse($this->getPermissions(7, WfoEmployeeLookupAPI::class)->canRead());
+        $this->assertFalse($this->getPermissions(7, WfoPolicyAPI::class)->canRead());
     }
 }

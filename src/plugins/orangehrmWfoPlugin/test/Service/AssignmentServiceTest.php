@@ -117,6 +117,7 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $result = (new AssignmentService())->assignBulk(['subunitId' => 2], 1, new DateTime('2026-12-14'));
         $this->assertEquals([2], array_map(fn ($a) => $a->getEmployee()->getEmpNumber(), $result['assigned']));
         $this->assertEquals(1, $result['skipped'][0]['empNumber']);
+        $this->assertEquals('Hema Ops', $result['skipped'][0]['name']);
         $this->assertCount(1, $result['skipped']);
 
         // Engineering and its child Platform; employee 6 is terminated
@@ -159,7 +160,7 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         sort($assigned);
         $this->assertEquals([3, 4, 5], $assigned);
         $this->assertEquals(
-            [['empNumber' => 7, 'reason' => WfoEmployeeLock::LOCK_FAILED_MESSAGE]],
+            [['empNumber' => 7, 'name' => 'Plain Engineer', 'reason' => WfoEmployeeLock::LOCK_FAILED_MESSAGE]],
             $result['skipped']
         );
     }

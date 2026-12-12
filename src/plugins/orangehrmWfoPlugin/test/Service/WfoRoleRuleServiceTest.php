@@ -133,6 +133,23 @@ class WfoRoleRuleServiceTest extends KernelTestCase
         $this->assertEquals('2026-12-12 10:00:00', $rule->getCreatedAt()->format('Y-m-d H:i:s'));
     }
 
+    public function testHrBootstrapFlag(): void
+    {
+        // an active user is HR: closed for everyone
+        $this->actAs(5);
+        $this->assertFalse($this->service->isHrBootstrapOpen());
+        $this->actAs(1);
+        $this->assertFalse($this->service->isHrBootstrapOpen());
+
+        // nobody resolves to HR: open for an Admin only
+        $this->removeHrRules();
+        $this->addRuleBySql(WfoRoleRule::ROLE_HR, WfoRoleRule::RULE_TYPE_USER, 8);
+        $this->actAs(5);
+        $this->assertTrue($this->service->isHrBootstrapOpen());
+        $this->actAs(2);
+        $this->assertFalse($this->service->isHrBootstrapOpen());
+    }
+
     public function testAdminCannotAddHrRuleOnceOneExists(): void
     {
         $this->actAs(5);

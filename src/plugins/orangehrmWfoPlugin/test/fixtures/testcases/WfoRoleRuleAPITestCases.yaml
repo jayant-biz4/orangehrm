@@ -6,7 +6,7 @@ GetAll:
       {"id": 1, "role": "HR", "ruleType": "SUBUNIT", "refId": 2, "refName": "HR", "employeeName": null},
       {"id": 2, "role": "VIEWER", "ruleType": "JOB_TITLE", "refId": 1, "refName": "Delivery Manager", "employeeName": null}
     ]
-    meta: {"total": 2}
+    meta: {"total": 2, "hrBootstrapOpen": false}
 
   'Filter by role':
     userId: 1
@@ -14,7 +14,7 @@ GetAll:
     data: [
       {"id": 2, "role": "VIEWER", "ruleType": "JOB_TITLE", "refId": 1, "refName": "Delivery Manager", "employeeName": null}
     ]
-    meta: {"total": 1}
+    meta: {"total": 1, "hrBootstrapOpen": false}
 
   'Invalid role filter':
     userId: 1

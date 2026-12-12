@@ -58,12 +58,10 @@
             />
           </oxd-grid-item>
           <oxd-grid-item v-if="form.ruleType?.id === 'USER'">
-            <oxd-input-field
+            <wfo-employee-autocomplete
               v-model="form.user"
-              type="autocomplete"
               :label="$t('wfo.user')"
-              :clear="false"
-              :create-options="loadUsers"
+              :with-user-only="true"
               :rules="rules.required"
               required
             />
@@ -116,6 +114,9 @@ import usePaginate from '@/core/util/composable/usePaginate';
 import usei18n from '@/core/util/composable/usei18n';
 import {APIService} from '@/core/util/services/api.service';
 import {required} from '@/core/util/validation/rules';
+import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
+import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
+import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {getErrorStatus} from '@/orangehrmWfoPlugin/util/wfo';
 
 const REF_TYPES = {
@@ -131,6 +132,7 @@ export default {
   name: 'WfoRoleRuleList',
   components: {
     'delete-confirmation': DeleteConfirmationDialog,
+    'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
   },
   props: {
     role: {
@@ -152,10 +154,7 @@ export default {
     );
     // 422 is explained here (the API names only the invalid parameter)
     http.setIgnorePath('role-rules');
-    const usersHttp = new APIService(
-      window.appGlobal.baseUrl,
-      '/api/v2/admin/users',
-    );
+    const {handleError} = useWfoError();
 
     const normalizer = (data) =>
       data.map((item) => ({
@@ -177,11 +176,12 @@ export default {
     } = usePaginate(http, {
       query: computed(() => ({role: props.role})),
       normalizer,
+      toastNoRecords: false,
     });
 
     return {
       http,
-      usersHttp,
+      handleError,
       showPaginator,
       currentPage,
       total,
@@ -239,59 +239,36 @@ export default {
       this.form.subunit = null;
       this.form.jobTitle = null;
       this.form.user = null;
-      if (ruleType?.id === 'SUBUNIT' && this.subunitOptions.length === 0) {
-        this.loadSubunits();
-      } else if (
-        ruleType?.id === 'JOB_TITLE' &&
-        this.jobTitleOptions.length === 0
+      if (
+        (ruleType?.id === 'SUBUNIT' || ruleType?.id === 'JOB_TITLE') &&
+        this.subunitOptions.length === 0
       ) {
-        this.loadJobTitles();
+        this.loadLookups();
       }
     },
   },
 
   methods: {
-    loadSubunits() {
-      new APIService(window.appGlobal.baseUrl, '/api/v2/admin/subunits')
-        .getAll()
-        .then(({data}) => {
-          this.subunitOptions = data.data.map((item) => ({
-            id: item.id,
-            label: item.name,
-            _indent: item.level ? item.level + 1 : 1,
-          }));
-        });
-    },
-    loadJobTitles() {
-      new APIService(window.appGlobal.baseUrl, '/api/v2/admin/job-titles')
-        .getAll({limit: 0})
-        .then(({data}) => {
-          this.jobTitleOptions = data.data.map((item) => ({
-            id: item.id,
-            label: item.title,
-          }));
-        });
-    },
-    loadUsers(searchParam) {
-      return new Promise((resolve) => {
-        const username = searchParam.trim();
-        if (username && username.length < 100) {
-          this.usersHttp.getAll({username, limit: 10}).then(({data}) => {
-            resolve(
-              data.data.map((user) => ({id: user.id, label: user.userName})),
-            );
-          });
-        } else {
-          resolve([]);
-        }
+    loadLookups() {
+      loadWfoLookups().then((lookups) => {
+        this.subunitOptions = lookups.subunits.map((item) => ({
+          id: item.id,
+          label: item.name,
+          _indent: item.level + 1,
+        }));
+        this.jobTitleOptions = lookups.jobTitles.map((item) => ({
+          id: item.id,
+          label: item.name,
+        }));
       });
     },
     onAdd() {
-      const refId = {
+      const ref = {
         SUBUNIT: this.form.subunit,
         JOB_TITLE: this.form.jobTitle,
         USER: this.form.user,
-      }[this.form.ruleType.id]?.id;
+      }[this.form.ruleType.id];
+      const refId = this.form.ruleType.id === 'USER' ? ref?.userId : ref?.id;
       this.isSaving = true;
       this.http
         .create({
@@ -313,6 +290,8 @@ export default {
           } else if (getErrorStatus(error) === 403) {
             // Admin may add HR rules only until an HR user exists
             this.$emit('changed');
+          } else {
+            this.handleError(error);
           }
         })
         .finally(() => {
@@ -341,6 +320,8 @@ export default {
                 title: this.$t('general.error'),
                 message: this.$t('wfo.last_hr_rule_cannot_be_deleted'),
               });
+            } else {
+              this.handleError(error);
             }
           })
           .finally(() => {

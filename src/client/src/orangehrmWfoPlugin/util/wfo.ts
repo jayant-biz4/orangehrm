@@ -17,6 +17,9 @@
 
 // Fork patch (WFO)
 
+/** Option id of "Exempt" in a policy select (the API takes policyId null for it) */
+export const EXEMPT = 0;
+
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /**
@@ -45,3 +48,17 @@ export const getErrorStatus = (error?: ApiErrorLike): number | undefined =>
  */
 export const getInvalidParamKeys = (error?: ApiErrorLike): string[] =>
   (error?.data ?? error?.response?.data)?.error?.data?.invalidParamKeys ?? [];
+
+export const isMonday = (date: string): boolean =>
+  new Date(`${date}T00:00:00`).getDay() === 1;
+
+/**
+ * Policy select options with Exempt first
+ */
+export const withExempt = (
+  policyOptions: {id: number; label: string}[],
+  exemptLabel: string,
+): {id: number; label: string}[] => [
+  {id: EXEMPT, label: exemptLabel},
+  ...policyOptions,
+];
