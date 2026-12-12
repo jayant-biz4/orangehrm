@@ -475,4 +475,10 @@ final class Services
      * @see \OrangeHRM\WorkspaceNotifications\Service\Webhook\WebhookProviderRegistry
      */
     public const WEBHOOK_PROVIDER_REGISTRY = 'workspace_notification.webhook_provider_registry';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoClock
+     */
+    public const WFO_CLOCK = 'orangehrm.wfo.clock';
 }

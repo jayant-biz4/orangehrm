@@ -87,5 +87,8 @@
     <testsuite name="WorkspaceNotifications">
       <directory>src/plugins/orangehrmWorkspaceNotificationsPlugin/test</directory>
     </testsuite>
+    <testsuite name="Wfo">
+      <directory>src/plugins/orangehrmWfoPlugin/test</directory>
+    </testsuite>
   </testsuites>
 </phpunit>

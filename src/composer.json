@@ -83,6 +83,7 @@
             "OrangeHRM\\Mobile\\": "./plugins/orangehrmMobilePlugin",
             "OrangeHRM\\Claim\\": "./plugins/orangehrmClaimPlugin",
             "OrangeHRM\\WorkspaceNotifications\\": "./plugins/orangehrmWorkspaceNotificationsPlugin",
+            "OrangeHRM\\Wfo\\": "./plugins/orangehrmWfoPlugin",
             "OrangeHRM\\Installer\\": "../installer",
             "OrangeHRM\\Entity\\": [
                 "./plugins/orangehrmAdminPlugin/entity",
@@ -101,7 +102,8 @@
                 "./plugins/orangehrmBuzzPlugin/entity",
                 "./plugins/orangehrmClaimPlugin/entity",
                 "./plugins/orangehrmOpenidAuthenticationPlugin/entity",
-                "./plugins/orangehrmWorkspaceNotificationsPlugin/entity"
+                "./plugins/orangehrmWorkspaceNotificationsPlugin/entity",
+                "./plugins/orangehrmWfoPlugin/entity"
             ]
         }
     },
@@ -129,7 +131,8 @@
             "OrangeHRM\\Tests\\Mobile\\": "./plugins/orangehrmMobilePlugin/test",
             "OrangeHRM\\Tests\\Claim\\": "./plugins/orangehrmClaimPlugin/test",
             "OrangeHRM\\Tests\\OpenidAuthentication\\": "./plugins/orangehrmOpenidAuthenticationPlugin/test",
-            "OrangeHRM\\Tests\\WorkspaceNotifications\\": "./plugins/orangehrmWorkspaceNotificationsPlugin/test"
+            "OrangeHRM\\Tests\\WorkspaceNotifications\\": "./plugins/orangehrmWorkspaceNotificationsPlugin/test",
+            "OrangeHRM\\Tests\\Wfo\\": "./plugins/orangehrmWfoPlugin/test"
         }
     },
     "scripts": {
