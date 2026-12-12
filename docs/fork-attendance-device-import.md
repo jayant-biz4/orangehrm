@@ -26,7 +26,7 @@ There is no schema change. Device records are marked by their punch-in note.
 | R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. |
 | R5 | The device's employee code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
 | R6 | Absent days create nothing. Leave is not touched. |
-| R7 | A work day keeps a single record. If its only record was punched in on the web (or added by hand), the import never touches the punch in; while that record has no punch out, the device's last punch of the day becomes its punch out, marked with the punch-out note `eSSL device`, and later syncs move that punch out later as the day goes on (5-minute rule of R2 applies, counted from the web punch in). A punch out made on the web is never touched: the day is skipped. A day with more than one record that is not all device is skipped too. The response's `skipped` and `skippedDays` (`"<empCode> <work date>"`) list skipped days. |
+| R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, the last punch becomes its punch out, marked with the punch-out note `eSSL device`, and later syncs move it later as the day goes on (the 5 minutes of R2 count from the web punch in). A punch out made on the web is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
 
 ### Documented behaviours
 
@@ -44,10 +44,11 @@ There is no schema change. Device records are marked by their punch-in note.
 - **Editing a device-filled punch out** on a web record behaves like editing a device record: while
   the day's punches are still re-sent, an earlier punch out is moved back to the last device punch.
   Clear the punch-out note to keep HR's time.
-- **Web record added after the device record**, for example an employee punching in on the web
-  after leaving. The day then has two records: the import cannot remove the web one, and it stops
-  updating the device one (R7). HR deletes one of them. Telling staff not to punch on the web once
-  the device sync is live avoids this.
+- **Web record added after the device record**, for example a bot punch in after the lunch exit
+  was synced (the web page, the app and the bot all allow it once the device record is closed).
+  The day then has two records that don't overlap: the device record keeps the punches up to the
+  web punch in, the web record gets the later ones as its punch out (R7). Working from home after
+  a morning in the office is recorded the same way.
 - **Web punch out on a device record.** While a device record is `PUNCHED IN`, the employee's own
   Punch In/Out page offers Punch Out on it. That punch-out time is then kept like a device punch
   (R4) if it is later than the device punches.
