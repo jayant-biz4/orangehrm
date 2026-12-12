@@ -1,0 +1,112 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Wfo\Dao;
+
+use DateTimeInterface;
+use Doctrine\DBAL\Types\Types;
+use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoClientPosting;
+use OrangeHRM\Entity\WfoSchedule;
+
+class WfoEmployeeSetupDao extends BaseDao
+{
+    /**
+     * The assignment with the greatest effective_from on or before the date
+     */
+    public function getAssignmentOn(int $empNumber, DateTimeInterface $date): ?WfoAssignment
+    {
+        $q = $this->createQueryBuilder(WfoAssignment::class, 'assignment')
+            ->andWhere('assignment.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('assignment.effectiveFrom <= :date')
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->addOrderBy('assignment.effectiveFrom', 'DESC')
+            ->setMaxResults(1);
+        return $q->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * The schedule with the greatest effective_from on or before the date
+     */
+    public function getScheduleOn(int $empNumber, DateTimeInterface $date): ?WfoSchedule
+    {
+        $q = $this->createQueryBuilder(WfoSchedule::class, 'schedule')
+            ->andWhere('schedule.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('schedule.effectiveFrom <= :date')
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->addOrderBy('schedule.effectiveFrom', 'DESC')
+            ->setMaxResults(1);
+        return $q->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * @return WfoAssignment[] newest first
+     */
+    public function getAssignments(int $empNumber): array
+    {
+        $q = $this->createQueryBuilder(WfoAssignment::class, 'assignment')
+            ->andWhere('assignment.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->addOrderBy('assignment.effectiveFrom', 'DESC');
+        return $q->getQuery()->execute();
+    }
+
+    /**
+     * @return WfoSchedule[] newest first
+     */
+    public function getSchedules(int $empNumber): array
+    {
+        $q = $this->createQueryBuilder(WfoSchedule::class, 'schedule')
+            ->andWhere('schedule.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->addOrderBy('schedule.effectiveFrom', 'DESC');
+        return $q->getQuery()->execute();
+    }
+
+    /**
+     * Postings that overlap from..to (inclusive); a null `to` means open-ended
+     *
+     * @return WfoClientPosting[]
+     */
+    public function getPostingsOverlapping(
+        int $empNumber,
+        DateTimeInterface $from,
+        ?DateTimeInterface $to,
+        ?int $excludeId = null
+    ): array {
+        $q = $this->createQueryBuilder(WfoClientPosting::class, 'posting')
+            ->andWhere('posting.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('posting.toDate IS NULL OR posting.toDate >= :from')
+            ->setParameter('from', $from, Types::DATE_MUTABLE)
+            ->addOrderBy('posting.fromDate', 'ASC');
+        if ($to !== null) {
+            $q->andWhere('posting.fromDate <= :to')
+                ->setParameter('to', $to, Types::DATE_MUTABLE);
+        }
+        if ($excludeId !== null) {
+            $q->andWhere('posting.id != :excludeId')
+                ->setParameter('excludeId', $excludeId);
+        }
+        return $q->getQuery()->execute();
+    }
+}
