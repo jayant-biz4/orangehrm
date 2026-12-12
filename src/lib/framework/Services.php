@@ -499,4 +499,22 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\PolicyService
      */
     public const WFO_POLICY_SERVICE = 'orangehrm.wfo.policy_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\AssignmentService
+     */
+    public const WFO_ASSIGNMENT_SERVICE = 'orangehrm.wfo.assignment_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\ScheduleService
+     */
+    public const WFO_SCHEDULE_SERVICE = 'orangehrm.wfo.schedule_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\ClientPostingService
+     */
+    public const WFO_CLIENT_POSTING_SERVICE = 'orangehrm.wfo.client_posting_service';
 }

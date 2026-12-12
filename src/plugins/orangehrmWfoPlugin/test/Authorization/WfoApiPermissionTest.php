@@ -1,0 +1,138 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Tests\Wfo\Authorization;
+
+use OrangeHRM\Admin\Service\UserService;
+use OrangeHRM\Config\Config;
+use OrangeHRM\Core\Authorization\Dto\ResourcePermission;
+use OrangeHRM\Core\Authorization\Manager\BasicUserRoleManager;
+use OrangeHRM\Core\Helper\ClassHelper;
+use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\EmployeeTerminationRecord;
+use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\User;
+use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoClientPosting;
+use OrangeHRM\Entity\WfoPolicy;
+use OrangeHRM\Entity\WfoPolicyVersion;
+use OrangeHRM\Entity\WfoRoleRule;
+use OrangeHRM\Framework\Services;
+use OrangeHRM\Installer\Migration\Fork\Wfo\SchemaUpdate;
+use OrangeHRM\Pim\Service\EmployeeService;
+use OrangeHRM\Tests\Util\KernelTestCase;
+use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Time\Service\ProjectService;
+use OrangeHRM\Wfo\Api\WfoAssignmentAPI;
+use OrangeHRM\Wfo\Api\WfoClientPostingAPI;
+use OrangeHRM\Wfo\Api\WfoRoleRuleAPI;
+use OrangeHRM\Wfo\Api\WfoScheduleAPI;
+
+/**
+ * Review Focus 1: API access comes from the seeded data groups (installer/Migration/Fork/Wfo/permission/api.yaml),
+ * so an OrangeHRM Admin who isn't WFO HR can't set up employees.
+ * Users (WfoEmployeeSetup.yaml): 1 WFO HR, 5 Admin not in HR, 7 plain ESS.
+ *
+ * @group Wfo
+ * @group Authorization
+ */
+class WfoApiPermissionTest extends KernelTestCase
+{
+    protected function setUp(): void
+    {
+        // a fresh container: SchemaUpdate clears the menu cache of an auth user left by an earlier test
+        $this->createKernel();
+        // first, so the core fixtures below replace its roles with the ones the data groups refer to
+        TestDataService::populate(
+            Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/test/fixtures/WfoEmployeeSetup.yaml',
+            true
+        );
+        $fixtures = Config::get(Config::TEST_DIR) . '/phpunit/fixtures/';
+        TestDataService::populate($fixtures . 'MenuItem.yaml', true);
+        TestDataService::populate($fixtures . 'DataGroupPermission.yaml', true);
+        $connection = $this->getEntityManager()->getConnection();
+        // left over from an earlier run whose data groups were just truncated
+        $connection->executeStatement(
+            "DELETE FROM ohrm_api_permission WHERE api_name LIKE 'OrangeHRM\\\\\\\\Wfo\\\\\\\\%'"
+        );
+        (new SchemaUpdate($connection))->apply();
+    }
+
+    protected function tearDown(): void
+    {
+        TestDataService::truncateSpecificTables([
+            WfoClientPosting::class,
+            WfoAssignment::class,
+            WfoPolicyVersion::class,
+            WfoPolicy::class,
+            WfoRoleRule::class,
+            User::class,
+            Employee::class,
+            EmployeeTerminationRecord::class,
+            JobTitle::class,
+        ]);
+        parent::tearDown();
+    }
+
+    private function getPermissions(int $userId, string $apiClass): ResourcePermission
+    {
+        $this->createKernelWithMockServices([
+            Services::CLASS_HELPER => new ClassHelper(),
+            Services::USER_SERVICE => new UserService(),
+            Services::EMPLOYEE_SERVICE => new EmployeeService(),
+            Services::PROJECT_SERVICE => new ProjectService(),
+        ]);
+        $manager = new BasicUserRoleManager();
+        $manager->setUser($this->getEntityManager()->find(User::class, $userId));
+        return $manager->getApiPermissions($apiClass);
+    }
+
+    public function testAdminWithoutWfoHrCannotCreateAssignments(): void
+    {
+        $permissions = $this->getPermissions(5, WfoAssignmentAPI::class);
+        $this->assertFalse($permissions->canCreate());
+        $this->assertFalse($permissions->canRead());
+    }
+
+    public function testAdminWithoutWfoHrCannotChangeSchedulesOrPostings(): void
+    {
+        $this->assertFalse($this->getPermissions(5, WfoScheduleAPI::class)->canCreate());
+        $this->assertFalse($this->getPermissions(5, WfoClientPostingAPI::class)->canCreate());
+        $this->assertFalse($this->getPermissions(5, WfoClientPostingAPI::class)->canUpdate());
+        $this->assertFalse($this->getPermissions(5, WfoClientPostingAPI::class)->canDelete());
+    }
+
+    public function testHrCanCreateAssignments(): void
+    {
+        $permissions = $this->getPermissions(1, WfoAssignmentAPI::class);
+        $this->assertTrue($permissions->canCreate());
+        $this->assertTrue($permissions->canRead());
+        $this->assertTrue($this->getPermissions(1, WfoScheduleAPI::class)->canCreate());
+        $this->assertTrue($this->getPermissions(1, WfoClientPostingAPI::class)->canUpdate());
+    }
+
+    public function testPlainEssCannotRead(): void
+    {
+        $this->assertFalse($this->getPermissions(7, WfoAssignmentAPI::class)->canRead());
+        $this->assertFalse($this->getPermissions(7, WfoScheduleAPI::class)->canRead());
+        $this->assertFalse($this->getPermissions(7, WfoClientPostingAPI::class)->canRead());
+        // carried over from the Task 7 review
+        $this->assertFalse($this->getPermissions(7, WfoRoleRuleAPI::class)->canRead());
+    }
+}

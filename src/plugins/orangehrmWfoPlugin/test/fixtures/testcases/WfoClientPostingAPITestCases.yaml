@@ -1,0 +1,83 @@
+# Users (WfoEmployeeSetup.yaml): 1 Hema WFO HR (emp 1), 2 Ravi WFO HR (emp 2).
+# Postings: 1 employee 7 Acme 2026-12-14..2026-12-31; 2 employee 1 Globex from 2027-01-04
+GetAll:
+  'List an employee''s postings':
+    userId: 1
+    query: {"empNumber": 7}
+    data: [
+      {"id": 1, "empNumber": 7, "fromDate": "2026-12-14", "toDate": "2026-12-31", "clientName": "Acme", "note": null}
+    ]
+    meta: {"total": 1}
+
+GetOne:
+  'Get a posting':
+    userId: 1
+    attributes: {"id": 2}
+    data: {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": null, "clientName": "Globex", "note": null}
+    meta: [ ]
+
+  'Unknown posting':
+    userId: 1
+    attributes: {"id": 99}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException
+
+Create:
+  'HR user posts an employee':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"empNumber": 4, "fromDate": "2027-01-04", "clientName": "Initech", "note": "On site"}
+    data: {"id": 3, "empNumber": 4, "fromDate": "2027-01-04", "toDate": null, "clientName": "Initech", "note": "On site"}
+    meta: [ ]
+
+  'HR user cannot post themselves':
+    userId: 1
+    body: {"empNumber": 1, "fromDate": "2026-12-14", "toDate": "2026-12-20", "clientName": "Initech"}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\ForbiddenException
+
+  'Overlap refused':
+    userId: 1
+    body: {"empNumber": 7, "fromDate": "2026-12-28", "clientName": "Initech"}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
+
+  'Invalid params':
+    userId: 1
+    body: {"empNumber": 0, "fromDate": "x", "toDate": "y", "clientName": ""}
+    invalidOnly: ["empNumber", "fromDate", "toDate", "clientName"]
+
+Update:
+  'HR user cannot end their own posting':
+    userId: 1
+    attributes: {"id": 2}
+    body: {"toDate": "2027-01-31"}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\ForbiddenException
+
+  'Another HR user ends it':
+    userId: 2
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    attributes: {"id": 2}
+    body: {"toDate": "2027-01-31"}
+    data: {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": "2027-01-31", "clientName": "Globex", "note": null}
+    meta: [ ]
+
+Delete:
+  'HR user deletes a posting':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"ids": [1]}
+    data: [1]
+
+  'HR user cannot delete their own posting':
+    userId: 1
+    body: {"ids": [2]}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\ForbiddenException

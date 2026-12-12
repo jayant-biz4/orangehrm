@@ -1,0 +1,48 @@
+# Users (WfoEmployeeSetup.yaml): 1 Hema WFO HR (emp 1), 2 Ravi WFO HR (emp 2). Employee 7 on Standard (FIXED 2).
+GetAll:
+  'No schedules yet':
+    userId: 1
+    attributes: {"empNumber": 7}
+    data: [ ]
+    meta: {"total": 0}
+
+Create:
+  'HR user saves a schedule':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    attributes: {"empNumber": 7}
+    body: {"weekdays": ["Tue", "Thu"], "effectiveFrom": "2026-12-14"}
+    data: {"id": 1, "effectiveFrom": "2026-12-14", "weekdays": ["Tue", "Thu"]}
+    meta: [ ]
+
+  'HR user cannot change their own schedule':
+    userId: 1
+    attributes: {"empNumber": 1}
+    body: {"weekdays": ["Tue", "Thu"], "effectiveFrom": "2026-12-14"}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\ForbiddenException
+
+  'Another HR user changes it':
+    userId: 2
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    attributes: {"empNumber": 1}
+    body: {"weekdays": ["Mon", "Wed"], "effectiveFrom": "2026-12-14"}
+    data: {"id": 1, "effectiveFrom": "2026-12-14", "weekdays": ["Mon", "Wed"]}
+    meta: [ ]
+
+  'Wrong number of weekdays':
+    userId: 1
+    attributes: {"empNumber": 7}
+    body: {"weekdays": ["Tue"], "effectiveFrom": "2026-12-14"}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
+
+  'Invalid weekdays and date':
+    userId: 1
+    attributes: {"empNumber": 7}
+    body: {"weekdays": ["Tuesday"], "effectiveFrom": "14-12-2026"}
+    invalidOnly: ["weekdays", "effectiveFrom"]

@@ -44,3 +44,35 @@ apiv2_wfo_job_title_defaults:
   methods: [ GET, PUT ]
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoJobTitleDefaultAPI
+
+apiv2_wfo_assignments:
+  path: /api/v2/wfo/assignments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentAPI
+
+apiv2_wfo_employee_schedules:
+  path: /api/v2/wfo/employees/{empNumber}/schedules
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleAPI
+  requirements:
+    empNumber: \d+
+
+apiv2_wfo_client_posting:
+  path: /api/v2/wfo/client-postings/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoClientPostingAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_client_postings:
+  path: /api/v2/wfo/client-postings
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoClientPostingAPI

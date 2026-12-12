@@ -22,9 +22,11 @@ namespace OrangeHRM\Wfo\Dao;
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoSchedule;
+use OrangeHRM\Entity\WorkWeek;
 
 class WfoEmployeeSetupDao extends BaseDao
 {
@@ -108,5 +110,92 @@ class WfoEmployeeSetupDao extends BaseDao
                 ->setParameter('excludeId', $excludeId);
         }
         return $q->getQuery()->execute();
+    }
+
+    public function getEmployee(int $empNumber): ?Employee
+    {
+        return $this->getRepository(Employee::class)->find($empNumber);
+    }
+
+    /**
+     * The assignment starting exactly on the date
+     */
+    public function getAssignmentFrom(int $empNumber, DateTimeInterface $date): ?WfoAssignment
+    {
+        return $this->createQueryBuilder(WfoAssignment::class, 'assignment')
+            ->andWhere('assignment.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('assignment.effectiveFrom = :date')
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    public function saveAssignment(WfoAssignment $assignment): WfoAssignment
+    {
+        $this->persist($assignment);
+        return $assignment;
+    }
+
+    /**
+     * The schedule starting exactly on the date
+     */
+    public function getScheduleFrom(int $empNumber, DateTimeInterface $date): ?WfoSchedule
+    {
+        return $this->createQueryBuilder(WfoSchedule::class, 'schedule')
+            ->andWhere('schedule.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('schedule.effectiveFrom = :date')
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    public function saveSchedule(WfoSchedule $schedule): WfoSchedule
+    {
+        $this->persist($schedule);
+        return $schedule;
+    }
+
+    /**
+     * The organisation's work week (the row without an operational country)
+     */
+    public function getWorkWeek(): ?WorkWeek
+    {
+        return $this->createQueryBuilder(WorkWeek::class, 'workWeek')
+            ->andWhere('workWeek.operationalCountry IS NULL')
+            ->addOrderBy('workWeek.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * @return WfoClientPosting[] newest first
+     */
+    public function getPostings(int $empNumber): array
+    {
+        return $this->createQueryBuilder(WfoClientPosting::class, 'posting')
+            ->andWhere('posting.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->addOrderBy('posting.fromDate', 'DESC')
+            ->getQuery()
+            ->execute();
+    }
+
+    public function getPostingById(int $id): ?WfoClientPosting
+    {
+        return $this->getRepository(WfoClientPosting::class)->find($id);
+    }
+
+    public function savePosting(WfoClientPosting $posting): WfoClientPosting
+    {
+        $this->persist($posting);
+        return $posting;
+    }
+
+    public function deletePosting(WfoClientPosting $posting): void
+    {
+        $this->remove($posting);
     }
 }
