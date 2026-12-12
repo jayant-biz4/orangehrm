@@ -95,6 +95,13 @@
               </oxd-text>
               <oxd-switch-input v-model="modules.buzz" />
             </div>
+            <!-- Fork patch (WFO) -->
+            <div class="orangehrm-module-field-row">
+              <oxd-text tag="p" class="orangehrm-module-field-label">
+                WFO
+              </oxd-text>
+              <oxd-switch-input v-model="modules.wfo" />
+            </div>
           </oxd-grid>
         </oxd-form-row>
 
@@ -125,6 +132,7 @@ const modulesModel = {
   directory: false,
   claim: false,
   buzz: false,
+  wfo: false, // Fork patch (WFO)
 };
 
 export default {
@@ -163,6 +171,7 @@ export default {
         this.modules.directory = data.directory;
         this.modules.claim = data.claim;
         this.modules.buzz = data.buzz;
+        this.modules.wfo = data.wfo; // Fork patch (WFO)
       })
       .finally(() => {
         this.isLoading = false;
@@ -183,6 +192,7 @@ export default {
         directory: this.modules.directory,
         claim: this.modules.claim,
         buzz: this.modules.buzz,
+        wfo: this.modules.wfo, // Fork patch (WFO)
       };
       this.http
         .request({

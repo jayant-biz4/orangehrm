@@ -15,7 +15,8 @@ GetAll:
       mobile: false,
       directory: true,
       claim: true,
-      buzz: true
+      buzz: true,
+      wfo: false
     }
 
   'unexpected param':
@@ -41,7 +42,8 @@ Update:
       mobile: false,
       directory: false,
       claim: false,
-      buzz: false
+      buzz: false,
+      wfo: false
     }
 
   'all modules enabled':
@@ -61,7 +63,8 @@ Update:
       mobile: true,
       directory: true,
       claim: false,
-      buzz: false
+      buzz: false,
+      wfo: false
     }
 
   'all modules disabled':
@@ -102,7 +105,8 @@ Update:
       mobile: false,
       directory: false,
       claim: false,
-      buzz: false
+      buzz: false,
+      wfo: false
     }
 
   'not submitting pim module':
@@ -122,7 +126,8 @@ Update:
       mobile: false,
       directory: false,
       claim: false,
-      buzz: false
+      buzz: false,
+      wfo: false
     }
 
   'not submitting any not required module':
@@ -170,7 +175,8 @@ Update:
       mobile: false,
       directory: false,
       claim: true,
-      buzz: false
+      buzz: false,
+      wfo: false
     }
 
   'submitting with invalid data for claim module':
@@ -197,7 +203,8 @@ Update:
       mobile: true,
       directory: true,
       claim: true,
-      buzz: true
+      buzz: true,
+      wfo: false
     }
     data: {
       admin: true,
@@ -210,7 +217,8 @@ Update:
       mobile: true,
       directory: true,
       claim: true,
-      buzz: true
+      buzz: true,
+      wfo: false
     }
 
   'disable buzz module':
@@ -229,7 +237,8 @@ Update:
       mobile: true,
       directory: true,
       claim: true,
-      buzz: false
+      buzz: false,
+      wfo: false
     }
     data: {
       admin: true,
@@ -242,5 +251,6 @@ Update:
       mobile: true,
       directory: true,
       claim: true,
-      buzz: false
+      buzz: false,
+      wfo: false
     }

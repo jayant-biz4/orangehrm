@@ -17,6 +17,7 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+use OrangeHRM\Core\Traits\EventDispatcherTrait;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
@@ -25,15 +26,18 @@ use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Wfo\Command\WfoSchemaCommand;
 use OrangeHRM\Wfo\Service\WfoClock;
+use OrangeHRM\Wfo\Subscriber\WfoModuleStatusSubscriber;
 
 // Fork patch (WFO)
 class WfoPluginConfiguration implements PluginConfigurationInterface, ConsoleConfigurationInterface
 {
     use ServiceContainerTrait;
+    use EventDispatcherTrait;
 
     public function initialize(Request $request): void
     {
         $this->getContainer()->register(Services::WFO_CLOCK, WfoClock::class);
+        $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
     }
 
     /**
