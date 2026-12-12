@@ -55,10 +55,12 @@ silently make the employee Exempt).
 ## Deploy
 
 1. **Back up the database.**
-2. **Deploy the code, then create the schema.** The instance is already at 5.9.1, so the upgrader will
+2. **Create the schema with the new code before it serves traffic.** The instance is already at 5.9.1, so the upgrader will
    not run the fork step: `php bin/console orangehrm:wfo:schema`. Every piece is checked before it is
    added, so it is safe to run again. It needs a database user that can CREATE and ALTER. (Upgrading
    from 5.9 or earlier: the upgrader runs it as the last step of `'5.9.1'`.)
+   Run it from the new release (e.g. its directory, or in maintenance mode) before switching traffic to it. Until the
+   tables exist, the WfoHr/WfoViewer roles are not granted to anyone.
 3. `php bin/console cache:clear`.
 
 ## Rollback

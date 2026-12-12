@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Tests\Wfo\Authorization;
 
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use OrangeHRM\Admin\Service\UserService;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Authorization\Manager\BasicUserRoleManager;
@@ -41,6 +42,7 @@ use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Time\Service\ProjectService;
 use OrangeHRM\Wfo\Authorization\WfoRoleResolver;
+use OrangeHRM\Wfo\Dao\WfoRoleRuleDao;
 
 /**
  * @group Wfo
@@ -144,6 +146,37 @@ class WfoRoleResolverTest extends KernelTestCase
         $this->assertEquals([], $this->resolver->getRoleNames($this->getUser(1)));
     }
 
+    public function testMissingRuleTableGrantsNothingAndRecovers(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('RENAME TABLE ohrm_wfo_role_rule TO ohrm_wfo_role_rule_t5');
+        try {
+            $this->assertEquals([], $this->resolver->getRoleNames($this->getUser(1)));
+            $this->assertFalse($this->resolver->isHr(1));
+            $this->assertEquals(['Admin', 'ESS'], $this->computeRoleNames(5));
+        } finally {
+            $connection->executeStatement('RENAME TABLE ohrm_wfo_role_rule_t5 TO ohrm_wfo_role_rule');
+        }
+        // not cached: same instance resolves once the table exists
+        $this->assertEquals([WfoRoleResolver::ROLE_HR], $this->resolver->getRoleNames($this->getUser(1)));
+    }
+
+    public function testComputeUserRolesWhenRuleTableMissing(): void
+    {
+        $dao = $this->getMockBuilder(WfoRoleRuleDao::class)
+            ->onlyMethods(['getMatchingRoles'])
+            ->getMock();
+        $dao->method('getMatchingRoles')
+            ->willThrowException($this->createMock(TableNotFoundException::class));
+        $resolver = $this->getMockBuilder(WfoRoleResolver::class)
+            ->onlyMethods(['getWfoRoleRuleDao'])
+            ->getMock();
+        $resolver->method('getWfoRoleRuleDao')->willReturn($dao);
+
+        $this->assertEquals([], $resolver->getRoleNames($this->getUser(6)));
+        $this->assertEquals(['ESS'], $this->computeRoleNames(6, $resolver));
+    }
+
     public function testCachedPerUser(): void
     {
         $user = $this->getUser(1);
@@ -171,14 +204,18 @@ class WfoRoleResolverTest extends KernelTestCase
     /**
      * @return string[]
      */
-    private function computeRoleNames(int $userId): array
+    private function computeRoleNames(int $userId, ?WfoRoleResolver $resolver = null): array
     {
-        $this->createKernelWithMockServices([
+        $services = [
             Services::CLASS_HELPER => new ClassHelper(),
             Services::USER_SERVICE => new UserService(),
             Services::EMPLOYEE_SERVICE => new EmployeeService(),
             Services::PROJECT_SERVICE => new ProjectService(),
-        ]);
+        ];
+        if ($resolver !== null) {
+            $services[Services::WFO_ROLE_RESOLVER] = $resolver;
+        }
+        $this->createKernelWithMockServices($services);
         $manager = new BasicUserRoleManager();
         $manager->setUser($this->getUser($userId));
         return array_map(fn (UserRole $role) => $role->getName(), $manager->getUserRolesForAuthUser());

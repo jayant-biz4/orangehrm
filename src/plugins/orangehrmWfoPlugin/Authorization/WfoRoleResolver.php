@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Authorization;
 
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use OrangeHRM\Admin\Traits\Service\UserServiceTrait;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoRoleRule;
@@ -61,7 +62,13 @@ class WfoRoleResolver
     {
         $userId = $user->getId();
         if (!isset($this->roleNames[$userId])) {
-            $this->roleNames[$userId] = $this->resolveRoleNames($user);
+            try {
+                $this->roleNames[$userId] = $this->resolveRoleNames($user);
+            } catch (TableNotFoundException $e) {
+                // WFO schema not created yet (`orangehrm:wfo:schema`): grant nothing, and don't cache so it
+                // recovers once the tables exist
+                return [];
+            }
         }
         return $this->roleNames[$userId];
     }
@@ -73,7 +80,7 @@ class WfoRoleResolver
             if (!$user instanceof User) {
                 return false;
             }
-            $this->getRoleNames($user);
+            return in_array(self::ROLE_HR, $this->getRoleNames($user), true);
         }
         return in_array(self::ROLE_HR, $this->roleNames[$userId], true);
     }
