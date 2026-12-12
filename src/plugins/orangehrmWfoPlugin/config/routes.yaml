@@ -91,3 +91,34 @@ apiv2_wfo_my_summary:
   defaults:
     id: 0
     _api: OrangeHRM\Wfo\Api\WfoMySummaryAPI
+
+# Pages. The path segment after /wfo is the screen action_url seeded in ohrm_screen
+wfo_view_my_wfo:
+  path: /wfo/viewMyWfo
+  controller: OrangeHRM\Wfo\Controller\MyWfoController::handle
+  methods: [ GET ]
+
+wfo_view_schedules:
+  path: /wfo/viewSchedules
+  controller: OrangeHRM\Wfo\Controller\SchedulesController::handle
+  methods: [ GET ]
+
+wfo_view_needs_setup:
+  path: /wfo/viewNeedsSetup
+  controller: OrangeHRM\Wfo\Controller\NeedsSetupController::handle
+  methods: [ GET ]
+
+wfo_view_hr_team:
+  path: /wfo/viewHrTeam
+  controller: OrangeHRM\Wfo\Controller\HrTeamController::handle
+  methods: [ GET ]
+
+wfo_view_policies:
+  path: /wfo/viewWfoPolicies
+  controller: OrangeHRM\Wfo\Controller\WfoPoliciesController::handle
+  methods: [ GET ]
+
+wfo_view_settings:
+  path: /wfo/viewWfoSettings
+  controller: OrangeHRM\Wfo\Controller\WfoSettingsController::handle
+  methods: [ GET ]

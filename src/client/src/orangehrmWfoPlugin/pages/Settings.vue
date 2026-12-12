@@ -1,0 +1,313 @@
+<!--
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+ -->
+
+<!-- Fork patch (WFO) -->
+<template>
+  <div class="orangehrm-background-container">
+    <div class="orangehrm-card-container">
+      <oxd-text tag="h6" class="orangehrm-main-title">
+        {{ $t('wfo.wfo_settings') }}
+      </oxd-text>
+      <oxd-divider />
+      <oxd-form :loading="isLoading" @submit-valid="onSave">
+        <oxd-form-row>
+          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+            <oxd-grid-item>
+              <date-input
+                v-model="settings.goLiveDate"
+                :label="$t('wfo.go_live_date')"
+                :rules="rules.goLiveDate"
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <date-input
+                v-model="settings.effectiveFrom"
+                :label="$t('wfo.effective_from')"
+                :rules="rules.effectiveFrom"
+                required
+              />
+            </oxd-grid-item>
+          </oxd-grid>
+          <oxd-text tag="p" class="wfo-hint">
+            {{ $t('wfo.settings_effective_hint') }}
+          </oxd-text>
+        </oxd-form-row>
+        <oxd-form-row>
+          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.makeupWeeks"
+                :label="$t('wfo.makeup_weeks')"
+                :rules="rules.makeupWeeks"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.settlingWorkDays"
+                :label="$t('wfo.settling_work_days')"
+                :rules="rules.settlingWorkDays"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.exceptionBackdateDays"
+                :label="$t('wfo.exception_backdate_days')"
+                :rules="rules.exceptionBackdateDays"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.attachmentMaxMb"
+                :label="$t('wfo.attachment_max_mb')"
+                :rules="rules.attachmentMaxMb"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.blockMinDays"
+                :label="$t('wfo.block_min_days')"
+                :rules="rules.blockMinDays"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.blockPlanDeadlineDays"
+                :label="$t('wfo.block_plan_deadline_days')"
+                :rules="rules.blockPlanDeadlineDays"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.hometownVisibility"
+                type="select"
+                :label="$t('wfo.hometown_visibility')"
+                :options="hometownVisibilityOptions"
+                :rules="rules.required"
+                required
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.hometownWarnDays"
+                :label="$t('wfo.hometown_warn_days')"
+                :rules="rules.hometownWarnDays"
+                required
+              />
+            </oxd-grid-item>
+          </oxd-grid>
+        </oxd-form-row>
+        <oxd-form-row>
+          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.allowMakeupBefore"
+                type="switch"
+                :label="$t('wfo.allow_makeup_before')"
+              />
+            </oxd-grid-item>
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="settings.halfDayExcuses"
+                type="switch"
+                :label="$t('wfo.half_day_excuses')"
+              />
+            </oxd-grid-item>
+          </oxd-grid>
+        </oxd-form-row>
+        <oxd-divider />
+        <oxd-form-actions>
+          <required-text />
+          <submit-button />
+        </oxd-form-actions>
+      </oxd-form>
+    </div>
+    <br />
+    <role-rule-list
+      v-if="hrRuleTotal === 0"
+      role="HR"
+      :title="$t('wfo.hr_rules')"
+      @changed="loadHrRuleTotal"
+    />
+    <div v-else-if="hrRuleTotal > 0" class="orangehrm-paper-container">
+      <oxd-text tag="h6" class="orangehrm-main-title">
+        {{ $t('wfo.hr_rules') }}
+      </oxd-text>
+      <oxd-text tag="p" class="wfo-hint">
+        {{ $t('wfo.hr_rules_managed_in_hr_team') }}
+      </oxd-text>
+    </div>
+    <br />
+    <role-rule-list role="VIEWER" :title="$t('wfo.viewer_rules')" />
+  </div>
+</template>
+
+<script>
+import {APIService} from '@/core/util/services/api.service';
+import {
+  numberShouldBeBetweenMinAndMaxValue,
+  required,
+  validDateFormat,
+} from '@/core/util/validation/rules';
+import useDateFormat from '@/core/util/composable/useDateFormat';
+import RoleRuleList from '@/orangehrmWfoPlugin/components/RoleRuleList';
+import {wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
+
+const INT_FIELDS = {
+  makeupWeeks: [1, 8],
+  settlingWorkDays: [0, 10],
+  exceptionBackdateDays: [0, 365],
+  attachmentMaxMb: [1, 10],
+  hometownWarnDays: [1, 365],
+  blockMinDays: [1, 20],
+  blockPlanDeadlineDays: [0, 60],
+};
+
+export default {
+  name: 'WfoSettings',
+  components: {
+    'role-rule-list': RoleRuleList,
+  },
+
+  setup() {
+    const {userDateFormat} = useDateFormat();
+    const http = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/wfo/settings',
+    );
+    const roleRuleHttp = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/wfo/role-rules',
+    );
+    return {http, roleRuleHttp, userDateFormat};
+  },
+
+  data() {
+    const intRules = {};
+    Object.keys(INT_FIELDS).forEach((name) => {
+      const [min, max] = INT_FIELDS[name];
+      intRules[name] = [
+        required,
+        numberShouldBeBetweenMinAndMaxValue(min, max),
+      ];
+    });
+    return {
+      isLoading: false,
+      // null until loaded; the Admin may add HR rules only while there are none
+      hrRuleTotal: null,
+      settings: {
+        goLiveDate: null,
+        effectiveFrom: wfoToday(),
+        allowMakeupBefore: false,
+        halfDayExcuses: false,
+        hometownVisibility: null,
+      },
+      rules: {
+        required: [required],
+        ...intRules,
+        effectiveFrom: [
+          required,
+          validDateFormat(this.userDateFormat),
+          (value) =>
+            !value ||
+            value >= wfoToday() ||
+            this.$t('wfo.date_cannot_be_in_the_past'),
+        ],
+        goLiveDate: [
+          validDateFormat(this.userDateFormat),
+          (value) =>
+            !value ||
+            new Date(`${value}T00:00:00`).getDay() === 1 ||
+            this.$t('wfo.date_must_be_a_monday'),
+        ],
+      },
+    };
+  },
+
+  computed: {
+    hometownVisibilityOptions() {
+      return [
+        {id: 'link', label: this.$t('wfo.hometown_visibility_link')},
+        {
+          id: 'approvers_only',
+          label: this.$t('wfo.hometown_visibility_approvers_only'),
+        },
+      ];
+    },
+  },
+
+  created() {
+    this.isLoading = true;
+    this.http
+      .getAll()
+      .then(({data}) => {
+        const {data: loaded} = data;
+        Object.keys(INT_FIELDS).forEach((name) => {
+          this.settings[name] = String(loaded[name]);
+        });
+        this.settings.goLiveDate = loaded.goLiveDate;
+        this.settings.allowMakeupBefore = loaded.allowMakeupBefore;
+        this.settings.halfDayExcuses = loaded.halfDayExcuses;
+        this.settings.hometownVisibility = this.hometownVisibilityOptions.find(
+          (option) => option.id === loaded.hometownVisibility,
+        );
+      })
+      .finally(() => {
+        this.isLoading = false;
+      });
+    this.loadHrRuleTotal();
+  },
+
+  methods: {
+    loadHrRuleTotal() {
+      this.roleRuleHttp.getAll({role: 'HR', limit: 1}).then(({data}) => {
+        this.hrRuleTotal = data.meta.total;
+      });
+    },
+    onSave() {
+      const data = {
+        effectiveFrom: this.settings.effectiveFrom,
+        goLiveDate: this.settings.goLiveDate || null,
+        allowMakeupBefore: this.settings.allowMakeupBefore,
+        halfDayExcuses: this.settings.halfDayExcuses,
+        hometownVisibility: this.settings.hometownVisibility.id,
+      };
+      Object.keys(INT_FIELDS).forEach((name) => {
+        data[name] = parseInt(this.settings[name], 10);
+      });
+      this.isLoading = true;
+      this.http
+        .request({method: 'PUT', data})
+        .then(() => {
+          this.$toast.saveSuccess();
+        })
+        .finally(() => {
+          this.isLoading = false;
+        });
+    },
+  },
+};
+</script>
+
+<style src="./wfo.scss" lang="scss" scoped></style>

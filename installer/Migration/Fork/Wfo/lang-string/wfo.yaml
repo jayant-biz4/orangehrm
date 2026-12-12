@@ -20,3 +20,261 @@ langStrings:
   -
     value: 'WFO Settings'
     unitId: wfo_settings
+  -
+    value: 'Add Policy'
+    unitId: add_policy
+  -
+    value: 'Edit Policy'
+    unitId: edit_policy
+  -
+    value: 'Add Version'
+    unitId: add_version
+  -
+    value: 'Versions'
+    unitId: versions
+  -
+    value: 'A version is never changed once saved. Add a new version to change a policy; a version that has not started can still be deleted.'
+    unitId: versions_hint
+  -
+    value: 'Add Posting'
+    unitId: add_posting
+  -
+    value: 'Allow make-up days before the missed day'
+    unitId: allow_makeup_before
+  -
+    value: 'Assign Policy'
+    unitId: assign_policy
+  -
+    value: 'The effective date is not allowed. It must be the first day of a period of the policy, and the policy must have a version in force on it.'
+    unitId: assignment_date_not_allowed
+  -
+    value: 'Attachment max size (MB)'
+    unitId: attachment_max_mb
+  -
+    value: 'Block minimum days'
+    unitId: block_min_days
+  -
+    value: 'Block plan deadline (days)'
+    unitId: block_plan_deadline_days
+  -
+    value: 'Bulk Assign'
+    unitId: bulk_assign
+  -
+    value: 'This assigns the policy to {count} current employees. Continue?'
+    unitId: bulk_assign_confirm
+  -
+    value: 'Assigns a policy to every current employee matching the filters. With no filter, all current employees are assigned.'
+    unitId: bulk_assign_hint
+  -
+    value: '{count} employees assigned'
+    unitId: bulk_assigned_count
+  -
+    value: '{count} employees skipped'
+    unitId: bulk_skipped_count
+  -
+    value: 'Choose at least one weekday'
+    unitId: choose_weekdays
+  -
+    value: 'Client'
+    unitId: client
+  -
+    value: 'Posted at {client} from {from} to {to}'
+    unitId: client_posting_summary
+  -
+    value: 'Client Postings'
+    unitId: client_postings
+  -
+    value: 'Date cannot be in the past'
+    unitId: date_cannot_be_in_the_past
+  -
+    value: 'Date must be a Monday'
+    unitId: date_must_be_a_monday
+  -
+    value: 'Date must be the first day of the period (Monday, the 1st of the month, or the first day of the quarter)'
+    unitId: date_must_start_a_period
+  -
+    value: 'Employee Number'
+    unitId: employee_number
+  -
+    value: 'End the posting at {client}'
+    unitId: end_posting_for
+  -
+    value: 'Exception back-date limit (days)'
+    unitId: exception_backdate_days
+  -
+    value: 'Effective From'
+    unitId: effective_from
+  -
+    value: 'Exempt'
+    unitId: exempt
+  -
+    value: 'Go-live Date'
+    unitId: go_live_date
+  -
+    value: 'Allow half-day excuses'
+    unitId: half_day_excuses
+  -
+    value: 'Home-town requests visibility'
+    unitId: hometown_visibility
+  -
+    value: 'Approvers only'
+    unitId: hometown_visibility_approvers_only
+  -
+    value: 'Link on My WFO'
+    unitId: hometown_visibility_link
+  -
+    value: 'Home-town warning (days)'
+    unitId: hometown_warn_days
+  -
+    value: 'HR Rules'
+    unitId: hr_rules
+  -
+    value: 'The first HR rule is set. HR rules are now managed by the HR team in WFO > HR Team.'
+    unitId: hr_rules_managed_in_hr_team
+  -
+    value: 'The last HR rule cannot be deleted'
+    unitId: last_hr_rule_cannot_be_deleted
+  -
+    value: 'The last version of an active policy cannot be deleted'
+    unitId: last_version_cannot_be_deleted
+  -
+    value: 'Make-up weeks'
+    unitId: makeup_weeks
+  -
+    value: 'Must be greater than 0'
+    unitId: must_be_positive
+  -
+    value: 'No policy is assigned to you yet'
+    unitId: no_policy_assigned
+  -
+    value: 'Office Days'
+    unitId: office_days
+  -
+    value: 'Open-ended'
+    unitId: open_ended
+  -
+    value: 'Other requests'
+    unitId: other_requests
+  -
+    value: 'Period'
+    unitId: period
+  -
+    value: 'Per week'
+    unitId: period_w
+  -
+    value: 'Per month'
+    unitId: period_m
+  -
+    value: 'Per quarter'
+    unitId: period_q
+  -
+    value: 'Policy'
+    unitId: policy
+  -
+    value: 'Policy Assignments'
+    unitId: policy_assignments
+  -
+    value: 'A policy that is in use cannot be deleted'
+    unitId: policy_in_use_cannot_be_deleted
+  -
+    value: 'A policy that is a job title default cannot be deactivated'
+    unitId: policy_is_a_job_title_default
+  -
+    value: 'The policy must exist and be active'
+    unitId: policy_must_be_active
+  -
+    value: 'A policy with this name already exists'
+    unitId: policy_name_is_taken
+  -
+    value: 'A policy without a version cannot be activated'
+    unitId: policy_needs_a_version_to_activate
+  -
+    value: '{type}, {days} office days ({period})'
+    unitId: policy_summary
+  -
+    value: 'This posting already has an end date'
+    unitId: posting_already_ended
+  -
+    value: 'The dates are not allowed. A posting cannot overlap another posting of the employee, and cannot end before it starts.'
+    unitId: posting_dates_not_allowed
+  -
+    value: 'Reason'
+    unitId: reason
+  -
+    value: 'No policy'
+    unitId: reason_no_policy
+  -
+    value: 'No valid schedule'
+    unitId: reason_no_valid_schedule
+  -
+    value: 'Inactive policy'
+    unitId: reason_inactive_policy
+  -
+    value: 'Differs from job title default'
+    unitId: reason_differs_from_job_title_default
+  -
+    value: 'No location'
+    unitId: reason_no_location
+  -
+    value: 'Not seen on device'
+    unitId: reason_not_seen_on_device
+  -
+    value: 'Required Days'
+    unitId: required_days
+  -
+    value: 'The rule was not added. It may already exist, or the user may be a service account.'
+    unitId: rule_not_added
+  -
+    value: 'Rule Type'
+    unitId: rule_type
+  -
+    value: 'The date is not allowed. A schedule must start on a Monday, and the employee must be on a fixed-weekdays policy on that date.'
+    unitId: schedule_date_not_allowed
+  -
+    value: 'Schedule Type'
+    unitId: schedule_type
+  -
+    value: 'Set Office Days'
+    unitId: set_office_days
+  -
+    value: 'Evaluation settings take effect from the effective date. The other settings apply at once.'
+    unitId: settings_effective_hint
+  -
+    value: 'Settling-in work days'
+    unitId: settling_work_days
+  -
+    value: 'A version that has started cannot be deleted'
+    unitId: started_version_cannot_be_deleted
+  -
+    value: 'Fixed weekdays'
+    unitId: type_fixed
+  -
+    value: 'Flexible'
+    unitId: type_flex
+  -
+    value: 'Block'
+    unitId: type_block
+  -
+    value: 'User'
+    unitId: user
+  -
+    value: 'The effective date is not allowed. It must be the first day of a period, not in the past, and the policy must not already have a version from that date.'
+    unitId: version_date_is_not_allowed
+  -
+    value: 'The schedule type, period and required days do not go together'
+    unitId: version_rules_are_not_allowed
+  -
+    value: 'Viewer Rules'
+    unitId: viewer_rules
+  -
+    value: 'The weekdays are not allowed. Choose exactly the required number of full working days.'
+    unitId: weekdays_not_allowed
+  -
+    value: 'The WFO start date is not set yet'
+    unitId: wfo_start_date_not_set
+  -
+    value: 'WFO starts on {date}'
+    unitId: wfo_starts_on
+  -
+    value: 'You are exempt from WFO'
+    unitId: you_are_exempt

@@ -34,6 +34,8 @@ import buzzPages from '@/orangehrmBuzzPlugin';
 import systemCheckPages from '@/orangehrmSystemCheckPlugin';
 import claimPages from '@/orangehrmClaimPlugin';
 import freeTrialPages from '@/orangehrmFreeTrialPlugin';
+// Fork patch (WFO)
+import wfoPages from '@/orangehrmWfoPlugin';
 
 export default {
   ...freeTrialPages,
@@ -55,4 +57,6 @@ export default {
   ...buzzPages,
   ...systemCheckPages,
   ...claimPages,
+  // Fork patch (WFO)
+  ...wfoPages,
 };
