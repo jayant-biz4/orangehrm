@@ -37,7 +37,7 @@ class WfoPolicyVersion
     public const PERIOD_MONTHLY = 'M';
     public const PERIOD_QUARTERLY = 'Q';
     public const SCHEDULE_TYPE_FIXED = 'FIXED';
-    public const SCHEDULE_TYPE_FLEXIBLE = 'FLEXIBLE';
+    public const SCHEDULE_TYPE_FLEX = 'FLEX';
     public const SCHEDULE_TYPE_BLOCK = 'BLOCK';
 
     /**
