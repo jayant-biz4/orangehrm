@@ -18,18 +18,29 @@
  */
 
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
+use OrangeHRM\Framework\Console\Console;
+use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Wfo\Command\WfoSchemaCommand;
 use OrangeHRM\Wfo\Service\WfoClock;
 
 // Fork patch (WFO)
-class WfoPluginConfiguration implements PluginConfigurationInterface
+class WfoPluginConfiguration implements PluginConfigurationInterface, ConsoleConfigurationInterface
 {
     use ServiceContainerTrait;
 
     public function initialize(Request $request): void
     {
         $this->getContainer()->register(Services::WFO_CLOCK, WfoClock::class);
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function registerCommands(Console $console): void
+    {
+        $console->add(new WfoSchemaCommand());
     }
 }

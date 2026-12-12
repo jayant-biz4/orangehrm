@@ -1,0 +1,120 @@
+# Fork patch: WFO (Work-From-Office compliance)
+
+Not part of upstream OrangeHRM. The `wfo` module tracks whether employees come to the office as often
+as their WFO policy requires. Design: `docs/superpowers/specs/2026-12-12-wfo-technical-spec.md`.
+Code: `src/plugins/orangehrmWfoPlugin/`.
+
+## Why a separate module
+
+- Its own `ohrm_module` row (`wfo`), so **Admin → Configuration → Modules** can switch it off. It
+  starts **disabled** (status 0).
+- Two dynamic user roles, `WfoHr` and `WfoViewer` (`is_assignable = 0`, `is_predefined = 1`). They are
+  never assigned on a user; later steps compute them from `ohrm_wfo_role_rule`.
+
+## Schema (step 1)
+
+All tables are prefixed `ohrm_wfo_`. Rules:
+
+- Status and enum-like columns are `VARCHAR(16)` with entity class constants, never ENUM.
+- Every user FK (`created_by`, `updated_by`, `user_id`) is nullable with `ON DELETE SET NULL`.
+- `emp_number` FKs to `hs_hr_employee` use `ON DELETE CASCADE`.
+- Snapshot columns have no FK.
+- "Audit columns" = `created_by`, `created_at`, `updated_by`, `updated_at`. Timestamps are UTC.
+
+| Table | Content |
+|---|---|
+| `ohrm_wfo_setting` | Versioned evaluation settings (`name`, `value`, `effective_from`), audit. Unique (`name`, `effective_from`) |
+| `ohrm_wfo_role_rule` | `role` (`HR`/`VIEWER`), `rule_type` (`SUBUNIT`/`JOB_TITLE`/`USER`), `ref_id`, audit. Unique (`role`, `rule_type`, `ref_id`) |
+| `ohrm_wfo_policy` | `name` (unique), `description`, `is_active`, audit |
+| `ohrm_wfo_policy_version` | `policy_id` (CASCADE), `effective_from`, `period`, `schedule_type`, `required_days`, audit. Unique (`policy_id`, `effective_from`) |
+| `ohrm_wfo_job_title_default` | `job_title_id` (PK, CASCADE), `policy_id` (RESTRICT) |
+| `ohrm_wfo_assignment` | emp, `policy_id` (NULL = Exempt, RESTRICT), `effective_from`, audit. Unique (emp, `effective_from`) |
+| `ohrm_wfo_schedule` | emp, `effective_from`, `weekdays` (bit 0 = Monday), audit. Unique (emp, `effective_from`) |
+| `ohrm_wfo_client_posting` | emp, `from_date`, `to_date` (NULL = open), `client_name`, `note`, audit |
+| `ohrm_wfo_module_log` | `status`, `changed_at` (UTC) |
+| `ohrm_wfo_history` | `entity`, `entity_id`, emp (NULL), `action`, `old_value`/`new_value` (JSON), `user_id`, `created_at` |
+
+Policy FKs are RESTRICT: a policy in use is deactivated, not deleted (SET NULL on an assignment would
+silently make the employee Exempt).
+
+## Seeds
+
+- `ohrm_module` `wfo` (status 0); roles `WfoHr`, `WfoViewer`; `ohrm_i18n_group` `wfo` (before the lang
+  strings).
+- Data groups `apiv2_wfo_*` with their API permissions (`permission/api.yaml`) and screens
+  (`permission/screen.yaml`).
+- Menu: side panel **WFO** (My WFO, Schedules, Needs Setup, HR Team) and **Admin → Configuration →
+  WFO Policies / WFO Settings**.
+- `ohrm_wfo_setting` defaults (`effective_from` 1970-01-01): `makeup_weeks` 2, `allow_makeup_before` 0,
+  `settling_work_days` 2, `half_day_excuses` 0.
+- `hs_hr_config`: `wfo.go_live_date` (empty), `wfo.exception_backdate_days` 7, `wfo.attachment_max_mb` 5,
+  `wfo.hometown_visibility` `link`, `wfo.hometown_warn_days` 30, `wfo.block_min_days` 5,
+  `wfo.block_plan_deadline_days` 14.
+- Policies `Standard`, `Managers`, `Remote – quarterly block`: inactive, no versions.
+
+## Deploy
+
+1. **Back up the database.**
+2. **Deploy the code, then create the schema.** The instance is already at 5.9.1, so the upgrader will
+   not run the fork step: `php bin/console orangehrm:wfo:schema`. Every piece is checked before it is
+   added, so it is safe to run again. It needs a database user that can CREATE and ALTER. (Upgrading
+   from 5.9 or earlier: the upgrader runs it as the last step of `'5.9.1'`.)
+3. `php bin/console cache:clear`.
+
+## Rollback
+
+Restore the code first, then (FK-safe order):
+
+```sql
+DROP TABLE IF EXISTS ohrm_wfo_history, ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
+  ohrm_wfo_assignment, ohrm_wfo_job_title_default, ohrm_wfo_policy_version, ohrm_wfo_policy,
+  ohrm_wfo_role_rule, ohrm_wfo_setting;
+
+-- Menu items (children first), then screens and their permissions
+DELETE FROM ohrm_menu_item WHERE menu_title IN ('WFO Policies', 'WFO Settings')
+  AND screen_id IN (SELECT id FROM ohrm_screen WHERE module_id = (SELECT id FROM ohrm_module WHERE name = 'wfo'));
+DELETE child FROM ohrm_menu_item child JOIN ohrm_menu_item parent ON parent.id = child.parent_id
+  WHERE parent.menu_title = 'WFO' AND parent.level = 1;
+DELETE FROM ohrm_menu_item WHERE menu_title = 'WFO' AND level = 1;
+DELETE urs FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id
+  JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo';
+DELETE s FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo';
+
+-- Data groups and their permissions
+DELETE urdg FROM ohrm_user_role_data_group urdg JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id
+  WHERE dg.name LIKE 'apiv2\_wfo\_%';
+DELETE ap FROM ohrm_api_permission ap JOIN ohrm_data_group dg ON dg.id = ap.data_group_id
+  WHERE dg.name LIKE 'apiv2\_wfo\_%';
+DELETE FROM ohrm_data_group WHERE name LIKE 'apiv2\_wfo\_%';
+
+-- Roles (any permission still pointing at them), then the module
+DELETE urdg FROM ohrm_user_role_data_group urdg JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id
+  WHERE ur.name IN ('WfoHr', 'WfoViewer');
+DELETE urs FROM ohrm_user_role_screen urs JOIN ohrm_user_role ur ON ur.id = urs.user_role_id
+  WHERE ur.name IN ('WfoHr', 'WfoViewer');
+DELETE FROM ohrm_user_role WHERE name IN ('WfoHr', 'WfoViewer');
+DELETE FROM ohrm_module WHERE name = 'wfo';
+
+-- Lang strings, their translations, the group
+DELETE t FROM ohrm_i18n_translate t JOIN ohrm_i18n_lang_string l ON l.id = t.lang_string_id
+  JOIN ohrm_i18n_group g ON g.id = l.group_id WHERE g.name = 'wfo';
+DELETE l FROM ohrm_i18n_lang_string l JOIN ohrm_i18n_group g ON g.id = l.group_id WHERE g.name = 'wfo';
+DELETE FROM ohrm_i18n_group WHERE name = 'wfo';
+
+DELETE FROM hs_hr_config WHERE name LIKE 'wfo.%';
+```
+
+Then `php bin/console cache:clear`. Users who are logged in keep the cached menu until they log in
+again.
+
+## Files
+
+- Migration: `installer/Migration/Fork/Wfo/` (`Migration.php`, `SchemaUpdate.php`, `permission/`,
+  `lang-string/`), registered in `installer/Util/AppSetupUtility.php` (`'5.9.1'`).
+- Plugin: `src/plugins/orangehrmWfoPlugin/` (`config/WfoPluginConfiguration.php` registers the
+  `WfoClock` service and `Command/WfoSchemaCommand.php`; `Menu/WfoAdminConfigurationMenuConfigurator.php`).
+
+## Re-applying on an upstream upgrade
+
+Move the `Wfo` migration to the new top version's entry in `MIGRATIONS_MAP`, after
+`AttendanceDeviceImport`.

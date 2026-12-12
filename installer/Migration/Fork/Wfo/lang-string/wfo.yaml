@@ -1,0 +1,22 @@
+langStrings:
+  -
+    value: 'WFO'
+    unitId: wfo
+  -
+    value: 'My WFO'
+    unitId: my_wfo
+  -
+    value: 'Schedules'
+    unitId: schedules
+  -
+    value: 'Needs Setup'
+    unitId: needs_setup
+  -
+    value: 'HR Team'
+    unitId: hr_team
+  -
+    value: 'WFO Policies'
+    unitId: wfo_policies
+  -
+    value: 'WFO Settings'
+    unitId: wfo_settings

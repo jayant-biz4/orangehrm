@@ -1,0 +1,38 @@
+'My WFO':
+  module: wfo
+  url: viewMyWfo
+  permissions:
+    - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
+
+'WFO Schedules':
+  module: wfo
+  url: viewSchedules
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+
+'WFO Needs Setup':
+  module: wfo
+  url: viewNeedsSetup
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
+'WFO HR Team':
+  module: wfo
+  url: viewHrTeam
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+
+'WFO Policies':
+  module: wfo
+  url: viewWfoPolicies
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+  menuConfigurator: OrangeHRM\Wfo\Menu\WfoAdminConfigurationMenuConfigurator
+
+'WFO Settings':
+  module: wfo
+  url: viewWfoSettings
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
+  menuConfigurator: OrangeHRM\Wfo\Menu\WfoAdminConfigurationMenuConfigurator

@@ -1,0 +1,122 @@
+apiv2_wfo_settings:
+  description: 'API-v2 WFO - Settings'
+  api: OrangeHRM\Wfo\Api\WfoSettingsAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_policies:
+  description: 'API-v2 WFO - Policies'
+  api: OrangeHRM\Wfo\Api\WfoPolicyAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_policy_versions:
+  description: 'API-v2 WFO - Policy Versions'
+  api: OrangeHRM\Wfo\Api\WfoPolicyVersionAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_job_title_defaults:
+  description: 'API-v2 WFO - Job Title Defaults'
+  api: OrangeHRM\Wfo\Api\WfoJobTitleDefaultAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_role_rules:
+  description: 'API-v2 WFO - Role Rules'
+  api: OrangeHRM\Wfo\Api\WfoRoleRuleAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+    - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_assignments:
+  description: 'API-v2 WFO - Assignments'
+  api: OrangeHRM\Wfo\Api\WfoAssignmentAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_schedules:
+  description: 'API-v2 WFO - Schedules'
+  api: OrangeHRM\Wfo\Api\WfoScheduleAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_client_postings:
+  description: 'API-v2 WFO - Client Postings'
+  api: OrangeHRM\Wfo\Api\WfoClientPostingAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_needs_setup:
+  description: 'API-v2 WFO - Needs Setup'
+  api: OrangeHRM\Wfo\Api\WfoNeedsSetupAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_my_summary:
+  description: 'API-v2 WFO - My Summary'
+  api: OrangeHRM\Wfo\Api\WfoMySummaryAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }

@@ -88,6 +88,8 @@ class AppSetupUtility
             \OrangeHRM\Installer\Migration\Fork\LeavePolicy\Migration::class,
             // Fork patch, see docs/fork-attendance-device-import.md
             \OrangeHRM\Installer\Migration\Fork\AttendanceDeviceImport\Migration::class,
+            // Fork patch, see docs/fork-wfo.md
+            \OrangeHRM\Installer\Migration\Fork\Wfo\Migration::class,
         ],
     ];
 
