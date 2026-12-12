@@ -29,6 +29,7 @@ use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\EmployeeTerminationRecord;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\OAuthClient;
 use OrangeHRM\Entity\User;
@@ -44,7 +45,7 @@ use OrangeHRM\Wfo\Service\WfoRoleRuleService;
 
 /**
  * Users in WfoRoleRules.yaml: 1 HR (sub-unit rule), 2 viewer (job title rule), 5 Admin only,
- * 6 Admin and HR, 4 service account, 7 deleted
+ * 6 Admin and HR, 4 service account, 7 deleted, 8 terminated employee
  *
  * @group Wfo
  * @group Service
@@ -70,6 +71,7 @@ class WfoRoleRuleServiceTest extends KernelTestCase
             OAuthClient::class,
             User::class,
             Employee::class,
+            EmployeeTerminationRecord::class,
             JobTitle::class,
         ]);
     }
@@ -136,6 +138,51 @@ class WfoRoleRuleServiceTest extends KernelTestCase
         $this->actAs(5);
         $this->expectException(ForbiddenException::class);
         $this->service->addRule(WfoRoleRule::ROLE_HR, WfoRoleRule::RULE_TYPE_USER, 5);
+    }
+
+    /**
+     * HR rules exist, but none resolves to an active user: the HR team is empty, so the Admin bootstrap is open
+     * @dataProvider dataProviderForTestAdminBootstrapsWhenNoActiveUserIsHr
+     */
+    public function testAdminBootstrapsWhenNoActiveUserIsHr(string $ruleType, int $refId): void
+    {
+        $this->removeHrRules();
+        $this->addRuleBySql(WfoRoleRule::ROLE_HR, $ruleType, $refId);
+        $this->actAs(5);
+        $this->service->addRule(WfoRoleRule::ROLE_HR, WfoRoleRule::RULE_TYPE_SUBUNIT, 3);
+        $this->assertEquals(2, $this->countRules(WfoRoleRule::ROLE_HR));
+    }
+
+    public function dataProviderForTestAdminBootstrapsWhenNoActiveUserIsHr(): array
+    {
+        return [
+            'only matching user is terminated' => [WfoRoleRule::RULE_TYPE_USER, 8],
+            'only matching user is a service account' => [WfoRoleRule::RULE_TYPE_USER, 4],
+            'only matching user is deleted' => [WfoRoleRule::RULE_TYPE_USER, 7],
+            'job title with no employees' => [WfoRoleRule::RULE_TYPE_JOB_TITLE, 3],
+        ];
+    }
+
+    /**
+     * @dataProvider dataProviderForTestAdminRefusedWhileAnActiveUserIsHr
+     */
+    public function testAdminRefusedWhileAnActiveUserIsHr(string $ruleType, int $refId): void
+    {
+        $this->removeHrRules();
+        $this->addRuleBySql(WfoRoleRule::ROLE_HR, $ruleType, $refId);
+        $this->actAs(5);
+        $this->expectException(ForbiddenException::class);
+        $this->service->addRule(WfoRoleRule::ROLE_HR, WfoRoleRule::RULE_TYPE_SUBUNIT, 3);
+    }
+
+    public function dataProviderForTestAdminRefusedWhileAnActiveUserIsHr(): array
+    {
+        return [
+            'user rule' => [WfoRoleRule::RULE_TYPE_USER, 1],
+            'job title rule' => [WfoRoleRule::RULE_TYPE_JOB_TITLE, 1],
+            // HR (2): user 1 sits in its child sub-unit, user 6 in it
+            'sub-unit rule' => [WfoRoleRule::RULE_TYPE_SUBUNIT, 2],
+        ];
     }
 
     public function testAdminWhoIsHrAddsHrRule(): void
@@ -264,6 +311,16 @@ class WfoRoleRuleServiceTest extends KernelTestCase
         $this->actAs(5);
         $this->expectException(ForbiddenException::class);
         $this->service->deleteRule($id);
+    }
+
+    public function testAdminDeletesDeadHrRuleWhileNoActiveUserIsHr(): void
+    {
+        $this->removeHrRules();
+        $deadId = $this->addRuleBySql(WfoRoleRule::ROLE_HR, WfoRoleRule::RULE_TYPE_USER, 8);
+        $this->addRuleBySql(WfoRoleRule::ROLE_HR, WfoRoleRule::RULE_TYPE_JOB_TITLE, 3);
+        $this->actAs(5);
+        $this->service->deleteRule($deadId);
+        $this->assertEquals(1, $this->countRules(WfoRoleRule::ROLE_HR));
     }
 
     public function testHrCannotDeleteViewerRule(): void

@@ -37,7 +37,7 @@ use Throwable;
 
 /**
  * Who may change role rules:
- * - HR rules: a WfoHr user, or an Admin only while no HR rule exists (bootstrap)
+ * - HR rules: a WfoHr user, or an Admin only while no active user resolves to WfoHr (bootstrap)
  * - VIEWER rules: Admin only
  * The last HR rule can't be deleted, so the HR team can't be emptied and the Admin bootstrap reopened.
  */
@@ -93,7 +93,7 @@ class WfoRoleRuleService
         return $this->inLockedTransaction(function () use ($role, $ruleType, $refId): WfoRoleRule {
             $dao = $this->getWfoRoleRuleDao();
             if ($role === WfoRoleRule::ROLE_HR) {
-                if (!$this->isHrCaller() && !($this->isAdminCaller() && $dao->getRoleRuleCount($role) === 0)) {
+                if (!$this->canManageHrRules()) {
                     throw new ForbiddenException();
                 }
             } elseif (!$this->isAdminCaller()) {
@@ -158,8 +158,7 @@ class WfoRoleRuleService
                 if ($dao->getRoleRuleCount(WfoRoleRule::ROLE_HR) <= $hrRuleCount) {
                     throw $this->getInvalidParamException('ids', 'The last HR rule can not be deleted');
                 }
-                // an HR rule remains, so the Admin bootstrap doesn't apply
-                if (!$this->isHrCaller()) {
+                if (!$this->canManageHrRules()) {
                     throw new ForbiddenException();
                 }
             }
@@ -211,6 +210,16 @@ class WfoRoleRuleService
             $this->getWfoRoleResolver()->clearCache();
             $dao->releaseLock();
         }
+    }
+
+    /**
+     * WfoHr, or Admin while nobody active resolves to WfoHr (Admin bootstrap: no HR rule, or none matching an
+     * active user)
+     */
+    private function canManageHrRules(): bool
+    {
+        return $this->isHrCaller()
+            || ($this->isAdminCaller() && !$this->getWfoRoleRuleDao()->hasActiveUserWithRole(WfoRoleRule::ROLE_HR));
     }
 
     private function isAdminCaller(): bool

@@ -94,6 +94,42 @@ class WfoRoleRuleDao extends BaseDao
     }
 
     /**
+     * Whether any active user resolves to this role: user not deleted, has an employee who isn't terminated, isn't
+     * a client-credentials user, and matches a rule of the role the same way getMatchingRoles does (USER, JOB_TITLE,
+     * or SUBUNIT including descendants). One query; stops at the first match.
+     */
+    public function hasActiveUserWithRole(string $role): bool
+    {
+        $q = $this->createQueryBuilder(User::class, 'user')
+            ->select('user.id')
+            ->innerJoin('user.employee', 'employee')
+            ->leftJoin('employee.jobTitle', 'jobTitle')
+            ->leftJoin('employee.subDivision', 'empSubunit')
+            ->andWhere('user.deleted = :deleted')
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->andWhere(
+                'NOT EXISTS (SELECT client.id FROM ' . OAuthClient::class . ' client'
+                . ' WHERE client.clientCredentialsUserId = user.id)'
+            )
+            ->andWhere(
+                'EXISTS (SELECT roleRule.id FROM ' . WfoRoleRule::class . ' roleRule'
+                . ' LEFT JOIN ' . Subunit::class . ' ruleSubunit'
+                . ' WITH roleRule.ruleType = :subunitType AND ruleSubunit.id = roleRule.refId'
+                . ' WHERE roleRule.role = :role AND ('
+                . '(roleRule.ruleType = :userType AND roleRule.refId = user.id)'
+                . ' OR (roleRule.ruleType = :jobTitleType AND roleRule.refId = jobTitle.id)'
+                . ' OR (ruleSubunit.lft <= empSubunit.lft AND ruleSubunit.rgt >= empSubunit.rgt)))'
+            )
+            ->setParameter('deleted', false)
+            ->setParameter('role', $role)
+            ->setParameter('userType', WfoRoleRule::RULE_TYPE_USER)
+            ->setParameter('jobTitleType', WfoRoleRule::RULE_TYPE_JOB_TITLE)
+            ->setParameter('subunitType', WfoRoleRule::RULE_TYPE_SUBUNIT)
+            ->setMaxResults(1);
+        return $q->getQuery()->getArrayResult() !== [];
+    }
+
+    /**
      * Whether any OAuth client (enabled or not) runs its client-credentials grant as this user
      */
     public function isClientCredentialsUser(int $userId): bool

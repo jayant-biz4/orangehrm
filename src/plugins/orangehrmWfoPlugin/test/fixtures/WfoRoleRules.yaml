@@ -17,6 +17,12 @@ JobTitle:
   - {id: 2, jobTitleName: 'Engineer', isDeleted: 0}
   - {id: 3, jobTitleName: 'Retired Title', isDeleted: 1}
 
+TerminationReason:
+  - {id: 1, name: 'Resigned'}
+
+EmployeeTerminationRecord:
+  - {id: 1, reason_id: 1, termination_date: '2026-11-30'}
+
 Employee:
   - {empNumber: 1, firstName: 'Hema', lastName: 'Ops', employeeId: 'E001', work_station: 5}
   - {empNumber: 2, firstName: 'Dev', lastName: 'Manager', employeeId: 'E002', work_station: 4, job_title_code: 1}
@@ -24,8 +30,9 @@ Employee:
   - {empNumber: 4, firstName: 'HR', lastName: 'Bot', employeeId: 'E004', work_station: 3}
   - {empNumber: 5, firstName: 'Ada', lastName: 'Admin', employeeId: 'E005', work_station: 3}
   - {empNumber: 6, firstName: 'Boss', lastName: 'Both', employeeId: 'E006', work_station: 2}
+  - {empNumber: 7, firstName: 'Gone', lastName: 'Away', employeeId: 'E007', work_station: 3, termination_id: 1}
 
-# 1 HR (sub-unit rule), 5 Admin only, 6 Admin and HR, 4 service account, 7 deleted
+# 1 HR (sub-unit rule), 5 Admin only, 6 Admin and HR, 4 service account, 7 deleted, 8 terminated employee
 User:
   - {id: 1, user_role_id: 2, emp_number: 1, user_name: 'hema', user_password: 'x', status: 1, deleted: 0}
   - {id: 2, user_role_id: 2, emp_number: 2, user_name: 'dev', user_password: 'x', status: 1, deleted: 0}
@@ -34,6 +41,7 @@ User:
   - {id: 5, user_role_id: 1, emp_number: 5, user_name: 'ada', user_password: 'x', status: 1, deleted: 0}
   - {id: 6, user_role_id: 1, emp_number: 6, user_name: 'boss', user_password: 'x', status: 1, deleted: 0}
   - {id: 7, user_role_id: 2, emp_number: 3, user_name: 'gone', user_password: 'x', status: 1, deleted: 1}
+  - {id: 8, user_role_id: 2, emp_number: 7, user_name: 'left', user_password: 'x', status: 1, deleted: 0}
 
 OAuthClient:
   - {id: 1, name: 'HR integration', client_id: 'hr-bot', client_secret: 'x', redirect_uri: 'https://example.com/cb', is_confidential: 1, enabled: 1, client_credentials_user_id: 4}
