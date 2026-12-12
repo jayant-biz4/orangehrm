@@ -1,0 +1,47 @@
+GetAll:
+  'List seeded policies':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    body: [ ]
+    data: [
+      {"id": 2, "name": "Managers", "description": null, "isActive": false},
+      {"id": 3, "name": "Remote – quarterly block", "description": null, "isActive": false},
+      {"id": 1, "name": "Standard", "description": null, "isActive": false}
+    ]
+    meta: {"total": 3}
+
+Create:
+  'Create an inactive policy':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"name": "Night shift", "description": "Late teams"}
+    data: {"id": 4, "name": "Night shift", "description": "Late teams", "isActive": false}
+    meta: [ ]
+
+  'Name is required':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    body: {"description": "x"}
+    invalidOnly: ["name"]
+
+Update:
+  'Rename a policy':
+    userId: 1
+    services: { }
+    attributes: {"id": 1}
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"name": "Standard plus", "description": null, "isActive": false}
+    data: {"id": 1, "name": "Standard plus", "description": null, "isActive": false}
+    meta: [ ]

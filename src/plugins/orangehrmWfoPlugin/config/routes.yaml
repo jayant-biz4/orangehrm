@@ -12,3 +12,35 @@ apiv2_wfo_role_rules:
   methods: [ GET, POST, DELETE ]
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoRoleRuleAPI
+
+apiv2_wfo_policy:
+  path: /api/v2/wfo/policies/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoPolicyAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_policies:
+  path: /api/v2/wfo/policies
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoPolicyAPI
+
+apiv2_wfo_policy_versions:
+  path: /api/v2/wfo/policies/{policyId}/versions
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoPolicyVersionAPI
+  requirements:
+    policyId: \d+
+
+apiv2_wfo_job_title_defaults:
+  path: /api/v2/wfo/job-title-defaults
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoJobTitleDefaultAPI

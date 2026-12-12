@@ -22,6 +22,7 @@ namespace OrangeHRM\Wfo\Dao;
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
@@ -75,5 +76,126 @@ class WfoPolicyDao extends BaseDao
             }
         }
         return false;
+    }
+
+    public function getPolicyById(int $id): ?WfoPolicy
+    {
+        return $this->getRepository(WfoPolicy::class)->find($id);
+    }
+
+    public function isPolicyNameTaken(string $name, ?int $exceptId = null): bool
+    {
+        $q = $this->createQueryBuilder(WfoPolicy::class, 'policy')
+            ->select('COUNT(policy.id)')
+            ->andWhere('policy.name = :name')
+            ->setParameter('name', $name);
+        if ($exceptId !== null) {
+            $q->andWhere('policy.id != :exceptId')->setParameter('exceptId', $exceptId);
+        }
+        return $q->getQuery()->getSingleScalarResult() > 0;
+    }
+
+    public function savePolicy(WfoPolicy $policy): WfoPolicy
+    {
+        $this->persist($policy);
+        return $policy;
+    }
+
+    public function deletePolicy(WfoPolicy $policy): void
+    {
+        $this->remove($policy);
+    }
+
+    /**
+     * @return WfoPolicyVersion[] latest effective_from first
+     */
+    public function getPolicyVersions(int $policyId): array
+    {
+        return $this->createQueryBuilder(WfoPolicyVersion::class, 'version')
+            ->andWhere('version.policy = :policyId')
+            ->setParameter('policyId', $policyId)
+            ->addOrderBy('version.effectiveFrom', 'DESC')
+            ->getQuery()
+            ->execute();
+    }
+
+    public function getPolicyVersionById(int $id): ?WfoPolicyVersion
+    {
+        return $this->getRepository(WfoPolicyVersion::class)->find($id);
+    }
+
+    public function savePolicyVersion(WfoPolicyVersion $version): WfoPolicyVersion
+    {
+        $this->persist($version);
+        return $version;
+    }
+
+    public function deletePolicyVersion(WfoPolicyVersion $version): void
+    {
+        $this->remove($version);
+    }
+
+    public function hasPolicyVersionFrom(int $policyId, DateTimeInterface $effectiveFrom): bool
+    {
+        return $this->createQueryBuilder(WfoPolicyVersion::class, 'version')
+            ->select('COUNT(version.id)')
+            ->andWhere('version.policy = :policyId')
+            ->andWhere('version.effectiveFrom = :effectiveFrom')
+            ->setParameter('policyId', $policyId)
+            ->setParameter('effectiveFrom', $effectiveFrom, Types::DATE_MUTABLE)
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
+    public function getPolicyVersionCount(int $policyId): int
+    {
+        return (int)$this->createQueryBuilder(WfoPolicyVersion::class, 'version')
+            ->select('COUNT(version.id)')
+            ->andWhere('version.policy = :policyId')
+            ->setParameter('policyId', $policyId)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    public function getJobTitleDefault(int $jobTitleId): ?WfoJobTitleDefault
+    {
+        return $this->getRepository(WfoJobTitleDefault::class)->findOneBy(['jobTitle' => $jobTitleId]);
+    }
+
+    public function saveJobTitleDefault(WfoJobTitleDefault $default): WfoJobTitleDefault
+    {
+        $this->persist($default);
+        return $default;
+    }
+
+    public function deleteJobTitleDefault(WfoJobTitleDefault $default): void
+    {
+        $this->remove($default);
+    }
+
+    public function getJobTitle(int $jobTitleId): ?JobTitle
+    {
+        return $this->getRepository(JobTitle::class)->find($jobTitleId);
+    }
+
+    /**
+     * Every live job title with its default policy
+     * @return array[] each: jobTitleId, jobTitleName, policyId (null when none), policyName
+     */
+    public function getJobTitleDefaultRows(): array
+    {
+        $q = $this->createQueryBuilder(JobTitle::class, 'jobTitle')
+            ->select(
+                'jobTitle.id AS jobTitleId',
+                'jobTitle.jobTitleName AS jobTitleName',
+                'policy.id AS policyId',
+                'policy.name AS policyName'
+            )
+            ->leftJoin(WfoJobTitleDefault::class, 'jobTitleDefault', 'WITH', 'jobTitleDefault.jobTitle = jobTitle')
+            ->leftJoin('jobTitleDefault.policy', 'policy')
+            ->andWhere('jobTitle.isDeleted = :deleted')
+            ->setParameter('deleted', false)
+            ->addOrderBy('jobTitle.jobTitleName', 'ASC');
+        return $q->getQuery()->getArrayResult();
     }
 }

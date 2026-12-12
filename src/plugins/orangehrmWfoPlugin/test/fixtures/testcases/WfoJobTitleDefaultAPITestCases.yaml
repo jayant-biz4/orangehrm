@@ -1,0 +1,21 @@
+GetAll:
+  'List live job titles with their default':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    body: [ ]
+    data: [
+      {"jobTitleId": 1, "jobTitleName": "Delivery Manager", "policyId": null, "policyName": null},
+      {"jobTitleId": 2, "jobTitleName": "Engineer", "policyId": null, "policyName": null}
+    ]
+    meta: {"total": 2}
+
+Update:
+  'Invalid policyId':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    body: {"jobTitleId": 1, "policyId": "abc"}
+    invalidOnly: ["policyId"]

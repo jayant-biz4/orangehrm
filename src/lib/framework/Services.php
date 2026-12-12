@@ -493,4 +493,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\WfoSettingsService
      */
     public const WFO_SETTINGS_SERVICE = 'orangehrm.wfo.settings_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\PolicyService
+     */
+    public const WFO_POLICY_SERVICE = 'orangehrm.wfo.policy_service';
 }
