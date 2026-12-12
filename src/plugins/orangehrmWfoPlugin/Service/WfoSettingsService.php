@@ -140,7 +140,7 @@ class WfoSettingsService
             throw new InvalidParamException(['effectiveFrom' => 'past']);
         }
 
-        $old = $this->getSettings($today);
+        $old = $this->getSettings($effectiveFrom);
         $this->beginTransaction();
         try {
             foreach (self::EVALUATION_KEYS as $name) {
@@ -159,7 +159,7 @@ class WfoSettingsService
                 null,
                 WfoHistory::ACTION_UPDATE,
                 $old,
-                $this->getSettings($today)
+                $this->getSettings($effectiveFrom)
             );
             $this->commitTransaction();
         } catch (\Throwable $e) {

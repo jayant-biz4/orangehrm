@@ -100,6 +100,24 @@ class WfoSettingsAPITest extends EndpointIntegrationTestCase
         $this->assertCount(2, $this->getEntityManager()->getRepository(WfoHistory::class)->findAll());
     }
 
+    public function testFutureDatedChangeIsLoggedWithDifferentOldAndNewValues(): void
+    {
+        $testCaseParams = $this->getTestCases('WfoSettingsAPITestCases.yaml', 'Update')['Update makeupWeeks from today'][0];
+        $this->populateFixtures('WfoSettings.yaml', null, true);
+        $this->createKernelWithMockServices([Services::AUTH_USER => $this->getMockAuthUser($testCaseParams)]);
+        $this->registerMockDateTimeHelper($testCaseParams);
+        $testCaseParams->setBody(
+            [WfoSettingsAPI::PARAMETER_EFFECTIVE_FROM => '2026-12-26'] + $testCaseParams->getBody()
+        );
+        $api = $this->getApiEndpointMock(WfoSettingsAPI::class, $testCaseParams);
+        $api->update();
+
+        /** @var WfoHistory $history */
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)->findAll()[0];
+        $this->assertEquals('2', $history->getOldValue()['makeup_weeks']);
+        $this->assertEquals('3', $history->getNewValue()['makeup_weeks']);
+    }
+
     public function testDeleteIsNotImplemented(): void
     {
         $api = new WfoSettingsAPI($this->getRequest());
