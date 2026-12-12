@@ -60,7 +60,7 @@ class AttendanceDeviceImportService
      * @param DateTimeZone $timezone the device's timezone
      * @param string $dayStartsAt H:i, when a work day starts; earlier punches belong to the day before
      * @return array{punches: int, created: int, updated: int, unchanged: int, skipped: int, skippedDays: string[], unknownEmpCodes: string[], ambiguousEmpCodes: string[]}
-     *     skippedDays: "<empCode> <work date>" for each day left alone because of records not made by the device
+     *     skippedDays: "<empCode> <work date>" for each day whose punches fell in a record punched out on the web
      */
     public function import(array $punches, DateTimeZone $timezone, string $dayStartsAt): array
     {
@@ -139,19 +139,58 @@ class AttendanceDeviceImportService
             "$date $dayStartsAt:00",
             (new DateTime($date))->modify('+1 day')->format('Y-m-d') . " $dayStartsAt:00"
         );
-        $webRecords = array_values(array_filter(
-            $records,
-            fn (AttendanceRecord $record) => $record->getPunchInNote() !== self::DEVICE_NOTE
-        ));
-        if (count($webRecords) > 0) {
-            // The day keeps a single record: a lone web record may get its punch out from the device,
-            // anything else is left for HR
-            return count($records) === 1
-                ? $this->fillWebPunchOut($webRecords[0], $times, $timezone)
-                : self::OUTCOME_SKIPPED;
+        if (count($records) === 0) {
+            return $this->saveDeviceRecord(null, $empNumber, $times, $timezone);
         }
 
-        $record = $records[0] ?? null;
+        // Each punch belongs to the latest record punched in at or before it: a device record keeps the
+        // punches until the next web record starts, a web record gets the ones after its punch in
+        usort(
+            $records,
+            fn (AttendanceRecord $a, AttendanceRecord $b) => $this->getPunchInTimestamp($a) <=> $this->getPunchInTimestamp($b)
+        );
+        $timesByRecord = [];
+        foreach ($times as $time) {
+            $owner = null;
+            foreach ($records as $index => $record) {
+                if ($this->getPunchInTimestamp($record) <= $time->getTimestamp()) {
+                    $owner = $index;
+                }
+            }
+            if ($owner === null) {
+                // Before the day's first record: a device record may start earlier, a web punch in is kept
+                if ($records[0]->getPunchInNote() !== self::DEVICE_NOTE) {
+                    continue;
+                }
+                $owner = 0;
+            }
+            $timesByRecord[$owner][] = $time;
+        }
+
+        $outcome = self::OUTCOME_UNCHANGED;
+        foreach ($timesByRecord as $index => $recordTimes) {
+            $record = $records[$index];
+            $recordOutcome = $record->getPunchInNote() === self::DEVICE_NOTE
+                ? $this->saveDeviceRecord($record, $empNumber, $recordTimes, $timezone)
+                : $this->fillWebPunchOut($record, $recordTimes, $timezone);
+            if ($recordOutcome === self::OUTCOME_UPDATED
+                || ($recordOutcome === self::OUTCOME_SKIPPED && $outcome === self::OUTCOME_UNCHANGED)) {
+                $outcome = $recordOutcome;
+            }
+        }
+        return $outcome;
+    }
+
+    /**
+     * Creates the day's device record, or merges the punches into it
+     * @param AttendanceRecord|null $record
+     * @param int $empNumber
+     * @param DateTime[] $times
+     * @param DateTimeZone $timezone
+     * @return string one of the OUTCOME_* constants
+     */
+    private function saveDeviceRecord(?AttendanceRecord $record, int $empNumber, array $times, DateTimeZone $timezone): string
+    {
         if ($record instanceof AttendanceRecord) {
             // Punches seen by earlier syncs may fall outside this request's window: keep them
             $times[] = $this->inTimezone($record->getPunchInUserTime(), $timezone);
@@ -213,9 +252,7 @@ class AttendanceDeviceImportService
             $times[] = $this->inTimezone($punchOut, $timezone);
         }
         $last = max($times);
-        // The web punch in may be in another timezone: compare in UTC
-        $punchIn = new DateTime($record->getPunchInUtcTime()->format('Y-m-d H:i:s'), new DateTimeZone('UTC'));
-        if ($last->getTimestamp() - $punchIn->getTimestamp() < self::MIN_WORK_SECONDS) {
+        if ($last->getTimestamp() - $this->getPunchInTimestamp($record) < self::MIN_WORK_SECONDS) {
             return self::OUTCOME_UNCHANGED;
         }
         if ($punchOut instanceof DateTime && $punchOut->format('Y-m-d H:i:s') === $last->format('Y-m-d H:i:s')) {
@@ -230,6 +267,17 @@ class AttendanceDeviceImportService
         $record->setPunchOutNote(self::DEVICE_NOTE);
         $this->getAttendanceDao()->savePunchRecord($record);
         return self::OUTCOME_UPDATED;
+    }
+
+    /**
+     * Records may be in other timezones: compare their punch in as UTC
+     * @param AttendanceRecord $record
+     * @return int
+     */
+    private function getPunchInTimestamp(AttendanceRecord $record): int
+    {
+        return (new DateTime($record->getPunchInUtcTime()->format('Y-m-d H:i:s'), new DateTimeZone('UTC')))
+            ->getTimestamp();
     }
 
     /**

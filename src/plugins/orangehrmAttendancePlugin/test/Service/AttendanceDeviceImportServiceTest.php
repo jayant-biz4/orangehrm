@@ -162,6 +162,31 @@ class AttendanceDeviceImportServiceTest extends KernelTestCase
         $this->assertSame('2026-12-08 19:30:00', $web->getPunchOutUserTime()->format('Y-m-d H:i:s'));
     }
 
+    public function testDeviceRecordKeepsPunchesUntilALaterWebRecordStarts(): void
+    {
+        // Device 09:20-13:00, then a bot punch in at 14:00: 13:45 extends the device record, 19:10 closes the bot record
+        $result = $this->import([['1400', '2026-12-09T13:45:00'], ['1400', '2026-12-09T19:10:00']]);
+
+        $this->assertSame(['created' => 0, 'updated' => 1, 'skipped' => 0], ['created' => $result['created'], 'updated' => $result['updated'], 'skipped' => $result['skipped']]);
+        $this->assertSame(2, $this->countRecords(8, '2026-12-09'));
+        $device = $this->getEntityManager()->find(AttendanceRecord::class, 6);
+        $this->assertSame('2026-12-09 09:20:00', $device->getPunchInUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-09 13:45:00', $device->getPunchOutUserTime()->format('Y-m-d H:i:s'));
+        $bot = $this->getEntityManager()->find(AttendanceRecord::class, 7);
+        $this->assertSame('2026-12-09 14:00:00', $bot->getPunchInUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame(AttendanceRecord::STATE_PUNCHED_OUT, $bot->getState());
+        $this->assertSame('2026-12-09 19:10:00', $bot->getPunchOutUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame(AttendanceDeviceImportService::DEVICE_NOTE, $bot->getPunchOutNote());
+    }
+
+    public function testEarlierPunchMovesADeviceRecordThatHasALaterWebRecord(): void
+    {
+        $this->import([['1400', '2026-12-09T09:05:00']]);
+
+        $this->assertSame('2026-12-09 09:05:00', $this->getEntityManager()->find(AttendanceRecord::class, 6)->getPunchInUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame(AttendanceRecord::STATE_PUNCHED_IN, $this->getEntityManager()->find(AttendanceRecord::class, 7)->getState());
+    }
+
     public function testDevicePunchesBeforeTheWebPunchInDoNotPunchOut(): void
     {
         $result = $this->import([['1300', '2026-12-08T08:55:00']]);
@@ -172,8 +197,9 @@ class AttendanceDeviceImportServiceTest extends KernelTestCase
         $this->assertNull($web->getPunchOutUserTime());
     }
 
-    public function testDeviceRecordIsLeftAloneOnceAWebRecordSharesItsDay(): void
+    public function testPunchesAfterAWebPunchOutAreSkipped(): void
     {
+        // Web record 14:00-15:00 after the device record: the 19:00 punch is in its period, and its punch out is the web's
         $result = $this->import([['1200', '2026-12-06T19:00:00']]);
 
         $this->assertSame(['updated' => 0, 'skipped' => 1], ['updated' => $result['updated'], 'skipped' => $result['skipped']]);
