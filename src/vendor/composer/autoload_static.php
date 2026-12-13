@@ -4988,6 +4988,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Wfo\\Api\\WfoRoleRuleAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoRoleRuleAPITest.php',
         'OrangeHRM\\Tests\\Wfo\\Api\\WfoScheduleAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoScheduleAPITest.php',
         'OrangeHRM\\Tests\\Wfo\\Api\\WfoSettingsAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoSettingsAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoApiGateTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoApiGateTest.php',
         'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoApiPermissionTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoApiPermissionTest.php',
         'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoRoleResolverTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoRoleResolverTest.php',
         'OrangeHRM\\Tests\\Wfo\\Dao\\WfoEmployeeSetupDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Dao/WfoEmployeeSetupDaoTest.php',

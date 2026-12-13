@@ -4207,6 +4207,7 @@ return array(
     'OrangeHRM\\Tests\\Wfo\\Api\\WfoRoleRuleAPITest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Api/WfoRoleRuleAPITest.php',
     'OrangeHRM\\Tests\\Wfo\\Api\\WfoScheduleAPITest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Api/WfoScheduleAPITest.php',
     'OrangeHRM\\Tests\\Wfo\\Api\\WfoSettingsAPITest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Api/WfoSettingsAPITest.php',
+    'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoApiGateTest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoApiGateTest.php',
     'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoApiPermissionTest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoApiPermissionTest.php',
     'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoRoleResolverTest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoRoleResolverTest.php',
     'OrangeHRM\\Tests\\Wfo\\Dao\\WfoEmployeeSetupDaoTest' => $baseDir . '/plugins/orangehrmWfoPlugin/test/Dao/WfoEmployeeSetupDaoTest.php',
