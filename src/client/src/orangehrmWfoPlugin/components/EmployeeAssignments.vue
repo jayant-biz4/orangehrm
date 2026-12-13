@@ -95,6 +95,7 @@ export default {
       default: () => [],
     },
   },
+  emits: ['saved'],
 
   setup() {
     const {userDateFormat} = useDateFormat();
@@ -167,6 +168,7 @@ export default {
         })
         .then(() => {
           this.$toast.saveSuccess();
+          this.$emit('saved');
           this.assignment = {policy: null, effectiveFrom: null};
           this.load();
         })

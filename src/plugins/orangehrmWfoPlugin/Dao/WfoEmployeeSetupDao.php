@@ -21,12 +21,14 @@ namespace OrangeHRM\Wfo\Dao;
 
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Entity\WorkWeek;
+use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
 
 class WfoEmployeeSetupDao extends BaseDao
 {
@@ -85,6 +87,38 @@ class WfoEmployeeSetupDao extends BaseDao
             ->setParameter('empNumber', $empNumber)
             ->addOrderBy('assignment.effectiveFrom', 'DESC');
         return $q->getQuery()->execute();
+    }
+
+    /**
+     * Every assignment of current employees, by last then first name, each employee's newest first
+     * @return WfoAssignment[]
+     */
+    public function getAssignmentList(WfoAssignmentSearchFilterParams $filterParams): array
+    {
+        $q = $this->getAssignmentListQueryBuilder()
+            ->addOrderBy('employee.lastName', 'ASC')
+            ->addOrderBy('employee.firstName', 'ASC')
+            ->addOrderBy('employee.empNumber', 'ASC')
+            ->addOrderBy('assignment.effectiveFrom', 'DESC');
+        if ($filterParams->getLimit() > 0) {
+            $q->setFirstResult($filterParams->getOffset())->setMaxResults($filterParams->getLimit());
+        }
+        return $q->getQuery()->execute();
+    }
+
+    public function getAssignmentListCount(WfoAssignmentSearchFilterParams $filterParams): int
+    {
+        return (int)$this->getAssignmentListQueryBuilder()
+            ->select('COUNT(assignment.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function getAssignmentListQueryBuilder(): QueryBuilder
+    {
+        return $this->createQueryBuilder(WfoAssignment::class, 'assignment')
+            ->innerJoin('assignment.employee', 'employee')
+            ->andWhere('employee.employeeTerminationRecord IS NULL');
     }
 
     /**

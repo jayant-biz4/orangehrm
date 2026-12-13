@@ -40,15 +40,19 @@
         :key="employee.id"
         :emp-number="employee.id"
         :policy-options="policyOptions"
+        @saved="listKey++"
       />
     </template>
     <br />
-    <bulk-assign :policy-options="policyOptions" />
+    <assignment-list :key="listKey" @select="onSelect" />
+    <br />
+    <bulk-assign :policy-options="policyOptions" @saved="listKey++" />
   </div>
 </template>
 
 <script>
 import {APIService} from '@/core/util/services/api.service';
+import AssignmentList from '@/orangehrmWfoPlugin/components/AssignmentList';
 import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import EmployeeAssignments from '@/orangehrmWfoPlugin/components/EmployeeAssignments';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
@@ -58,6 +62,7 @@ export default {
   components: {
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'employee-assignments': EmployeeAssignments,
+    'assignment-list': AssignmentList,
     'bulk-assign': BulkAssign,
   },
   props: {
@@ -79,6 +84,8 @@ export default {
         : null,
       // {id, label} of the active policies
       policyOptions: [],
+      // Bumped to reload the list after a save
+      listKey: 0,
     };
   },
 
@@ -90,6 +97,13 @@ export default {
           .filter((policy) => policy.isActive)
           .map((policy) => ({id: policy.id, label: policy.name}));
       });
+  },
+
+  methods: {
+    onSelect(employee) {
+      this.employee = employee;
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
   },
 };
 </script>

@@ -23,14 +23,17 @@ use DateTime;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\EmployeeTerminationRecord;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
+use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Tests\Util\TestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
 
 /**
  * @group Wfo
@@ -38,6 +41,8 @@ use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
  */
 class WfoEmployeeSetupDaoTest extends TestCase
 {
+    use EntityManagerHelperTrait;
+
     private WfoEmployeeSetupDao $dao;
 
     protected function setUp(): void
@@ -58,6 +63,7 @@ class WfoEmployeeSetupDaoTest extends TestCase
             WfoPolicy::class,
             WfoHistory::class,
             Employee::class,
+            EmployeeTerminationRecord::class,
         ]);
     }
 
@@ -72,6 +78,30 @@ class WfoEmployeeSetupDaoTest extends TestCase
     {
         $this->assertEquals(2, $this->dao->getScheduleOn(1, new DateTime('2027-01-05'))->getId());
         $this->assertEquals(1, $this->dao->getScheduleOn(1, new DateTime('2026-12-31'))->getId());
+    }
+
+    public function testAssignmentListIsByNameThenNewestFirstAndSkipsPastEmployees(): void
+    {
+        $ids = fn (WfoAssignmentSearchFilterParams $params) => array_map(
+            fn (WfoAssignment $assignment) => $assignment->getId(),
+            $this->dao->getAssignmentList($params)
+        );
+        $params = new WfoAssignmentSearchFilterParams();
+        $this->assertEquals([2, 1, 3], $ids($params));
+        $this->assertEquals(3, $this->dao->getAssignmentListCount($params));
+        $params->setLimit(1);
+        $params->setOffset(1);
+        $this->assertEquals([1], $ids($params));
+
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement(
+            "INSERT INTO ohrm_emp_termination (emp_number, termination_date) VALUES (1, '2026-11-30')"
+        );
+        $connection->executeStatement(
+            'UPDATE hs_hr_employee SET termination_id = LAST_INSERT_ID() WHERE emp_number = 1'
+        );
+        $this->assertEquals([3], $ids(new WfoAssignmentSearchFilterParams()));
+        $this->assertEquals(1, $this->dao->getAssignmentListCount(new WfoAssignmentSearchFilterParams()));
     }
 
     public function testGetAssignmentsAndSchedulesNewestFirst(): void

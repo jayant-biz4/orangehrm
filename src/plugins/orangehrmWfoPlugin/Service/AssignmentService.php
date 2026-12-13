@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
 use DateTime;
 use DateTimeInterface;
 use InvalidArgumentException;
@@ -87,6 +88,19 @@ class AssignmentService
     public function getAssignments(int $empNumber): array
     {
         return $this->getWfoEmployeeSetupDao()->getAssignments($empNumber);
+    }
+
+    /**
+     * @return WfoAssignment[] see WfoEmployeeSetupDao::getAssignmentList
+     */
+    public function getAssignmentList(WfoAssignmentSearchFilterParams $filterParams): array
+    {
+        return $this->getWfoEmployeeSetupDao()->getAssignmentList($filterParams);
+    }
+
+    public function getAssignmentListCount(WfoAssignmentSearchFilterParams $filterParams): int
+    {
+        return $this->getWfoEmployeeSetupDao()->getAssignmentListCount($filterParams);
     }
 
     /**

@@ -8,9 +8,29 @@ GetAll:
     ]
     meta: {"total": 1}
 
-  'Employee number is required':
+  'Without an employee, every current employee''s assignments, by name':
     userId: 1
     query: [ ]
+    data: [
+      {"id": 3, "empNumber": 7, "employeeName": "Plain Engineer", "employeeId": "E007", "policy": {"id": 1, "name": "Standard"}, "effectiveFrom": "2026-12-07"},
+      {"id": 2, "empNumber": 4, "employeeName": "Dev Manager", "employeeId": "E004", "policy": {"id": 2, "name": "Managers"}, "effectiveFrom": "2026-12-07"},
+      {"id": 1, "empNumber": 1, "employeeName": "Hema Ops", "employeeId": "E001", "policy": {"id": 1, "name": "Standard"}, "effectiveFrom": "2026-12-07"},
+      {"id": 4, "empNumber": 2, "employeeName": "Ravi Rao", "employeeId": "E002", "policy": {"id": 4, "name": "Monthly flex"}, "effectiveFrom": "2026-12-01"}
+    ]
+    meta: {"total": 4}
+
+  'The list is paged':
+    userId: 1
+    query: {"limit": 2, "offset": 1}
+    data: [
+      {"id": 2, "empNumber": 4, "employeeName": "Dev Manager", "employeeId": "E004", "policy": {"id": 2, "name": "Managers"}, "effectiveFrom": "2026-12-07"},
+      {"id": 1, "empNumber": 1, "employeeName": "Hema Ops", "employeeId": "E001", "policy": {"id": 1, "name": "Standard"}, "effectiveFrom": "2026-12-07"}
+    ]
+    meta: {"total": 4}
+
+  'Employee number must be positive':
+    userId: 1
+    query: {"empNumber": 0}
     invalidOnly: ["empNumber"]
 
 Create:

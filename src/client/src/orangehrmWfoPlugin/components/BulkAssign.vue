@@ -151,6 +151,7 @@ export default {
       default: () => [],
     },
   },
+  emits: ['saved'],
 
   setup() {
     const {userDateFormat} = useDateFormat();
@@ -268,6 +269,7 @@ export default {
         })
         .then(({data}) => {
           this.result = data.data;
+          this.$emit('saved');
         })
         .catch((error) => {
           this.handleError(error, {

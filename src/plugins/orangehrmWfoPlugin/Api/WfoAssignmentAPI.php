@@ -35,7 +35,9 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Wfo\Api\Model\WfoAssignmentListModel;
 use OrangeHRM\Wfo\Api\Model\WfoAssignmentModel;
+use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 
@@ -56,14 +58,23 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
      * @OA\Get(
      *     path="/api/v2/wfo/assignments",
      *     tags={"WFO/Assignments"},
-     *     summary="List an employee's WFO policy assignments, newest first",
+     *     summary="List an employee's WFO policy assignments, newest first; without empNumber, every current employee's (paged, by name)",
      *     operationId="list-wfo-assignments",
-     *     @OA\Parameter(name="empNumber", in="query", required=true, @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="empNumber", in="query", required=false, @OA\Schema(type="integer")),
+     *     @OA\Parameter(ref="#/components/parameters/limit"),
+     *     @OA\Parameter(ref="#/components/parameters/offset"),
      *     @OA\Response(
      *         response="200",
      *         description="Success",
      *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/Wfo-AssignmentModel")),
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="array",
+     *                 @OA\Items(oneOf={
+     *                     @OA\Schema(ref="#/components/schemas/Wfo-AssignmentModel"),
+     *                     @OA\Schema(ref="#/components/schemas/Wfo-AssignmentListModel")
+     *                 })
+     *             ),
      *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"))
      *         )
      *     )
@@ -73,9 +84,19 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
      */
     public function getAll(): EndpointCollectionResult
     {
-        $assignments = $this->getAssignmentService()->getAssignments(
-            $this->getRequestParams()->getInt(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_EMP_NUMBER)
-        );
+        $empNumber = $this->getRequestParams()->getIntOrNull(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_EMP_NUMBER);
+        if ($empNumber === null) {
+            $filterParams = new WfoAssignmentSearchFilterParams();
+            $this->setSortingAndPaginationParams($filterParams);
+            return new EndpointCollectionResult(
+                WfoAssignmentListModel::class,
+                $this->getAssignmentService()->getAssignmentList($filterParams),
+                new ParameterBag([
+                    CommonParams::PARAMETER_TOTAL => $this->getAssignmentService()->getAssignmentListCount($filterParams),
+                ])
+            );
+        }
+        $assignments = $this->getAssignmentService()->getAssignments($empNumber);
         return new EndpointCollectionResult(
             WfoAssignmentModel::class,
             $assignments,
@@ -86,9 +107,10 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
     public function getValidationRuleForGetAll(): ParamRuleCollection
     {
         return new ParamRuleCollection(
-            $this->getValidationDecorator()->requiredParamRule(
+            $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(self::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))
             ),
+            ...$this->getSortingAndPaginationParamsRules([], true)
         );
     }
 
