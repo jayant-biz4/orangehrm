@@ -24,6 +24,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\Module;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoSchedule;
@@ -159,6 +160,12 @@ class WfoEmployeeSetupDao extends BaseDao
                 ->setParameter('excludeId', $excludeId);
         }
         return $q->getQuery()->execute();
+    }
+
+    public function isWfoModuleEnabled(): bool
+    {
+        $module = $this->getRepository(Module::class)->findOneBy(['name' => 'wfo']);
+        return $module !== null && $module->getStatus();
     }
 
     public function getEmployee(int $empNumber): ?Employee

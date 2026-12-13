@@ -33,6 +33,7 @@ use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoBulkAssignment;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
+use OrangeHRM\Framework\Services;
 use OrangeHRM\Wfo\Dao\WfoBulkAssignmentDao;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoLookupDao;
@@ -58,6 +59,9 @@ class AssignmentService
     public const HISTORY_ENTITY = 'assignment';
     public const SELF_CHANGE_MESSAGE = 'You can not change your own WFO records';
     public const BULK_FILTERS = ['subunitIds', 'jobTitleIds', 'empStatusIds', 'locationIds'];
+    // History "source" of an assignment not made on the WFO pages
+    public const SOURCE_DEFAULT = 'default';
+    public const SOURCE_CHOSEN_ON_CREATE = 'add_employee';
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
     private ?WfoLookupDao $wfoLookupDao = null;
@@ -126,8 +130,7 @@ class AssignmentService
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(self::SELF_CHANGE_MESSAGE);
         }
-        $dao = $this->getWfoEmployeeSetupDao();
-        $employee = $dao->getEmployee($empNumber);
+        $employee = $this->getWfoEmployeeSetupDao()->getEmployee($empNumber);
         if ($employee === null) {
             throw $this->invalidParam('empNumber', 'No such employee');
         }
@@ -135,41 +138,124 @@ class AssignmentService
         $policy = $policyId === null ? null : $this->getActivePolicy($policyId);
 
         return $this->getWfoEmployeeLock()->run($empNumber, function () use (
-            $dao,
             $employee,
             $policy,
             $date,
             $bulkAssignmentId
         ) {
             $this->assertValidEffectiveFrom($employee, $policy, $date);
-            $assignment = $dao->getAssignmentFrom($employee->getEmpNumber(), $date);
-            $old = null;
-            $action = WfoHistory::ACTION_CREATE;
-            if ($assignment === null) {
-                $assignment = new WfoAssignment();
-                $assignment->setEmployee($employee);
-                $assignment->setEffectiveFrom($date);
-                $assignment->setCreatedAt($this->getWfoClock()->nowUtc());
-                $assignment->setCreatedBy($this->getUserReference());
-            } else {
-                $old = $this->getSnapshot($assignment);
-                $action = WfoHistory::ACTION_UPDATE;
-                $assignment->setUpdatedAt($this->getWfoClock()->nowUtc());
-                $assignment->setUpdatedBy($this->getUserReference());
-            }
-            $assignment->setPolicy($policy);
-            $dao->saveAssignment($assignment);
-            $this->getWfoHistoryService()->record(
-                self::HISTORY_ENTITY,
-                $assignment->getId(),
-                $employee->getEmpNumber(),
-                $action,
-                $old,
-                $this->getSnapshot($assignment),
-                $bulkAssignmentId
-            );
-            return $assignment;
+            return $this->saveAssignment($employee, $policy, $date, $bulkAssignmentId, null);
         });
+    }
+
+    /**
+     * Gives a newly created employee their first assignment: the policy WfoHr chose on Add Employee, else their
+     * job title's default, else the default policy. Nothing happens while the module is off, when the employee
+     * already has an assignment, or when there is nothing to give. Starts on the joined date (else today), or the
+     * go-live date if later, or the policy's first version if that is later still.
+     *
+     * @param bool $chosen $policyId was picked by WfoHr (null = Exempt); otherwise the defaults apply
+     * @return WfoAssignment|null the assignment made
+     */
+    public function assignNewEmployee(int $empNumber, bool $chosen = false, ?int $policyId = null): ?WfoAssignment
+    {
+        if (!$this->getWfoEmployeeSetupDao()->isWfoModuleEnabled()) {
+            return null;
+        }
+        $employee = $this->getWfoEmployeeSetupDao()->getEmployee($empNumber);
+        if ($employee === null || $this->getWfoEmployeeSetupDao()->getAssignments($empNumber) !== []) {
+            return null;
+        }
+
+        if ($chosen) {
+            $source = self::SOURCE_CHOSEN_ON_CREATE;
+            $policy = $policyId === null ? null : $this->getActivePolicy($policyId);
+        } else {
+            $source = self::SOURCE_DEFAULT;
+            $jobTitleDefault = $employee->getJobTitle() === null
+                ? null
+                : $this->getPolicyService()->getWfoPolicyDao()->getJobTitleDefault($employee->getJobTitle()->getId());
+            if ($jobTitleDefault !== null) {
+                $policy = $jobTitleDefault->getPolicy();
+            } else {
+                $default = $this->getPolicyService()->getDefaultPolicy();
+                if (!$default['set']) {
+                    return null;
+                }
+                $policy = $default['policy'];
+            }
+        }
+
+        $date = $this->getNewEmployeeStartDate($employee, $policy);
+        return $this->getWfoEmployeeLock()->run($empNumber, function () use ($employee, $policy, $date, $source) {
+            if ($this->getWfoEmployeeSetupDao()->getAssignments($employee->getEmpNumber()) !== []) {
+                return null;
+            }
+            return $this->saveAssignment($employee, $policy, $date, null, $source);
+        });
+    }
+
+    private function getNewEmployeeStartDate(Employee $employee, ?WfoPolicy $policy): DateTime
+    {
+        $joined = $employee->getJoinedDate();
+        $date = $joined === null ? $this->getWfoClock()->today()->format('Y-m-d') : $joined->format('Y-m-d');
+        $goLive = $this->getWfoSettingsService()->getGoLiveDate();
+        if ($goLive !== null && $goLive->format('Y-m-d') > $date) {
+            $date = $goLive->format('Y-m-d');
+        }
+        if ($policy !== null) {
+            $versions = $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersions($policy->getId());
+            $first = end($versions);
+            if ($first !== false && $first->getEffectiveFrom()->format('Y-m-d') > $date) {
+                $date = $first->getEffectiveFrom()->format('Y-m-d');
+            }
+        }
+        return new DateTime($date);
+    }
+
+    /**
+     * Adds the assignment, or replaces the one starting on the same date, and records it
+     * @param string|null $source how it was made, when not by hand (see SOURCE_*)
+     */
+    private function saveAssignment(
+        Employee $employee,
+        ?WfoPolicy $policy,
+        DateTime $date,
+        ?int $bulkAssignmentId,
+        ?string $source
+    ): WfoAssignment {
+        $dao = $this->getWfoEmployeeSetupDao();
+        $assignment = $dao->getAssignmentFrom($employee->getEmpNumber(), $date);
+        $old = null;
+        $action = WfoHistory::ACTION_CREATE;
+        if ($assignment === null) {
+            $assignment = new WfoAssignment();
+            $assignment->setEmployee($employee);
+            $assignment->setEffectiveFrom($date);
+            $assignment->setCreatedAt($this->getWfoClock()->nowUtc());
+            $assignment->setCreatedBy($this->getUserReference());
+        } else {
+            $old = $this->getSnapshot($assignment);
+            $action = WfoHistory::ACTION_UPDATE;
+            $assignment->setUpdatedAt($this->getWfoClock()->nowUtc());
+            $assignment->setUpdatedBy($this->getUserReference());
+        }
+        $assignment->setPolicy($policy);
+        $dao->saveAssignment($assignment);
+        $new = $this->getSnapshot($assignment);
+        if ($source !== null) {
+            $new['source'] = $source;
+        }
+        $this->getWfoHistoryService()->record(
+            self::HISTORY_ENTITY,
+            $assignment->getId(),
+            $employee->getEmpNumber(),
+            $action,
+            $old,
+            $new,
+            $bulkAssignmentId
+        );
+        return $assignment;
     }
 
     /**
@@ -309,6 +395,10 @@ class AssignmentService
 
     private function getUserReference(): ?User
     {
+        // None in a console command (e.g. an LDAP sync)
+        if (!$this->getContainer()->has(Services::AUTH_USER)) {
+            return null;
+        }
         $userId = $this->getAuthUser()->getUserId();
         return $userId === null ? null : $this->getReference(User::class, $userId);
     }

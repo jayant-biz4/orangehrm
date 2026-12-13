@@ -517,4 +517,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\ClientPostingService
      */
     public const WFO_CLIENT_POSTING_SERVICE = 'orangehrm.wfo.client_posting_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoNewEmployees
+     */
+    public const WFO_NEW_EMPLOYEES = 'orangehrm.wfo.new_employees';
 }

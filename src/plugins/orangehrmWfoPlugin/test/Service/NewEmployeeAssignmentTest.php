@@ -1,0 +1,222 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Tests\Wfo\Service;
+
+use Doctrine\ORM\Events;
+use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Framework\Services;
+use OrangeHRM\Pim\Service\EmployeeService;
+use OrangeHRM\Wfo\Service\AssignmentService;
+use OrangeHRM\Wfo\Service\WfoNewEmployees;
+use OrangeHRM\Wfo\Subscriber\WfoNewEmployeeSubscriber;
+
+/**
+ * Employees 3 (joined 2026-12-09) and 5 (no joined date) have no assignment; go-live is 2026-12-16
+ *
+ * @group Wfo
+ * @group Service
+ */
+class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
+{
+    private ?WfoNewEmployeeSubscriber $subscriber = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setModuleEnabled(true);
+        $this->setDefault('');
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->subscriber !== null) {
+            $this->getEntityManager()->getEventManager()
+                ->removeEventListener([Events::postPersist], $this->subscriber);
+        }
+        $this->setModuleEnabled(false);
+        $this->setDefault('');
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_wfo_job_title_default');
+        parent::tearDown();
+    }
+
+    private function setModuleEnabled(bool $enabled): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE ohrm_module SET status = :status WHERE name = 'wfo'",
+            ['status' => $enabled ? 1 : 0]
+        );
+    }
+
+    private function setDefault(string $value): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "REPLACE INTO hs_hr_config (name, value) VALUES ('wfo.default_policy', :value)",
+            ['value' => $value]
+        );
+    }
+
+    private function setConfig(string $name, string $value): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'REPLACE INTO hs_hr_config (name, value) VALUES (:name, :value)',
+            ['value' => $value, 'name' => $name]
+        );
+    }
+
+    private function assignmentOf(int $empNumber): ?array
+    {
+        $this->getEntityManager()->clear();
+        $assignments = $this->getEntityManager()->getRepository(WfoAssignment::class)
+            ->findBy(['employee' => $empNumber]);
+        if ($assignments === []) {
+            return null;
+        }
+        $this->assertCount(1, $assignments);
+        return [
+            'policyId' => $assignments[0]->getPolicy() === null ? null : $assignments[0]->getPolicy()->getId(),
+            'effectiveFrom' => $assignments[0]->getEffectiveFrom()->format('Y-m-d'),
+        ];
+    }
+
+    public function testNothingWithoutADefault(): void
+    {
+        $this->assertNull((new AssignmentService())->assignNewEmployee(3));
+        $this->assertNull($this->assignmentOf(3));
+    }
+
+    public function testNothingWhileTheModuleIsOff(): void
+    {
+        $this->setDefault('exempt');
+        $this->setModuleEnabled(false);
+        $this->assertNull((new AssignmentService())->assignNewEmployee(3));
+        $this->assertNull($this->assignmentOf(3));
+    }
+
+    public function testNothingForAnEmployeeWithAnAssignment(): void
+    {
+        $this->setDefault('2');
+        $this->assertNull((new AssignmentService())->assignNewEmployee(7));
+        $this->assertEquals(['policyId' => 1, 'effectiveFrom' => '2026-12-07'], $this->assignmentOf(7));
+    }
+
+    public function testDefaultStartsOnTheGoLiveDateWhenLater(): void
+    {
+        $this->setDefault('exempt');
+        (new AssignmentService())->assignNewEmployee(3);
+        $this->assertEquals(['policyId' => null, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf(3));
+
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)->findOneBy([]);
+        $this->assertEquals(
+            ['policyId' => null, 'effectiveFrom' => '2026-12-16', 'source' => AssignmentService::SOURCE_DEFAULT],
+            $history->getNewValue()
+        );
+        $this->assertEquals(3, $history->getEmployee()->getEmpNumber());
+    }
+
+    public function testDefaultStartsOnTheJoinedDateOrToday(): void
+    {
+        $this->setConfig('wfo.go_live_date', '');
+        $this->setDefault('1');
+        (new AssignmentService())->assignNewEmployee(3);
+        (new AssignmentService())->assignNewEmployee(5);
+        $this->setConfig('wfo.go_live_date', '2026-12-16');
+        $this->assertEquals(['policyId' => 1, 'effectiveFrom' => '2026-12-09'], $this->assignmentOf(3));
+        $this->assertEquals(['policyId' => 1, 'effectiveFrom' => '2026-12-12'], $this->assignmentOf(5));
+    }
+
+    public function testDefaultWaitsForThePolicysFirstVersion(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE ohrm_wfo_policy_version SET effective_from = '2027-01-04' WHERE id = 2"
+        );
+        $this->setDefault('2');
+        (new AssignmentService())->assignNewEmployee(3);
+        $this->assertEquals(['policyId' => 2, 'effectiveFrom' => '2027-01-04'], $this->assignmentOf(3));
+    }
+
+    public function testJobTitleDefaultWinsOverTheDefault(): void
+    {
+        $this->setDefault('exempt');
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE hs_hr_employee SET job_title_code = 2 WHERE emp_number = 5'
+        );
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'INSERT INTO ohrm_wfo_job_title_default (job_title_id, policy_id) VALUES (2, 2)'
+        );
+        (new AssignmentService())->assignNewEmployee(5);
+        $this->assertEquals(['policyId' => 2, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf(5));
+    }
+
+    public function testPolicyChosenOnAddEmployee(): void
+    {
+        $this->setDefault('1');
+        (new AssignmentService())->assignNewEmployee(3, true, null);
+        $this->assertEquals(['policyId' => null, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf(3));
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)->findOneBy([]);
+        $this->assertEquals(AssignmentService::SOURCE_CHOSEN_ON_CREATE, $history->getNewValue()['source']);
+    }
+
+    private function wireSubscriber(): WfoNewEmployees
+    {
+        $newEmployees = new WfoNewEmployees();
+        $this->getContainer()->set(Services::WFO_NEW_EMPLOYEES, $newEmployees);
+        $this->subscriber = new WfoNewEmployeeSubscriber();
+        $this->getEntityManager()->getEventManager()->addEventListener([Events::postPersist], $this->subscriber);
+        $this->getContainer()->get(Services::EVENT_DISPATCHER)->addSubscriber($this->subscriber);
+        return $newEmployees;
+    }
+
+    private function createEmployee(string $firstName): int
+    {
+        $employee = new Employee();
+        $employee->setFirstName($firstName);
+        $employee->setLastName('New');
+        (new EmployeeService())->saveNewEmployee($employee);
+        return $employee->getEmpNumber();
+    }
+
+    public function testACreatedEmployeeGetsTheDefault(): void
+    {
+        $this->wireSubscriber();
+        $this->setDefault('exempt');
+        $empNumber = $this->createEmployee('Nia');
+        $this->assertEquals(['policyId' => null, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf($empNumber));
+    }
+
+    public function testACreatedEmployeeGetsTheChosenPolicy(): void
+    {
+        $this->wireSubscriber()->choose(2);
+        $this->setDefault('exempt');
+        $empNumber = $this->createEmployee('Cho');
+        $this->assertEquals(['policyId' => 2, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf($empNumber));
+    }
+
+    public function testEditingAnExistingEmployeeAssignsNothing(): void
+    {
+        $this->wireSubscriber();
+        $this->setDefault('exempt');
+        $employee = $this->getEntityManager()->find(Employee::class, 5);
+        $employee->setMiddleName('Edited');
+        (new EmployeeService())->saveEmployee($employee);
+        $this->assertNull($this->assignmentOf(5));
+    }
+}
