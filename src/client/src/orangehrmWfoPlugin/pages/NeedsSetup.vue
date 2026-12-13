@@ -125,7 +125,9 @@ export default {
         name: item.name,
         rawReasons: item.reasons,
         policy: item.exempt ? $t('wfo.exempt') : item.policyName ?? '',
-        effectiveFrom: item.effectiveFrom ? formatApiDate(item.effectiveFrom) : '',
+        effectiveFrom: item.effectiveFrom
+          ? formatApiDate(item.effectiveFrom)
+          : '',
         reasons: item.reasons
           .map((reason) => $t(`wfo.reason_${reason.toLowerCase()}`))
           .join(', '),
