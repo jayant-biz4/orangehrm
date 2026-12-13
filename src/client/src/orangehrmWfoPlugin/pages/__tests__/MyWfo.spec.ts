@@ -49,6 +49,8 @@ const langStrings: {[key: string]: string} = {
   'wfo.client_posting_summary': 'Posted at {client} from {from} to {to}',
   'wfo.open_ended': 'Open-ended',
   'wfo.other_requests': 'Other requests',
+  'wfo.upcoming_policy': 'From {date}: {policy}',
+  'wfo.exempt': 'Exempt',
 };
 const $t = (key: string, params: {[key: string]: string} = {}): string =>
   (langStrings[key] ?? key).replace(
@@ -65,6 +67,7 @@ const mountPage = async (data: object) => {
     schedule: null,
     clientPosting: null,
     showOtherRequestsLink: false,
+    upcoming: null,
     ...data,
   };
   const wrapper = mount(MyWfo, {
@@ -125,5 +128,29 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
   test('exempt employee is told so', async () => {
     const wrapper = await mountPage({exempt: true});
     expect(wrapper.text()).toContain('exempt');
+  });
+
+  test('a dated assignment shows as upcoming before it starts', async () => {
+    const wrapper = await mountPage({
+      upcoming: {
+        policyName: 'Standard',
+        exempt: false,
+        effectiveFrom: '2027-01-04',
+      },
+    });
+    expect(wrapper.text()).toContain('No policy is assigned to you yet');
+    expect(wrapper.text()).toContain('From 2027-01-04: Standard');
+  });
+
+  test('an upcoming Exempt assignment', async () => {
+    const wrapper = await mountPage({
+      upcoming: {policyName: null, exempt: true, effectiveFrom: '2027-01-04'},
+    });
+    expect(wrapper.text()).toContain('From 2027-01-04: Exempt');
+  });
+
+  test('no upcoming line without a dated assignment', async () => {
+    const wrapper = await mountPage({});
+    expect(wrapper.text()).not.toContain('From ');
   });
 });

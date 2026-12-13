@@ -89,6 +89,7 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
         $assignment = $setupDao->getAssignmentOn($empNumber, $today);
         $policy = $assignment?->getPolicy();
         $version = $policy === null ? null : $this->getWfoPolicyDao()->getPolicyVersionOn($policy->getId(), $today);
+        $upcoming = $setupDao->getNextAssignmentAfter($empNumber, $today);
         $schedule = $setupDao->getScheduleOn($empNumber, $today);
         $posting = $setupDao->getPostingsOverlapping($empNumber, $today, $today)[0] ?? null;
         $goLiveDate = $this->getWfoSettingsService()->getGoLiveDate()?->format('Y-m-d');
@@ -105,6 +106,12 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
                     'requiredDays' => $version->getRequiredDays(),
                 ],
                 'exempt' => $assignment !== null && $policy === null,
+                // The next change, so a dated assignment shows before it starts
+                'upcoming' => $upcoming === null ? null : [
+                    'policyName' => $upcoming->getPolicy()?->getName(),
+                    'exempt' => $upcoming->getPolicy() === null,
+                    'effectiveFrom' => $upcoming->getEffectiveFrom()->format('Y-m-d'),
+                ],
                 'schedule' => $schedule === null ? null : [
                     'weekdays' => $schedule->getWeekdayNames(),
                     'effectiveFrom' => $schedule->getEffectiveFrom()->format('Y-m-d'),

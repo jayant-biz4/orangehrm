@@ -57,6 +57,16 @@
             }}
           </oxd-text>
         </template>
+        <oxd-text v-if="summary.upcoming" tag="p" class="wfo-my-wfo-text">
+          {{
+            $t('wfo.upcoming_policy', {
+              date: formatApiDate(summary.upcoming.effectiveFrom),
+              policy: summary.upcoming.exempt
+                ? $t('wfo.exempt')
+                : summary.upcoming.policyName,
+            })
+          }}
+        </oxd-text>
         <oxd-text v-if="summary.schedule" tag="p" class="wfo-my-wfo-text">
           {{ $t('wfo.office_days') }}:
           {{ summary.schedule.weekdays.join(', ') }}

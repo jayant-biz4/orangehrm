@@ -152,6 +152,31 @@ class WfoMySummaryAPITest extends KernelTestCase
         $this->assertFalse($data['exempt']);
     }
 
+    public function testFutureAssignmentIsShownAsUpcoming(): void
+    {
+        $this->assertEquals(
+            ['policyName' => 'Standard', 'exempt' => false, 'effectiveFrom' => '2027-01-04'],
+            $this->summary(10)['upcoming']
+        );
+    }
+
+    public function testNoUpcomingAssignment(): void
+    {
+        $this->assertNull($this->summary(18)['upcoming']);
+    }
+
+    public function testUpcomingExempt(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at)
+             VALUES (18, NULL, '2027-01-04', '2026-12-01 00:00:00')"
+        );
+        $this->assertEquals(
+            ['policyName' => null, 'exempt' => true, 'effectiveFrom' => '2027-01-04'],
+            $this->summary(18)['upcoming']
+        );
+    }
+
     public function testUserWithoutEmployeeIsForbidden(): void
     {
         $this->expectException(ForbiddenException::class);

@@ -46,6 +46,21 @@ class WfoEmployeeSetupDao extends BaseDao
     }
 
     /**
+     * The assignment with the smallest effective_from after the date
+     */
+    public function getNextAssignmentAfter(int $empNumber, DateTimeInterface $date): ?WfoAssignment
+    {
+        $q = $this->createQueryBuilder(WfoAssignment::class, 'assignment')
+            ->andWhere('assignment.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('assignment.effectiveFrom > :date')
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->addOrderBy('assignment.effectiveFrom', 'ASC')
+            ->setMaxResults(1);
+        return $q->getQuery()->getOneOrNullResult();
+    }
+
+    /**
      * The schedule with the greatest effective_from on or before the date
      */
     public function getScheduleOn(int $empNumber, DateTimeInterface $date): ?WfoSchedule

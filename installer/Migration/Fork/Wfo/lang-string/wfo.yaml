@@ -273,6 +273,9 @@ langStrings:
     value: 'The WFO start date is not set yet'
     unitId: wfo_start_date_not_set
   -
+    value: 'From {date}: {policy}'
+    unitId: upcoming_policy
+  -
     value: 'WFO starts on {date}'
     unitId: wfo_starts_on
   -

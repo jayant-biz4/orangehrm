@@ -40,6 +40,15 @@ use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
  *     ),
  *     @OA\Property(property="exempt", type="boolean"),
  *     @OA\Property(
+ *         property="upcoming",
+ *         type="object",
+ *         nullable=true,
+ *         description="The next assignment after today",
+ *         @OA\Property(property="policyName", type="string", nullable=true),
+ *         @OA\Property(property="exempt", type="boolean"),
+ *         @OA\Property(property="effectiveFrom", type="string", format="date")
+ *     ),
+ *     @OA\Property(
  *         property="schedule",
  *         type="object",
  *         nullable=true,
