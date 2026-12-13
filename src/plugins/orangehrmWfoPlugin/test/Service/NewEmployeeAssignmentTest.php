@@ -64,6 +64,7 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
             "UPDATE ohrm_module SET status = :status WHERE name = 'wfo'",
             ['status' => $enabled ? 1 : 0]
         );
+        $this->getEntityManager()->clear();
     }
 
     private function setDefault(string $value): void
@@ -72,6 +73,8 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
             "REPLACE INTO hs_hr_config (name, value) VALUES ('wfo.default_policy', :value)",
             ['value' => $value]
         );
+        // The config row read earlier stays in Doctrine's identity map
+        $this->getEntityManager()->clear();
     }
 
     private function setConfig(string $name, string $value): void
@@ -218,5 +221,49 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
         $employee->setMiddleName('Edited');
         (new EmployeeService())->saveEmployee($employee);
         $this->assertNull($this->assignmentOf(5));
+    }
+
+    public function testOnlyWfoHrChoosesOnAddEmployeeWhileTheModuleIsOn(): void
+    {
+        $this->setDefault('2');
+        $this->assertEquals(
+            [
+                'policies' => [
+                    ['id' => 2, 'label' => 'Managers'],
+                    ['id' => 4, 'label' => 'Monthly flex'],
+                    ['id' => 1, 'label' => 'Standard'],
+                ],
+                'exemptDefault' => false,
+                'defaultPolicyId' => 2,
+            ],
+            (new AssignmentService())->getAddEmployeeChoices()
+        );
+        $this->setDefault('exempt');
+        $choices = (new AssignmentService())->getAddEmployeeChoices();
+        $this->assertTrue($choices['exemptDefault']);
+        $this->assertNull($choices['defaultPolicyId']);
+
+        $this->actAs(5, 5);
+        $this->assertNull((new AssignmentService())->getAddEmployeeChoices());
+        $this->actAs(1, 1);
+        $this->setModuleEnabled(false);
+        $this->assertNull((new AssignmentService())->getAddEmployeeChoices());
+    }
+
+    public function testChoiceOnAddEmployee(): void
+    {
+        $newEmployees = $this->wireSubscriber();
+        $this->assertInvalid(fn () => (new AssignmentService())->chooseForNewEmployee(3), 'wfoPolicyId');
+        $this->assertEquals(['chosen' => false, 'policyId' => null], $newEmployees->takeChoice());
+
+        (new AssignmentService())->chooseForNewEmployee(null);
+        $this->assertEquals(['chosen' => true, 'policyId' => null], $newEmployees->takeChoice());
+
+        // Not WfoHr: ignored, the default applies
+        $this->actAs(5, 5);
+        $newEmployees = new WfoNewEmployees();
+        $this->getContainer()->set(Services::WFO_NEW_EMPLOYEES, $newEmployees);
+        (new AssignmentService())->chooseForNewEmployee(2);
+        $this->assertEquals(['chosen' => false, 'policyId' => null], $newEmployees->takeChoice());
     }
 }

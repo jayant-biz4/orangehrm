@@ -84,6 +84,15 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
 - Effective dates must be period starts (Monday / 1st / quarter start); an employee's first assignment
   may instead start on their joining date or the go-live date.
 - Dates are local (`Asia/Kolkata`, `WfoClock`); timestamps are stored in UTC.
+- New employees: Admin picks a **default policy** (a policy, Exempt or none) on WFO Policies
+  (`wfo.default_policy`); it can't be deactivated or deleted while it is the default. While the module is on,
+  every new employee (Add Employee, PIM API, CSV import) gets their job title's default, else the default
+  policy, from their joined date (else today), moved to the go-live date or the policy's first version if
+  later. History marks it `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
+  (pre-filled with the default; `"source": "add_employee"`). No WFO field appears in PIM after creation;
+  later changes are made in WFO > Employee Policies. Edits to existing employees assign nothing.
+- Bulk assign is one-time: each run is stored (`ohrm_wfo_bulk_assignment`, its skips, and
+  `ohrm_wfo_history.bulk_assignment_id`) and listed on Bulk Assignments; it is not a standing rule.
 - WFO data of a purged employee is destroyed and included in the GDPR access export
   (`orangehrmMaintenancePlugin/config/gdpr_*_employee_strategy`); user FKs become NULL.
 
@@ -165,6 +174,12 @@ Added since that rehearsal: the bulk-run tables `ohrm_wfo_bulk_assignment` and `
   `lang-string/`), registered in `installer/Util/AppSetupUtility.php` (`'5.9.1'`).
 - Plugin: `src/plugins/orangehrmWfoPlugin/` (`config/WfoPluginConfiguration.php` registers the
   `WfoClock` service and `Command/WfoSchemaCommand.php`; `Menu/WfoAdminConfigurationMenuConfigurator.php`).
+- New-employee hook: `Subscriber/WfoNewEmployeeSubscriber.php` (Doctrine `postPersist` on `Employee` marks
+  it new; PIM's `EMPLOYEE_SAVED`/`EMPLOYEE_ADDED` then assigns) and `Service/WfoNewEmployees.php`.
+- Patched core files (marked `Fork patch (WFO)`): `src/lib/framework/Services.php` (service ids),
+  `orangehrmPimPlugin/Api/EmployeeAPI.php` (`wfoPolicyId`/`wfoExempt` on create),
+  `orangehrmPimPlugin/Controller/SaveEmployeeController.php` (`wfo-choices` prop),
+  `src/client/src/orangehrmPimPlugin/pages/employee/SaveEmployee.vue` (WFO Policy field).
 
 ## Re-applying on an upstream upgrade
 

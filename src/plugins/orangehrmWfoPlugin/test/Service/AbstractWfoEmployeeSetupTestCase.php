@@ -22,6 +22,7 @@ namespace OrangeHRM\Tests\Wfo\Service;
 use DateTime;
 use DateTimeZone;
 use OrangeHRM\Admin\Service\CompanyStructureService;
+use OrangeHRM\Admin\Service\UserService;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
@@ -104,6 +105,7 @@ abstract class AbstractWfoEmployeeSetupTestCase extends KernelTestCase
             Services::DATETIME_HELPER_SERVICE => $helper,
             Services::EMPLOYEE_SERVICE => new EmployeeService(),
             Services::COMPANY_STRUCTURE_SERVICE => new CompanyStructureService(),
+            Services::USER_SERVICE => new UserService(),
         ]);
     }
 

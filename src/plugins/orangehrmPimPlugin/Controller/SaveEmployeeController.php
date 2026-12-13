@@ -27,10 +27,12 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmpPicture;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\OpenidAuthentication\Traits\Service\SocialMediaAuthenticationServiceTrait;
+use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 
 class SaveEmployeeController extends AbstractVueController
 {
     use SocialMediaAuthenticationServiceTrait;
+    use AssignmentServiceTrait;
     protected ?IDGeneratorService $idGeneratorService = null;
 
     /**
@@ -53,6 +55,12 @@ class SaveEmployeeController extends AbstractVueController
 
         $isPasswordRequired = !$this->getSocialMediaAuthenticationService()->isSocialMediaAuthEnable();
         $component->addProp(new Prop('is-password-required', Prop::TYPE_BOOLEAN, $isPasswordRequired));
+
+        // Fork patch (WFO): WFO HR picks the new employee's policy
+        $wfoChoices = $this->getAssignmentService()->getAddEmployeeChoices();
+        if ($wfoChoices !== null) {
+            $component->addProp(new Prop('wfo-choices', Prop::TYPE_OBJECT, $wfoChoices));
+        }
         $this->setComponent($component);
     }
 }

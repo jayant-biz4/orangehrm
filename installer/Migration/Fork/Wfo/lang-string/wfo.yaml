@@ -223,6 +223,9 @@ langStrings:
     value: 'Default Policy'
     unitId: default_policy
   -
+    value: 'WFO Policy'
+    unitId: wfo_policy
+  -
     value: 'New employees get this policy automatically. With none chosen, new employees get no policy and appear in Needs Setup.'
     unitId: default_policy_hint
   -

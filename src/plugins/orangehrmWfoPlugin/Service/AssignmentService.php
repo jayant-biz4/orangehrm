@@ -40,6 +40,7 @@ use OrangeHRM\Wfo\Dao\WfoLookupDao;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
 
 /**
@@ -54,6 +55,7 @@ class AssignmentService
     use EntityManagerHelperTrait;
     use PolicyServiceTrait;
     use WfoClockTrait;
+    use WfoRoleResolverTrait;
     use WfoSettingsServiceTrait;
 
     public const HISTORY_ENTITY = 'assignment';
@@ -195,6 +197,63 @@ class AssignmentService
         });
     }
 
+    /**
+     * Whether the logged-in user picks the policy on Add Employee: WfoHr while the module is on. Anyone else adding
+     * an employee gives them the default.
+     */
+    public function canChooseOnAddEmployee(): bool
+    {
+        if (!$this->getContainer()->has(Services::AUTH_USER)) {
+            return false;
+        }
+        $userId = $this->getAuthUser()->getUserId();
+        return $userId !== null
+            && $this->getWfoEmployeeSetupDao()->isWfoModuleEnabled()
+            && $this->getWfoRoleResolver()->isHr($userId);
+    }
+
+    /**
+     * The choices for Add Employee, or null when the user doesn't choose
+     * @return array{policies: array<array{id: int, label: string}>, exemptDefault: bool, defaultPolicyId: int|null}|null
+     */
+    public function getAddEmployeeChoices(): ?array
+    {
+        if (!$this->canChooseOnAddEmployee()) {
+            return null;
+        }
+        $policies = array_map(
+            fn (WfoPolicy $policy) => ['id' => $policy->getId(), 'label' => $policy->getName()],
+            $this->getPolicyService()->getWfoPolicyDao()->getPolicies(true)
+        );
+        $default = $this->getPolicyService()->getDefaultPolicy();
+        return [
+            'policies' => $policies,
+            'exemptDefault' => $default['set'] && $default['policy'] === null,
+            'defaultPolicyId' => $default['policy'] === null ? null : $default['policy']->getId(),
+        ];
+    }
+
+    /**
+     * Keeps the policy picked on Add Employee for the employee about to be saved. Ignored for users who don't
+     * choose (they get the default).
+     * @param int|null $policyId null = Exempt
+     * @throws InvalidParamException the policy is not active
+     */
+    public function chooseForNewEmployee(?int $policyId): void
+    {
+        if (!$this->canChooseOnAddEmployee()) {
+            return;
+        }
+        if ($policyId !== null) {
+            $this->getActivePolicy($policyId, 'wfoPolicyId');
+        }
+        $container = $this->getContainer();
+        if (!$container->has(Services::WFO_NEW_EMPLOYEES)) {
+            $container->register(Services::WFO_NEW_EMPLOYEES, WfoNewEmployees::class);
+        }
+        $container->get(Services::WFO_NEW_EMPLOYEES)->choose($policyId);
+    }
+
     private function getNewEmployeeStartDate(Employee $employee, ?WfoPolicy $policy): DateTime
     {
         $joined = $employee->getJoinedDate();
@@ -334,11 +393,11 @@ class AssignmentService
         return $named;
     }
 
-    private function getActivePolicy(int $policyId): WfoPolicy
+    private function getActivePolicy(int $policyId, string $paramName = 'policyId'): WfoPolicy
     {
         $policy = $this->getPolicyService()->getWfoPolicyDao()->getPolicyById($policyId);
         if ($policy === null || !$policy->isActive()) {
-            throw $this->invalidParam('policyId', 'The policy must exist and be active');
+            throw $this->invalidParam($paramName, 'The policy must exist and be active');
         }
         return $policy;
     }
