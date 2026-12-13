@@ -22,6 +22,22 @@ apiv2_wfo_policy:
   requirements:
     id: \d+
 
+apiv2_wfo_bulk_assignment:
+  path: /api/v2/wfo/bulk-assignments/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_bulk_assignments:
+  path: /api/v2/wfo/bulk-assignments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
+
 apiv2_wfo_policies:
   path: /api/v2/wfo/policies
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
@@ -116,6 +132,11 @@ wfo_view_my_wfo:
 wfo_view_policy_assignments:
   path: /wfo/viewPolicyAssignments
   controller: OrangeHRM\Wfo\Controller\PolicyAssignmentsController::handle
+  methods: [ GET ]
+
+wfo_view_bulk_assignments:
+  path: /wfo/viewBulkAssignments
+  controller: OrangeHRM\Wfo\Controller\BulkAssignmentsController::handle
   methods: [ GET ]
 
 wfo_view_schedules:

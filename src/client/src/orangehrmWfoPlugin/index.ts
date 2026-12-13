@@ -17,6 +17,7 @@
 
 // Fork patch (WFO)
 import MyWfo from './pages/MyWfo.vue';
+import BulkAssignments from './pages/BulkAssignments.vue';
 import PolicyAssignments from './pages/PolicyAssignments.vue';
 import Schedules from './pages/Schedules.vue';
 import NeedsSetup from './pages/NeedsSetup.vue';
@@ -27,6 +28,7 @@ import Settings from './pages/Settings.vue';
 export default {
   'wfo-my-wfo': MyWfo,
   'wfo-policy-assignments': PolicyAssignments,
+  'wfo-bulk-assignments': BulkAssignments,
   'wfo-schedules': Schedules,
   'wfo-needs-setup': NeedsSetup,
   'wfo-hr-team': HrTeam,

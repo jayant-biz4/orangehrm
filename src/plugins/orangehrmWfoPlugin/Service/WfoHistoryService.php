@@ -46,7 +46,8 @@ class WfoHistoryService
         ?int $empNumber,
         string $action,
         ?array $old,
-        ?array $new
+        ?array $new,
+        ?int $bulkAssignmentId = null
     ): void {
         $history = new WfoHistory();
         $history->setEntity($entity);
@@ -55,6 +56,7 @@ class WfoHistoryService
         $history->setOldValue($old);
         $history->setNewValue($new);
         $history->setCreatedAt($this->getWfoClock()->nowUtc());
+        $history->setBulkAssignmentId($bulkAssignmentId);
         $this->getWfoHistoryDao()->saveHistory($history, $empNumber, $this->getUserId());
     }
 

@@ -60,6 +60,8 @@ class SchemaUpdate
     public const CLIENT_POSTING_TABLE = 'ohrm_wfo_client_posting';
     public const MODULE_LOG_TABLE = 'ohrm_wfo_module_log';
     public const HISTORY_TABLE = 'ohrm_wfo_history';
+    public const BULK_ASSIGNMENT_TABLE = 'ohrm_wfo_bulk_assignment';
+    public const BULK_ASSIGNMENT_SKIP_TABLE = 'ohrm_wfo_bulk_assignment_skip';
 
     public const SETTINGS_EFFECTIVE_FROM = '1970-01-01';
     public const DEFAULT_SETTINGS = [
@@ -70,6 +72,8 @@ class SchemaUpdate
     ];
     public const DEFAULT_CONFIG = [
         'wfo.go_live_date' => '',
+        // '' = none, 'exempt', or a policy id: what new employees get
+        'wfo.default_policy' => '',
         'wfo.exception_backdate_days' => '7',
         'wfo.attachment_max_mb' => '5',
         'wfo.hometown_visibility' => 'link',
@@ -84,7 +88,8 @@ class SchemaUpdate
      */
     private const WFO_MENU_ITEMS = [
         'My WFO' => 'viewMyWfo',
-        'Policy Assignments' => 'viewPolicyAssignments',
+        'Employee Policies' => 'viewPolicyAssignments',
+        'Bulk Assignments' => 'viewBulkAssignments',
         'Schedules' => 'viewSchedules',
         'Needs Setup' => 'viewNeedsSetup',
         'HR Team' => 'viewHrTeam',
@@ -117,6 +122,7 @@ class SchemaUpdate
         $this->createClientPostingTable();
         $this->createModuleLogTable();
         $this->createHistoryTable();
+        $this->createBulkAssignmentTables();
 
         $this->seedModule();
         $this->seedUserRoles();
@@ -291,6 +297,69 @@ class SchemaUpdate
         $this->addForeignKeys(self::HISTORY_TABLE, [
             $this->employeeForeignKey('wfo_history_emp_number'),
             $this->foreignKey('wfo_history_user_id', 'user_id', 'ohrm_user', 'id', 'SET NULL'),
+        ]);
+    }
+
+    /**
+     * A bulk assign run (its filters with the names they had) and the employees it skipped. History entries written
+     * by the run carry its id.
+     */
+    private function createBulkAssignmentTables(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::BULK_ASSIGNMENT_TABLE])) {
+            $this->newTable(self::BULK_ASSIGNMENT_TABLE)
+                // NULL = Exempt
+                ->addColumn('policy_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('effective_from', Types::DATE_MUTABLE)
+                ->addColumn('filters', Types::JSON)
+                ->addColumn('assigned_count', Types::INTEGER, ['Default' => 0])
+                ->addColumn('skipped_count', Types::INTEGER, ['Default' => 0])
+                ->addColumn('created_by', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // UTC
+                ->addColumn('created_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id'])
+                ->create();
+        }
+        $this->addForeignKeys(self::BULK_ASSIGNMENT_TABLE, [
+            $this->foreignKey('wfo_bulk_assignment_policy_id', 'policy_id', self::POLICY_TABLE, 'id', null),
+            $this->foreignKey('wfo_bulk_assignment_created_by', 'created_by', 'ohrm_user', 'id', 'SET NULL'),
+        ]);
+
+        if (!$this->schemaHelper->tableExists([self::BULK_ASSIGNMENT_SKIP_TABLE])) {
+            $this->newTable(self::BULK_ASSIGNMENT_SKIP_TABLE)
+                ->addColumn('bulk_assignment_id', Types::INTEGER)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('reason', Types::STRING, ['Length' => 500])
+                ->setPrimaryKey(['id'])
+                ->create();
+        }
+        $this->addForeignKeys(self::BULK_ASSIGNMENT_SKIP_TABLE, [
+            $this->foreignKey(
+                'wfo_bulk_assignment_skip_bulk_assignment_id',
+                'bulk_assignment_id',
+                self::BULK_ASSIGNMENT_TABLE,
+                'id',
+                'CASCADE'
+            ),
+            $this->employeeForeignKey('wfo_bulk_assignment_skip_emp_number'),
+        ]);
+
+        if (!$this->schemaHelper->columnExists(self::HISTORY_TABLE, 'bulk_assignment_id')) {
+            $this->schemaHelper->addColumn(
+                self::HISTORY_TABLE,
+                'bulk_assignment_id',
+                Types::INTEGER,
+                ['Notnull' => false, 'Default' => null]
+            );
+        }
+        $this->addForeignKeys(self::HISTORY_TABLE, [
+            $this->foreignKey(
+                'wfo_history_bulk_assignment_id',
+                'bulk_assignment_id',
+                self::BULK_ASSIGNMENT_TABLE,
+                'id',
+                'SET NULL'
+            ),
         ]);
     }
 
@@ -581,15 +650,18 @@ class SchemaUpdate
         }
         $orderHint = 100;
         foreach (self::WFO_MENU_ITEMS as $title => $url) {
-            $menuId = $this->findMenuId($title, $wfoMenuId, 2);
+            // Found by screen, so an item whose title changed is renamed rather than added again
+            $menuId = $this->findChildMenuIdByScreen($wfoMenuId, $url);
             if ($menuId === false) {
                 $this->insertMenuItem($title, $url, $wfoMenuId, 2, $orderHint, null);
             } else {
                 // Keeps the display order when an item is added between existing ones
                 $this->connection->createQueryBuilder()
                     ->update('ohrm_menu_item')
+                    ->set('menu_title', ':title')
                     ->set('order_hint', ':orderHint')
                     ->where('id = :id')
+                    ->setParameter('title', $title)
                     ->setParameter('orderHint', $orderHint)
                     ->setParameter('id', $menuId)
                     ->executeStatement();
@@ -763,6 +835,23 @@ class SchemaUpdate
                 ->setParameter('parentId', $parentId);
         }
         return $q->executeQuery()->fetchOne();
+    }
+
+    /**
+     * @param int|string $parentId
+     * @return int|string|false
+     */
+    private function findChildMenuIdByScreen($parentId, string $screenUrl)
+    {
+        return $this->connection->createQueryBuilder()
+            ->select('menuItem.id')
+            ->from('ohrm_menu_item', 'menuItem')
+            ->where('menuItem.parent_id = :parentId')
+            ->setParameter('parentId', $parentId)
+            ->andWhere('menuItem.screen_id = :screenId')
+            ->setParameter('screenId', $this->findScreenId($screenUrl))
+            ->executeQuery()
+            ->fetchOne();
     }
 
     /**

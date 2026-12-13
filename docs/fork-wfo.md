@@ -108,7 +108,8 @@ The last HR rule cannot be removed. Roles are computed per request, never assign
 Restore the code first, then (FK-safe order):
 
 ```sql
-DROP TABLE IF EXISTS ohrm_wfo_history, ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
+DROP TABLE IF EXISTS ohrm_wfo_history, ohrm_wfo_bulk_assignment_skip, ohrm_wfo_bulk_assignment,
+  ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
   ohrm_wfo_assignment, ohrm_wfo_job_title_default, ohrm_wfo_policy_version, ohrm_wfo_policy,
   ohrm_wfo_role_rule, ohrm_wfo_setting;
 
@@ -153,6 +154,10 @@ Rollback rehearsed on 2026-12-13 against a scratch copy of the test database: th
 removed all 10 WFO tables, the module, 2 roles, 6 screens, the WFO menu items, 12 data groups with their API
 permissions, the lang strings and `wfo.*` config, leaving the other core rows and tables unchanged. Running
 `SchemaUpdate` (`orangehrm:wfo:schema`) afterwards restored everything, and a second run changed nothing.
+Added since that rehearsal: the bulk-run tables `ohrm_wfo_bulk_assignment` and `ohrm_wfo_bulk_assignment_skip`
+(dropped above, after `ohrm_wfo_history`, whose `bulk_assignment_id` points at them), the
+`WFO Bulk Assignments` screen, the `apiv2_wfo_bulk_assignments` data group and the `wfo.default_policy` config
+(all removed by the module-wide statements above).
 
 ## Files
 

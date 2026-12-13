@@ -31,6 +31,8 @@ use OrangeHRM\Entity\EmployeeTerminationRecord;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoBulkAssignment;
+use OrangeHRM\Entity\WfoBulkAssignmentSkip;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
@@ -53,7 +55,12 @@ abstract class AbstractWfoEmployeeSetupTestCase extends KernelTestCase
         TestDataService::populate(
             Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/test/fixtures/WfoEmployeeSetup.yaml'
         );
-        TestDataService::truncateSpecificTables([WfoSchedule::class, WfoHistory::class]);
+        TestDataService::truncateSpecificTables([
+            WfoSchedule::class,
+            WfoHistory::class,
+            WfoBulkAssignmentSkip::class,
+            WfoBulkAssignment::class,
+        ]);
         $this->actAs(1, 1);
     }
 
@@ -62,6 +69,8 @@ abstract class AbstractWfoEmployeeSetupTestCase extends KernelTestCase
         TestDataService::truncateSpecificTables([
             WfoClientPosting::class,
             WfoSchedule::class,
+            WfoBulkAssignmentSkip::class,
+            WfoBulkAssignment::class,
             WfoAssignment::class,
             WfoPolicyVersion::class,
             WfoPolicy::class,

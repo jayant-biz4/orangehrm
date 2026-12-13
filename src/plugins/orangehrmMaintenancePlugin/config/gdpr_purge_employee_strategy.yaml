@@ -275,3 +275,9 @@ Entities:
       Destroy:
         match_by:
           - { match: employee }
+
+  WfoBulkAssignmentSkip:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }

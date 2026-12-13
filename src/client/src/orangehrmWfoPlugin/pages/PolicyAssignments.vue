@@ -22,7 +22,7 @@
   <div class="orangehrm-background-container">
     <div class="orangehrm-card-container">
       <oxd-text tag="h6" class="orangehrm-main-title">
-        {{ $t('wfo.policy_assignments') }}
+        {{ $t('wfo.employee_policies') }}
       </oxd-text>
       <oxd-divider />
       <oxd-grid :cols="3" class="orangehrm-full-width-grid">
@@ -45,15 +45,12 @@
     </template>
     <br />
     <assignment-list :key="listKey" @select="onSelect" />
-    <br />
-    <bulk-assign :policy-options="policyOptions" @saved="listKey++" />
   </div>
 </template>
 
 <script>
 import {APIService} from '@/core/util/services/api.service';
 import AssignmentList from '@/orangehrmWfoPlugin/components/AssignmentList';
-import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import EmployeeAssignments from '@/orangehrmWfoPlugin/components/EmployeeAssignments';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 
@@ -63,7 +60,6 @@ export default {
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'employee-assignments': EmployeeAssignments,
     'assignment-list': AssignmentList,
-    'bulk-assign': BulkAssign,
   },
   props: {
     // Set (name resolved by the server) when arriving from Needs Setup

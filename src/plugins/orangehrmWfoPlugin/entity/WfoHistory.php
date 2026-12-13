@@ -84,6 +84,13 @@ class WfoHistory
      */
     private DateTimeInterface $createdAt;
 
+    /**
+     * The bulk assign run that wrote this entry, if any
+     *
+     * @ORM\Column(name="bulk_assignment_id", type="integer", nullable=true)
+     */
+    private ?int $bulkAssignmentId = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -174,6 +181,17 @@ class WfoHistory
     public function setCreatedAt(DateTimeInterface $createdAt): self
     {
         $this->createdAt = $createdAt;
+        return $this;
+    }
+
+    public function getBulkAssignmentId(): ?int
+    {
+        return $this->bulkAssignmentId;
+    }
+
+    public function setBulkAssignmentId(?int $bulkAssignmentId): self
+    {
+        $this->bulkAssignmentId = $bulkAssignmentId;
         return $this;
     }
 }

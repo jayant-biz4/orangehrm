@@ -21,6 +21,7 @@ namespace OrangeHRM\Tests\Wfo\Service;
 
 use DateTime;
 use Doctrine\DBAL\DriverManager;
+use OrangeHRM\Entity\WfoBulkAssignment;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\WfoEmployeeLock;
@@ -140,6 +141,37 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         sort($assigned);
         $this->assertEquals([3, 4, 5, 7], $assigned);
         $this->assertEquals([], $result['skipped']);
+    }
+
+    public function testBulkRunIsRecordedWithItsFiltersAndSkips(): void
+    {
+        $result = (new AssignmentService())->assignBulk(['subunitIds' => [2]], 1, new DateTime('2026-12-14'));
+        $run = $result['bulkAssignment'];
+        $this->getEntityManager()->clear();
+        $run = $this->getEntityManager()->find(WfoBulkAssignment::class, $run->getId());
+
+        $this->assertEquals(['subunitIds' => [['id' => 2, 'name' => 'HR']]], $run->getFilters());
+        $this->assertEquals(1, $run->getPolicy()->getId());
+        $this->assertEquals('2026-12-14', $run->getEffectiveFrom()->format('Y-m-d'));
+        $this->assertEquals(1, $run->getAssignedCount());
+        $this->assertEquals(1, $run->getSkippedCount());
+        $this->assertEquals(1, $run->getCreatedBy()->getId());
+
+        $skips = $run->getSkips()->toArray();
+        $this->assertCount(1, $skips);
+        $this->assertEquals(1, $skips[0]->getEmployee()->getEmpNumber());
+        $this->assertEquals(AssignmentService::SELF_CHANGE_MESSAGE, $skips[0]->getReason());
+
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findBy(['bulkAssignmentId' => $run->getId()]);
+        $this->assertEquals([2], array_map(fn (WfoHistory $entry) => $entry->getEmployee()->getEmpNumber(), $history));
+    }
+
+    public function testSingleAssignmentIsNotPartOfARun(): void
+    {
+        $this->assign(7, 2, '2026-12-14');
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)->findOneBy([]);
+        $this->assertNull($history->getBulkAssignmentId());
     }
 
     public function testBulkAssignTakesSeveralIdsPerFilter(): void

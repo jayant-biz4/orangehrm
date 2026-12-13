@@ -25,6 +25,8 @@ use OrangeHRM\Entity\EmployeeTerminationRecord;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoBulkAssignment;
+use OrangeHRM\Entity\WfoBulkAssignmentSkip;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
@@ -45,13 +47,19 @@ class WfoAssignmentAPITest extends EndpointIntegrationTestCase
 {
     protected function setUp(): void
     {
-        TestDataService::truncateSpecificTables([WfoHistory::class]);
+        TestDataService::truncateSpecificTables([
+            WfoHistory::class,
+            WfoBulkAssignmentSkip::class,
+            WfoBulkAssignment::class,
+        ]);
     }
 
     protected function tearDown(): void
     {
         TestDataService::truncateSpecificTables([
             WfoClientPosting::class,
+            WfoBulkAssignmentSkip::class,
+            WfoBulkAssignment::class,
             WfoAssignment::class,
             WfoPolicyVersion::class,
             WfoPolicy::class,

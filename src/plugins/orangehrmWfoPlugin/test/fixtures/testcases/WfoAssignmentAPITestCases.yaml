@@ -74,6 +74,7 @@ Create:
       timezone: 'UTC'
     body: {"filters": {"subunitIds": [2]}, "policyId": 1, "effectiveFrom": "2026-12-14"}
     data: {
+      "bulkAssignmentId": 1,
       "assigned": [{"id": 5, "empNumber": 2, "policy": {"id": 1, "name": "Standard"}, "effectiveFrom": "2026-12-14"}],
       "skipped": [{"empNumber": 1, "name": "Hema Ops", "reason": "You can not change your own WFO records"}]
     }

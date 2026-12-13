@@ -177,6 +177,39 @@ langStrings:
     value: 'Assignment History'
     unitId: assignment_history
   -
+    value: 'Employee Policies'
+    unitId: employee_policies
+  -
+    value: 'Bulk Assignments'
+    unitId: bulk_assignments
+  -
+    value: 'Bulk assign is a one-time action. It gives the policy to the current employees who match these filters on the day you save. It is not a standing rule: employees who join later get the default policy automatically, and employees who move do not change policy automatically. Use Employee Policies for them.'
+    unitId: bulk_one_time_note
+  -
+    value: 'Previous Runs'
+    unitId: previous_runs
+  -
+    value: 'Run On'
+    unitId: run_on
+  -
+    value: 'Run By'
+    unitId: run_by
+  -
+    value: 'Filters'
+    unitId: filters
+  -
+    value: 'Assigned'
+    unitId: assigned
+  -
+    value: 'Skipped'
+    unitId: skipped
+  -
+    value: 'Employees Assigned'
+    unitId: employees_assigned
+  -
+    value: 'Employees Skipped'
+    unitId: employees_skipped
+  -
     value: 'Policy: {policy} (from {date})'
     unitId: policy_from
 

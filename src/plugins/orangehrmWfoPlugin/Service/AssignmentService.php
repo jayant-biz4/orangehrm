@@ -30,8 +30,10 @@ use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoBulkAssignment;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
+use OrangeHRM\Wfo\Dao\WfoBulkAssignmentDao;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoLookupDao;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
@@ -59,6 +61,7 @@ class AssignmentService
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
     private ?WfoLookupDao $wfoLookupDao = null;
+    private ?WfoBulkAssignmentDao $wfoBulkAssignmentDao = null;
     private ?WfoHistoryService $wfoHistoryService = null;
     private ?WfoEmployeeLock $wfoEmployeeLock = null;
 
@@ -70,6 +73,11 @@ class AssignmentService
     public function getWfoLookupDao(): WfoLookupDao
     {
         return $this->wfoLookupDao ??= new WfoLookupDao();
+    }
+
+    public function getWfoBulkAssignmentDao(): WfoBulkAssignmentDao
+    {
+        return $this->wfoBulkAssignmentDao ??= new WfoBulkAssignmentDao();
     }
 
     public function getWfoHistoryService(): WfoHistoryService
@@ -109,8 +117,12 @@ class AssignmentService
      * go-live date.
      * @throws ForbiddenException|InvalidParamException
      */
-    public function assign(int $empNumber, ?int $policyId, DateTimeInterface $effectiveFrom): WfoAssignment
-    {
+    public function assign(
+        int $empNumber,
+        ?int $policyId,
+        DateTimeInterface $effectiveFrom,
+        ?int $bulkAssignmentId = null
+    ): WfoAssignment {
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(self::SELF_CHANGE_MESSAGE);
         }
@@ -122,7 +134,13 @@ class AssignmentService
         $date = new DateTime($effectiveFrom->format('Y-m-d'));
         $policy = $policyId === null ? null : $this->getActivePolicy($policyId);
 
-        return $this->getWfoEmployeeLock()->run($empNumber, function () use ($dao, $employee, $policy, $date) {
+        return $this->getWfoEmployeeLock()->run($empNumber, function () use (
+            $dao,
+            $employee,
+            $policy,
+            $date,
+            $bulkAssignmentId
+        ) {
             $this->assertValidEffectiveFrom($employee, $policy, $date);
             $assignment = $dao->getAssignmentFrom($employee->getEmpNumber(), $date);
             $old = null;
@@ -147,7 +165,8 @@ class AssignmentService
                 $employee->getEmpNumber(),
                 $action,
                 $old,
-                $this->getSnapshot($assignment)
+                $this->getSnapshot($assignment),
+                $bulkAssignmentId
             );
             return $assignment;
         });
@@ -157,22 +176,32 @@ class AssignmentService
      * Assigns every current employee matching the filters, one by one. The caller's own record, employees the
      * assignment is invalid for and employees whose setup is locked by another request are skipped and reported.
      * @param array<string, int> $filters keys from BULK_FILTERS
-     * @return array{assigned: WfoAssignment[], skipped: array{empNumber: int, name: string, reason: string}[]}
+     * @return array{
+     *     bulkAssignment: WfoBulkAssignment,
+     *     assigned: WfoAssignment[],
+     *     skipped: array{empNumber: int, name: string, reason: string}[]
+     * }
      * @throws InvalidParamException when the policy isn't active
      */
     public function assignBulk(array $filters, ?int $policyId, DateTimeInterface $effectiveFrom): array
     {
-        if ($policyId !== null) {
-            $this->getActivePolicy($policyId);
-        }
+        $policy = $policyId === null ? null : $this->getActivePolicy($policyId);
         // The same matching as the WFO employee lookup, so its count is what gets assigned
         $empNumbers = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching($filters);
+
+        $run = new WfoBulkAssignment();
+        $run->setPolicy($policy);
+        $run->setEffectiveFrom(new DateTime($effectiveFrom->format('Y-m-d')));
+        $run->setFilters($this->getNamedFilters($filters));
+        $run->setCreatedBy($this->getUserReference());
+        $run->setCreatedAt($this->getWfoClock()->nowUtc());
+        $this->getWfoBulkAssignmentDao()->saveBulkAssignment($run);
 
         $assigned = [];
         $skipped = [];
         foreach ($empNumbers as $empNumber) {
             try {
-                $assigned[] = $this->assign($empNumber, $policyId, $effectiveFrom);
+                $assigned[] = $this->assign($empNumber, $policyId, $effectiveFrom, $run->getId());
             } catch (ForbiddenException | WfoEmployeeLockedException $e) {
                 $skipped[] = [
                     'empNumber' => $empNumber,
@@ -188,7 +217,35 @@ class AssignmentService
                 ];
             }
         }
-        return ['assigned' => $assigned, 'skipped' => $skipped];
+
+        $run->setAssignedCount(count($assigned));
+        $run->setSkippedCount(count($skipped));
+        $this->getWfoBulkAssignmentDao()->saveBulkAssignment($run, $skipped);
+        return ['bulkAssignment' => $run, 'assigned' => $assigned, 'skipped' => $skipped];
+    }
+
+    /**
+     * The filters with the names their ids had when the run was made, so the run reads the same after a rename
+     * @param array<string, int[]> $filters keys from BULK_FILTERS
+     * @return array<string, array{id: int, name: string}[]>
+     */
+    private function getNamedFilters(array $filters): array
+    {
+        $lookups = [
+            'subunitIds' => fn () => $this->getWfoLookupDao()->getSubunits(),
+            'jobTitleIds' => fn () => $this->getWfoLookupDao()->getJobTitles(),
+            'empStatusIds' => fn () => $this->getWfoLookupDao()->getEmploymentStatuses(),
+            'locationIds' => fn () => $this->getWfoLookupDao()->getLocations(),
+        ];
+        $named = [];
+        foreach ($filters as $key => $ids) {
+            if (!isset($lookups[$key]) || $ids === []) {
+                continue;
+            }
+            $names = array_column($lookups[$key](), 'name', 'id');
+            $named[$key] = array_map(fn (int $id) => ['id' => $id, 'name' => $names[$id] ?? ''], array_values($ids));
+        }
+        return $named;
     }
 
     private function getActivePolicy(int $policyId): WfoPolicy

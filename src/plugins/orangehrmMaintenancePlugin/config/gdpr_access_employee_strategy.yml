@@ -466,3 +466,10 @@ Entities :
           - {field: "entity"}
           - {field: "action"}
           - {field: "createdAt", class: 'FormatWithDateTime'}
+  WfoBulkAssignmentSkip:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "reason"}

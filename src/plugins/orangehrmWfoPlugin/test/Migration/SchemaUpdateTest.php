@@ -75,6 +75,37 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertEquals(3, $this->countRows('SELECT COUNT(*) FROM ohrm_wfo_policy'));
     }
 
+    public function testRenamedMenuItemIsRenamedNotAddedAgain(): void
+    {
+        $this->apply();
+        $this->connection()->executeStatement(
+            "UPDATE ohrm_menu_item SET menu_title = 'Policy Assignments' WHERE menu_title = 'Employee Policies'"
+        );
+        $this->apply();
+
+        $titles = $this->connection()->fetchFirstColumn(
+            'SELECT child.menu_title FROM ohrm_menu_item child'
+            . ' JOIN ohrm_menu_item parent ON parent.id = child.parent_id'
+            . " WHERE parent.menu_title = 'WFO' AND parent.level = 1 ORDER BY child.order_hint"
+        );
+        $this->assertSame(
+            ['My WFO', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team'],
+            $titles
+        );
+    }
+
+    public function testBulkAssignmentTablesAndHistoryColumn(): void
+    {
+        $this->apply();
+        $schemaManager = $this->connection()->createSchemaManager();
+        $this->assertTrue($schemaManager->tablesExist(['ohrm_wfo_bulk_assignment', 'ohrm_wfo_bulk_assignment_skip']));
+        $this->assertArrayHasKey('bulk_assignment_id', $schemaManager->listTableColumns('ohrm_wfo_history'));
+        $this->assertEquals(
+            '',
+            $this->connection()->fetchOne("SELECT value FROM hs_hr_config WHERE name = 'wfo.default_policy'")
+        );
+    }
+
     public function testModuleStartsDisabled(): void
     {
         $this->apply();
@@ -165,11 +196,11 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            12,
+            13,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
-            7,
+            8,
             $this->countRows(
                 "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
             )

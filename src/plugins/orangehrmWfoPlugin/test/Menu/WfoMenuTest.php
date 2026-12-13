@@ -190,17 +190,17 @@ class WfoMenuTest extends KernelTestCase
 
         $this->assertContains('WFO', $this->names($sidePanel));
         $this->assertTrue($this->find($sidePanel, 'WFO')['active']);
-        $this->assertSame(['My WFO', 'Policy Assignments', 'Schedules', 'Needs Setup', 'HR Team'], $this->names($top));
+        $this->assertSame(['My WFO', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team'], $this->names($top));
         $this->assertTrue($this->find($top, 'Schedules')['active']);
-        $this->assertArrayNotHasKey('active', $this->find($top, 'Policy Assignments'));
+        $this->assertArrayNotHasKey('active', $this->find($top, 'Employee Policies'));
         $this->assertSame('/wfo/viewHrTeam', $this->find($top, 'HR Team')['url']);
     }
 
     public function testPolicyAssignmentsPageHighlightsItsMenuItem(): void
     {
         [, $top] = $this->getMenuItems(self::HR, '/wfo/viewPolicyAssignments');
-        $this->assertTrue($this->find($top, 'Policy Assignments')['active']);
-        $this->assertSame('/wfo/viewPolicyAssignments', $this->find($top, 'Policy Assignments')['url']);
+        $this->assertTrue($this->find($top, 'Employee Policies')['active']);
+        $this->assertSame('/wfo/viewPolicyAssignments', $this->find($top, 'Employee Policies')['url']);
     }
 
     public function testPlainEssUserSeesOnlyMyWfo(): void
@@ -226,7 +226,7 @@ class WfoMenuTest extends KernelTestCase
         foreach ($top as $item) {
             $labels = array_merge($labels, $this->names($item['children'] ?? []));
         }
-        foreach (['My WFO', 'Policy Assignments', 'Schedules', 'Needs Setup', 'HR Team', 'WFO Policies', 'WFO Settings'] as $title) {
+        foreach (['My WFO', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team', 'WFO Policies', 'WFO Settings'] as $title) {
             $this->assertNotContains($title, $labels);
         }
     }
