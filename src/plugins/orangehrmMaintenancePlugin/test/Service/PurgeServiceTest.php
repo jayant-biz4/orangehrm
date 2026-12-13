@@ -112,7 +112,7 @@ class PurgeServiceTest extends KernelTestCase
     {
         $purgeableEntities = $this->purgeService->getPurgeableEntities('gdpr_purge_employee_strategy');
 
-        $this->assertCount(32, $purgeableEntities);
+        $this->assertCount(36, $purgeableEntities);
         $this->assertArrayHasKey("Employee", $purgeableEntities);
         $this->assertArrayHasKey("EmpPicture", $purgeableEntities);
         $this->assertArrayHasKey("EmployeeAttachment", $purgeableEntities);
@@ -145,6 +145,10 @@ class PurgeServiceTest extends KernelTestCase
         $this->assertArrayHasKey("BuzzComment", $purgeableEntities);
         $this->assertArrayHasKey("BuzzLikeOnComment", $purgeableEntities);
         $this->assertArrayHasKey("BuzzLikeOnShare", $purgeableEntities);
+        $this->assertArrayHasKey("WfoAssignment", $purgeableEntities);
+        $this->assertArrayHasKey("WfoSchedule", $purgeableEntities);
+        $this->assertArrayHasKey("WfoClientPosting", $purgeableEntities);
+        $this->assertArrayHasKey("WfoHistory", $purgeableEntities);
     }
 
     public function testGetPurgeStrategy(): void

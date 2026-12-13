@@ -427,3 +427,42 @@ Entities :
           - {match: employee}
         parameters:
           - {field: "likedAtUtc", class: 'FormatWithDateTime'}
+
+  WfoAssignment:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "effectiveFrom", class: 'FormatWithDate'}
+          - {field: "policy", getter: ['getPolicy', 'getName']}
+
+  WfoSchedule:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "effectiveFrom", class: 'FormatWithDate'}
+          - {field: "weekdays", getter: 'getWeekdayNames'}
+
+  WfoClientPosting:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "fromDate", class: 'FormatWithDate'}
+          - {field: "toDate", class: 'FormatWithDate'}
+          - {field: "clientName"}
+          - {field: "note"}
+
+  WfoHistory:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "entity"}
+          - {field: "action"}
+          - {field: "createdAt", class: 'FormatWithDateTime'}

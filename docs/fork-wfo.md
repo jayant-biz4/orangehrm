@@ -62,6 +62,46 @@ silently make the employee Exempt).
    Run it from the new release (e.g. its directory, or in maintenance mode) before switching traffic to it. Until the
    tables exist, the WfoHr/WfoViewer roles are not granted to anyone.
 3. `php bin/console cache:clear`.
+4. Install a fresh `src/vendor` (a `git pull` + `composer install` can skip packages) and rebuild the
+   frontend (`yarn build` in `src/client`).
+5. Enable the module (Admin -> Configuration -> Modules) with a **future** go-live date
+   (`wfo.go_live_date`), then an Admin creates the first HR rule (bootstrap) and HR takes over.
+6. Menus are cached per session: users see the WFO menu after logging in again.
+
+Test DB note: the test DB is a dump of the test-env source DB. After schema changes run
+`php bin/console orangehrm:wfo:schema` against the source DB, then
+`php devTools/core/console.php instance:create-test-db`.
+
+## Step 1 behaviour (setup only)
+
+Step 1 only records who is expected to come in; nothing is evaluated yet.
+
+- Admin configures: module switch, `/settings`, `/policies` (+ versions), `/job-title-defaults`, VIEWER
+  role rules.
+- HR operates (`WfoHr`): assignments (policy or Exempt), weekday schedules, client postings, HR role
+  rules, the Needs Setup list. A `WfoHr` user cannot change their own assignment, schedule or posting
+  (403).
+- Effective dates must be period starts (Monday / 1st / quarter start); an employee's first assignment
+  may instead start on their joining date or the go-live date.
+- Dates are local (`Asia/Kolkata`, `WfoClock`); timestamps are stored in UTC.
+- WFO data of a purged employee is destroyed and included in the GDPR access export
+  (`orangehrmMaintenancePlugin/config/gdpr_*_employee_strategy`); user FKs become NULL.
+
+## Roles
+
+| Role | Who | Can |
+|---|---|---|
+| `WfoHr` | Users matched by an HR rule in `ohrm_wfo_role_rule` (sub-unit, job title or user) | Operate setup data |
+| `WfoViewer` | Users matched by a VIEWER rule | Read-only views |
+| Admin | OrangeHRM Admin role | Configure; may add HR rules **while no active user is `WfoHr`** (bootstrap) |
+
+The last HR rule cannot be removed. Roles are computed per request, never assigned on a user.
+
+## Extra endpoints
+
+- `GET /api/v2/wfo/lookups`: WFO-owned lookups (job titles, sub-units, employment statuses, locations) so HR and
+  Admin need no access to the core PIM/Admin lookup APIs.
+- `GET /api/v2/wfo/employees`: employee picker (filters: name/ID, sub-unit, job title, status, location) for WFO roles.
 
 ## Rollback
 

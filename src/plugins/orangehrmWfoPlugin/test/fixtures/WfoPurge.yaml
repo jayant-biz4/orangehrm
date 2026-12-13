@@ -1,0 +1,25 @@
+UserRole:
+  - {id: 2, name: 'ESS', display_name: 'ESS', is_assignable: 1, is_predefined: 1}
+
+Employee:
+  - {empNumber: 1, firstName: 'Purge', lastName: 'Me', employeeId: 'E001'}
+  - {empNumber: 2, firstName: 'Other', lastName: 'Person', employeeId: 'E002'}
+
+User:
+  - {id: 1, user_role_id: 2, emp_number: 1, user_name: 'purgeme', user_password: 'x', status: 1, deleted: 0}
+
+WfoPolicy:
+  - {id: 1, name: 'Standard', is_active: 1, created_at: '2026-12-01 00:00:00'}
+
+WfoAssignment:
+  - {id: 1, emp_number: 1, policy_id: 1, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 2, policy_id: 1, effective_from: '2026-12-07', created_by: 1, created_at: '2026-12-01 00:00:00'}
+
+WfoSchedule:
+  - {id: 1, emp_number: 1, effective_from: '2026-12-07', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+
+WfoClientPosting:
+  - {id: 1, emp_number: 1, from_date: '2026-12-01', to_date: null, client_name: 'Acme', created_at: '2026-12-01 00:00:00'}
+
+WfoHistory:
+  - {id: 1, entity: 'assignment', entity_id: 1, emp_number: 1, action: 'CREATE', created_at: '2026-12-01 00:00:00'}

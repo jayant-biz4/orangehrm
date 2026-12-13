@@ -251,3 +251,27 @@ Entities:
       Destroy:
         match_by:
           - { match: employee }
+
+  WfoAssignment:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoSchedule:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoClientPosting:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoHistory:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
