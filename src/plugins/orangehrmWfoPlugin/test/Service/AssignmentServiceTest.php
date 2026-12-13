@@ -103,6 +103,20 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertNull($this->assign(5, null, '2026-12-10')->getPolicy());
     }
 
+    public function testChangeToExemptIsAudited(): void
+    {
+        $this->assign(7, 2, '2026-12-07');
+        $this->assign(7, null, '2026-12-07');
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findOneBy(['entity' => AssignmentService::HISTORY_ENTITY], ['id' => 'DESC']);
+        $this->assertEquals(WfoHistory::ACTION_UPDATE, $history->getAction());
+        $this->assertEquals(7, $history->getEmployee()->getEmpNumber());
+        $this->assertEquals(1, $history->getUser()->getId());
+        $this->assertEquals(['policyId' => 2, 'effectiveFrom' => '2026-12-07'], $history->getOldValue());
+        $this->assertEquals(['policyId' => null, 'effectiveFrom' => '2026-12-07'], $history->getNewValue());
+        $this->assertNotNull($history->getCreatedAt());
+    }
+
     public function testSameDateReplacesAssignment(): void
     {
         $assignment = $this->assign(7, 2, '2026-12-07');
