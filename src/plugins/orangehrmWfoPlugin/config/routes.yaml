@@ -113,6 +113,11 @@ wfo_view_my_wfo:
   controller: OrangeHRM\Wfo\Controller\MyWfoController::handle
   methods: [ GET ]
 
+wfo_view_policy_assignments:
+  path: /wfo/viewPolicyAssignments
+  controller: OrangeHRM\Wfo\Controller\PolicyAssignmentsController::handle
+  methods: [ GET ]
+
 wfo_view_schedules:
   path: /wfo/viewSchedules
   controller: OrangeHRM\Wfo\Controller\SchedulesController::handle

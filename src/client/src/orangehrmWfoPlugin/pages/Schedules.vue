@@ -36,33 +36,24 @@
     </div>
     <template v-if="employee">
       <br />
-      <employee-setup
-        :key="employee.id"
-        :emp-number="employee.id"
-        :policy-options="policyOptions"
-      />
+      <employee-schedule :key="employee.id" :emp-number="employee.id" />
       <br />
       <client-postings :key="`p${employee.id}`" :emp-number="employee.id" />
     </template>
-    <br />
-    <bulk-assign :policy-options="policyOptions" />
   </div>
 </template>
 
 <script>
-import {APIService} from '@/core/util/services/api.service';
-import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import ClientPostings from '@/orangehrmWfoPlugin/components/ClientPostings';
-import EmployeeSetup from '@/orangehrmWfoPlugin/components/EmployeeSetup';
+import EmployeeSchedule from '@/orangehrmWfoPlugin/components/EmployeeSchedule';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 
 export default {
   name: 'WfoSchedules',
   components: {
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
-    'employee-setup': EmployeeSetup,
+    'employee-schedule': EmployeeSchedule,
     'client-postings': ClientPostings,
-    'bulk-assign': BulkAssign,
   },
   props: {
     // Set (name resolved by the server) when arriving from Needs Setup
@@ -81,19 +72,7 @@ export default {
       employee: this.empNumber
         ? {id: this.empNumber, label: this.empName}
         : null,
-      // {id, label} of the active policies
-      policyOptions: [],
     };
-  },
-
-  created() {
-    new APIService(window.appGlobal.baseUrl, '/api/v2/wfo/policies')
-      .getAll()
-      .then(({data}) => {
-        this.policyOptions = data.data
-          .filter((policy) => policy.isActive)
-          .map((policy) => ({id: policy.id, label: policy.name}));
-      });
   },
 };
 </script>

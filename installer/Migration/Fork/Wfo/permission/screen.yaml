@@ -4,6 +4,12 @@
   permissions:
     - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
 
+'WFO Policy Assignments':
+  module: wfo
+  url: viewPolicyAssignments
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+
 'WFO Schedules':
   module: wfo
   url: viewSchedules

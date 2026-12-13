@@ -84,6 +84,7 @@ class SchemaUpdate
      */
     private const WFO_MENU_ITEMS = [
         'My WFO' => 'viewMyWfo',
+        'Policy Assignments' => 'viewPolicyAssignments',
         'Schedules' => 'viewSchedules',
         'Needs Setup' => 'viewNeedsSetup',
         'HR Team' => 'viewHrTeam',
@@ -580,8 +581,18 @@ class SchemaUpdate
         }
         $orderHint = 100;
         foreach (self::WFO_MENU_ITEMS as $title => $url) {
-            if ($this->findMenuId($title, $wfoMenuId, 2) === false) {
+            $menuId = $this->findMenuId($title, $wfoMenuId, 2);
+            if ($menuId === false) {
                 $this->insertMenuItem($title, $url, $wfoMenuId, 2, $orderHint, null);
+            } else {
+                // Keeps the display order when an item is added between existing ones
+                $this->connection->createQueryBuilder()
+                    ->update('ohrm_menu_item')
+                    ->set('order_hint', ':orderHint')
+                    ->where('id = :id')
+                    ->setParameter('orderHint', $orderHint)
+                    ->setParameter('id', $menuId)
+                    ->executeStatement();
             }
             $orderHint += 100;
         }
