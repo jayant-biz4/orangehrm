@@ -105,6 +105,13 @@
             <oxd-text tag="h6" class="orangehrm-main-title">
               {{ $t('wfo.versions') }}
             </oxd-text>
+            <oxd-button
+              v-if="!showVersionForm"
+              :label="$t('general.add')"
+              icon-name="plus"
+              display-type="secondary"
+              @click="onClickAddVersion"
+            />
           </div>
           <oxd-text tag="p" class="wfo-hint">
             {{ $t('wfo.versions_hint') }}
@@ -118,58 +125,66 @@
               row-decorator="oxd-table-decorator-card"
             />
           </div>
-          <oxd-divider />
-          <oxd-form :loading="isSavingVersion" @submit-valid="onSaveVersion">
-            <oxd-form-row>
-              <oxd-grid :cols="4" class="orangehrm-full-width-grid">
-                <oxd-grid-item>
-                  <date-input
-                    v-model="version.effectiveFrom"
-                    :label="$t('wfo.effective_from')"
-                    :rules="rules.effectiveFrom"
-                    required
-                  />
-                </oxd-grid-item>
-                <oxd-grid-item>
-                  <oxd-input-field
-                    v-model="version.scheduleType"
-                    type="select"
-                    :label="$t('wfo.schedule_type')"
-                    :options="scheduleTypeOptions"
-                    :rules="rules.required"
-                    required
-                  />
-                </oxd-grid-item>
-                <oxd-grid-item>
-                  <oxd-input-field
-                    v-model="version.period"
-                    type="select"
-                    :label="$t('wfo.period')"
-                    :options="periodOptions"
-                    :rules="rules.required"
-                    required
-                  />
-                </oxd-grid-item>
-                <oxd-grid-item>
-                  <oxd-input-field
-                    v-model="version.requiredDays"
-                    :label="$t('wfo.required_days')"
-                    :rules="rules.requiredDays"
-                    required
-                  />
-                </oxd-grid-item>
-              </oxd-grid>
-            </oxd-form-row>
-            <oxd-form-actions>
-              <required-text />
-              <oxd-button
-                class="orangehrm-left-space"
-                display-type="secondary"
-                :label="$t('wfo.add_version')"
-                type="submit"
-              />
-            </oxd-form-actions>
-          </oxd-form>
+          <template v-if="showVersionForm">
+            <oxd-divider />
+            <oxd-form :loading="isSavingVersion" @submit-valid="onSaveVersion">
+              <oxd-form-row>
+                <oxd-grid :cols="4" class="orangehrm-full-width-grid">
+                  <oxd-grid-item>
+                    <date-input
+                      v-model="version.effectiveFrom"
+                      :label="$t('wfo.effective_from')"
+                      :rules="rules.effectiveFrom"
+                      required
+                    />
+                  </oxd-grid-item>
+                  <oxd-grid-item>
+                    <oxd-input-field
+                      v-model="version.scheduleType"
+                      type="select"
+                      :label="$t('wfo.schedule_type')"
+                      :options="scheduleTypeOptions"
+                      :rules="rules.required"
+                      required
+                    />
+                  </oxd-grid-item>
+                  <oxd-grid-item>
+                    <oxd-input-field
+                      v-model="version.period"
+                      type="select"
+                      :label="$t('wfo.period')"
+                      :options="periodOptions"
+                      :rules="rules.required"
+                      required
+                    />
+                  </oxd-grid-item>
+                  <oxd-grid-item>
+                    <oxd-input-field
+                      v-model="version.requiredDays"
+                      :label="$t('wfo.required_days')"
+                      :rules="rules.requiredDays"
+                      required
+                    />
+                  </oxd-grid-item>
+                </oxd-grid>
+              </oxd-form-row>
+              <oxd-form-actions>
+                <required-text />
+                <oxd-button
+                  type="button"
+                  display-type="ghost"
+                  :label="$t('general.cancel')"
+                  @click="showVersionForm = false"
+                />
+                <oxd-button
+                  class="orangehrm-left-space"
+                  display-type="secondary"
+                  :label="$t('wfo.add_version')"
+                  type="submit"
+                />
+              </oxd-form-actions>
+            </oxd-form>
+          </template>
         </div>
       </template>
     </template>
@@ -244,6 +259,7 @@ export default {
       policy: {name: '', description: '', isActive: false},
       versions: [],
       versionsHttp: null,
+      showVersionForm: false,
       version: {
         effectiveFrom: null,
         scheduleType: null,
@@ -391,6 +407,7 @@ export default {
         `/api/v2/wfo/policies/${item.id}/versions`,
       );
       this.versionsHttp.setIgnorePath('/versions');
+      this.showVersionForm = false;
       this.loadVersions();
     },
     onSavePolicy() {
@@ -483,6 +500,15 @@ export default {
           this.isLoadingVersions = false;
         });
     },
+    onClickAddVersion() {
+      this.version = {
+        effectiveFrom: null,
+        scheduleType: null,
+        period: null,
+        requiredDays: '',
+      };
+      this.showVersionForm = true;
+    },
     onSaveVersion() {
       this.isSavingVersion = true;
       this.versionsHttp
@@ -494,12 +520,8 @@ export default {
         })
         .then(() => {
           this.$toast.addSuccess();
-          this.version = {
-            effectiveFrom: null,
-            scheduleType: null,
-            period: null,
-            requiredDays: '',
-          };
+          // Closing the form drops its validation state with it
+          this.showVersionForm = false;
           this.loadVersions();
         })
         .catch((error) => {
