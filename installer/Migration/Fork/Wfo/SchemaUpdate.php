@@ -575,7 +575,7 @@ class SchemaUpdate
     {
         $wfoMenuId = $this->findMenuId('WFO', null, 1);
         if ($wfoMenuId === false) {
-            $this->insertMenuItem('WFO', self::MY_WFO_SCREEN_URL, null, 1, 1500, '{"icon":"briefcase"}');
+            $this->insertMenuItem('WFO', self::MY_WFO_SCREEN_URL, null, 1, 350, '{"icon":"briefcase"}');
             $wfoMenuId = $this->findMenuId('WFO', null, 1);
         }
         $orderHint = 100;
