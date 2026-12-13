@@ -5162,6 +5162,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Wfo\\Controller\\HrTeamController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/HrTeamController.php',
         'OrangeHRM\\Wfo\\Controller\\MyWfoController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/MyWfoController.php',
         'OrangeHRM\\Wfo\\Controller\\NeedsSetupController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/NeedsSetupController.php',
+        'OrangeHRM\\Wfo\\Controller\\PolicyAssignmentsController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/PolicyAssignmentsController.php',
         'OrangeHRM\\Wfo\\Controller\\SchedulesController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/SchedulesController.php',
         'OrangeHRM\\Wfo\\Controller\\WfoPoliciesController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/WfoPoliciesController.php',
         'OrangeHRM\\Wfo\\Controller\\WfoSettingsController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/WfoSettingsController.php',

@@ -4381,6 +4381,7 @@ return array(
     'OrangeHRM\\Wfo\\Controller\\HrTeamController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/HrTeamController.php',
     'OrangeHRM\\Wfo\\Controller\\MyWfoController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/MyWfoController.php',
     'OrangeHRM\\Wfo\\Controller\\NeedsSetupController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/NeedsSetupController.php',
+    'OrangeHRM\\Wfo\\Controller\\PolicyAssignmentsController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/PolicyAssignmentsController.php',
     'OrangeHRM\\Wfo\\Controller\\SchedulesController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/SchedulesController.php',
     'OrangeHRM\\Wfo\\Controller\\WfoPoliciesController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/WfoPoliciesController.php',
     'OrangeHRM\\Wfo\\Controller\\WfoSettingsController' => $baseDir . '/plugins/orangehrmWfoPlugin/Controller/WfoSettingsController.php',
