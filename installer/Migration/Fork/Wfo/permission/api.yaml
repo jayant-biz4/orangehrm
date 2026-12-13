@@ -10,6 +10,19 @@ apiv2_wfo_settings:
   permissions:
     - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
 
+apiv2_wfo_default_policy:
+  description: 'API-v2 WFO - Default Policy'
+  api: OrangeHRM\Wfo\Api\WfoDefaultPolicyAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: true
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+
 apiv2_wfo_policies:
   description: 'API-v2 WFO - Policies'
   api: OrangeHRM\Wfo\Api\WfoPolicyAPI

@@ -69,10 +69,20 @@ class PolicyServiceTest extends KernelTestCase
             Services::DATETIME_HELPER_SERVICE => $helper,
         ]);
         $this->service = new PolicyService();
+        $this->setDefaultConfig('');
+    }
+
+    private function setDefaultConfig(string $value): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE hs_hr_config SET value = :value WHERE name = 'wfo.default_policy'",
+            ['value' => $value]
+        );
     }
 
     protected function tearDown(): void
     {
+        $this->setDefaultConfig('');
         TestDataService::truncateSpecificTables([
             WfoJobTitleDefault::class,
             WfoAssignment::class,
@@ -289,6 +299,52 @@ class PolicyServiceTest extends KernelTestCase
         $this->assertInvalid(fn () => $this->service->updatePolicy(1, 'Standard', null, false));
         $this->assertTrue($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
         $this->service->setJobTitleDefault(1, null);
+        $this->service->setActive(1, false);
+        $this->assertFalse($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
+    }
+
+    public function testDefaultPolicyNoneExemptOrActivePolicy(): void
+    {
+        $this->assertEquals(['set' => false, 'policy' => null], $this->service->getDefaultPolicy());
+
+        $this->service->setDefaultPolicy(null, true);
+        $this->assertEquals(['set' => true, 'policy' => null], $this->service->getDefaultPolicy());
+
+        // only an active policy
+        $this->assertInvalid(fn () => $this->service->setDefaultPolicy(1, false));
+        $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
+        $this->service->setActive(1, true);
+        $this->service->setDefaultPolicy(1, false);
+        $this->assertEquals(1, $this->service->getDefaultPolicy()['policy']->getId());
+
+        $this->assertInvalid(fn () => $this->service->setDefaultPolicy(1, true));
+        $this->service->setDefaultPolicy(null, false);
+        $this->assertFalse($this->service->getDefaultPolicy()['set']);
+    }
+
+    public function testDefaultPolicyChangesAreAudited(): void
+    {
+        $this->service->setDefaultPolicy(null, true);
+        $this->service->setDefaultPolicy(null, true);
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findBy(['entity' => PolicyService::HISTORY_DEFAULT_POLICY]);
+        $this->assertCount(1, $history);
+        $this->assertEquals(['default' => ''], $history[0]->getOldValue());
+        $this->assertEquals(['default' => 'exempt'], $history[0]->getNewValue());
+        $this->assertEquals(1, $history[0]->getUser()->getId());
+    }
+
+    public function testDefaultPolicyCanNotBeDeactivatedOrDeleted(): void
+    {
+        $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
+        $this->service->setActive(1, true);
+        $this->service->setDefaultPolicy(1, false);
+        $this->assertInvalid(fn () => $this->service->setActive(1, false));
+        $this->assertInvalid(fn () => $this->service->updatePolicy(1, 'Standard', null, false));
+        $this->assertInvalid(fn () => $this->service->deletePolicy(1));
+        $this->assertNotNull($this->getEntityManager()->find(WfoPolicy::class, 1));
+
+        $this->service->setDefaultPolicy(null, false);
         $this->service->setActive(1, false);
         $this->assertFalse($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
     }

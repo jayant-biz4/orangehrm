@@ -47,6 +47,9 @@ class PolicyService
     public const HISTORY_POLICY = 'policy';
     public const HISTORY_POLICY_VERSION = 'policy_version';
     public const HISTORY_JOB_TITLE_DEFAULT = 'job_title_default';
+    public const HISTORY_DEFAULT_POLICY = 'default_policy';
+    public const CONFIG_DEFAULT_POLICY = 'wfo.default_policy';
+    public const DEFAULT_EXEMPT = 'exempt';
 
     private ?WfoPolicyDao $wfoPolicyDao = null;
     private ?WfoHistoryService $wfoHistoryService = null;
@@ -150,10 +153,64 @@ class PolicyService
         });
     }
 
+    /**
+     * What new employees get: ['set' => false] when nothing is chosen, else ['set' => true, 'policy' => WfoPolicy|null]
+     * (null policy = Exempt)
+     * @return array{set: bool, policy: WfoPolicy|null}
+     */
+    public function getDefaultPolicy(): array
+    {
+        $value = $this->getWfoSettingsService()->getConfig(self::CONFIG_DEFAULT_POLICY);
+        if ($value === self::DEFAULT_EXEMPT) {
+            return ['set' => true, 'policy' => null];
+        }
+        $policy = ctype_digit($value) ? $this->getWfoPolicyDao()->getPolicyById((int)$value) : null;
+        return $policy === null ? ['set' => false, 'policy' => null] : ['set' => true, 'policy' => $policy];
+    }
+
+    /**
+     * @param bool $exempt Exempt as the default (then $policyId must be null)
+     * @param int|null $policyId an active policy, or null with $exempt false to have no default
+     * @throws InvalidParamException|RecordNotFoundException
+     */
+    public function setDefaultPolicy(?int $policyId, bool $exempt): void
+    {
+        if ($exempt && $policyId !== null) {
+            throw $this->invalidParam('policyId', 'Send either a policy or Exempt');
+        }
+        if ($policyId !== null && !$this->getPolicy($policyId)->isActive()) {
+            throw $this->invalidParam('policyId', 'Only an active policy can be the default');
+        }
+        $value = $exempt ? self::DEFAULT_EXEMPT : ($policyId === null ? '' : (string)$policyId);
+        $old = $this->getWfoSettingsService()->getConfig(self::CONFIG_DEFAULT_POLICY);
+        if ($old === $value) {
+            return;
+        }
+        $this->inTransaction(function () use ($old, $value): void {
+            $this->getWfoSettingsService()->getConfigDao()->setValue(self::CONFIG_DEFAULT_POLICY, $value);
+            $this->getWfoHistoryService()->record(
+                self::HISTORY_DEFAULT_POLICY,
+                0,
+                null,
+                WfoHistory::ACTION_UPDATE,
+                ['default' => $old],
+                ['default' => $value]
+            );
+        });
+    }
+
+    private function isDefaultPolicy(int $policyId): bool
+    {
+        return $this->getWfoSettingsService()->getConfig(self::CONFIG_DEFAULT_POLICY) === (string)$policyId;
+    }
+
     private function assertCanSetActive(WfoPolicy $policy, bool $active): void
     {
         if ($policy->isActive() === $active) {
             return;
+        }
+        if (!$active && $this->isDefaultPolicy($policy->getId())) {
+            throw $this->invalidParam('isActive', 'The default policy can not be deactivated');
         }
         $dao = $this->getWfoPolicyDao();
         if ($active && $dao->getPolicyVersionCount($policy->getId()) === 0) {
@@ -171,6 +228,9 @@ class PolicyService
     {
         $policy = $this->getPolicy($id);
         $dao = $this->getWfoPolicyDao();
+        if ($this->isDefaultPolicy($id)) {
+            throw $this->invalidParam('id', 'The default policy can not be deleted');
+        }
         if ($dao->isPolicyInUse($id)) {
             throw $this->invalidParam('id', 'A policy in use can not be deleted');
         }

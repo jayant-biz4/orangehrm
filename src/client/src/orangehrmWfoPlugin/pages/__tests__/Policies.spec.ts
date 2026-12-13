@@ -20,6 +20,7 @@ import {flushPromises, shallowMount} from '@vue/test-utils';
 import Policies from '../Policies.vue';
 
 const mockCreate = jest.fn();
+const mockRequest = jest.fn();
 
 // The dialog pulls in oxd (ES modules); the page only needs it as a ref
 jest.mock('@/core/components/dialogs/DeleteConfirmationDialog', () => ({
@@ -60,6 +61,9 @@ jest.mock('@/core/util/services/api.service', () => ({
     }
     create(data: object) {
       return mockCreate(data);
+    }
+    request(options: object) {
+      return mockRequest(options);
     }
   },
 }));
@@ -141,5 +145,53 @@ describe('orangehrmWfoPlugin/pages/Policies.vue versions', () => {
     await flushPromises();
 
     expect(vm.showVersionForm).toBe(true);
+  });
+});
+
+describe('orangehrmWfoPlugin/pages/Policies.vue default policy', () => {
+  beforeEach(() => mockRequest.mockReset());
+
+  const saved = (data: object) => ({data: {data}});
+
+  it('sends Exempt as exempt without a policy', async () => {
+    mockRequest.mockResolvedValue(
+      saved({set: true, exempt: true, policy: null}),
+    );
+    const {vm} = await mountPage();
+    vm.defaultPolicy = {id: 0, label: 'wfo.exempt'};
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(mockRequest).toHaveBeenCalledWith({
+      method: 'PUT',
+      data: {policyId: null, exempt: true},
+    });
+    expect(vm.defaultPolicy).toEqual({id: 0, label: 'wfo.exempt'});
+  });
+
+  it('sends a policy, or neither for none', async () => {
+    mockRequest.mockResolvedValue(
+      saved({set: true, exempt: false, policy: {id: 2, name: 'Managers'}}),
+    );
+    const {vm} = await mountPage();
+    vm.defaultPolicy = {id: 2, label: 'Managers'};
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(mockRequest).toHaveBeenLastCalledWith({
+      method: 'PUT',
+      data: {policyId: 2, exempt: false},
+    });
+    expect(vm.savedDefaultPolicyId).toBe(2);
+
+    mockRequest.mockResolvedValue(
+      saved({set: false, exempt: false, policy: null}),
+    );
+    vm.defaultPolicy = null;
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(mockRequest).toHaveBeenLastCalledWith({
+      method: 'PUT',
+      data: {policyId: null, exempt: false},
+    });
+    expect(vm.savedDefaultPolicyId).toBe(null);
   });
 });

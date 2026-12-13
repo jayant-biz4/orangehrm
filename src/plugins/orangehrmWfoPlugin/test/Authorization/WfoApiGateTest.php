@@ -184,4 +184,35 @@ class WfoApiGateTest extends KernelTestCase
         $this->dispatchApiRequest(1, 'POST', '/api/v2/wfo/assignments');
         $this->addToAssertionCount(1);
     }
+
+    public function testAdminSetsTheDefaultPolicy(): void
+    {
+        $this->dispatchApiRequest(5, 'PUT', '/api/v2/wfo/default-policy');
+        $this->addToAssertionCount(1);
+    }
+
+    public function testWfoHrReadsTheDefaultPolicy(): void
+    {
+        $this->dispatchApiRequest(1, 'GET', '/api/v2/wfo/default-policy');
+        $this->addToAssertionCount(1);
+    }
+
+    public function testWfoHrCanNotSetTheDefaultPolicy(): void
+    {
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest(1, 'PUT', '/api/v2/wfo/default-policy');
+    }
+
+    public function testEssCanNotReadTheDefaultPolicy(): void
+    {
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest(7, 'GET', '/api/v2/wfo/default-policy');
+    }
+
+    public function testBulkRunsAreForWfoHrOnly(): void
+    {
+        $this->dispatchApiRequest(1, 'GET', '/api/v2/wfo/bulk-assignments');
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest(5, 'GET', '/api/v2/wfo/bulk-assignments');
+    }
 }

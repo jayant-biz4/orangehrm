@@ -220,6 +220,15 @@ langStrings:
     value: 'A policy that is a job title default cannot be deactivated'
     unitId: policy_is_a_job_title_default
   -
+    value: 'Default Policy'
+    unitId: default_policy
+  -
+    value: 'New employees get this policy automatically. With none chosen, new employees get no policy and appear in Needs Setup.'
+    unitId: default_policy_hint
+  -
+    value: 'The default policy cannot be deactivated or deleted'
+    unitId: default_policy_locked
+  -
     value: 'The policy must exist and be active'
     unitId: policy_must_be_active
   -

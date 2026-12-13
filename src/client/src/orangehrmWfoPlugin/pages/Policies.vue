@@ -20,6 +20,34 @@
 <!-- Fork patch (WFO) -->
 <template>
   <div class="orangehrm-background-container">
+    <div class="orangehrm-card-container">
+      <oxd-text tag="h6" class="orangehrm-main-title">
+        {{ $t('wfo.default_policy') }}
+      </oxd-text>
+      <oxd-divider />
+      <oxd-form :loading="isSavingDefault" @submit-valid="onSaveDefault">
+        <oxd-form-row>
+          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="defaultPolicy"
+                type="select"
+                :label="$t('wfo.default_policy')"
+                :options="defaultOptions"
+              />
+            </oxd-grid-item>
+          </oxd-grid>
+          <oxd-text tag="p" class="wfo-hint">
+            {{ $t('wfo.default_policy_hint') }}
+          </oxd-text>
+        </oxd-form-row>
+        <oxd-divider />
+        <oxd-form-actions>
+          <submit-button />
+        </oxd-form-actions>
+      </oxd-form>
+    </div>
+    <br />
     <div class="orangehrm-paper-container">
       <div class="orangehrm-header-container">
         <oxd-button
@@ -204,9 +232,11 @@ import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {
+  EXEMPT,
   getErrorStatus,
   getInvalidParamKeys,
   isMonday,
+  withExempt,
   wfoToday,
 } from '@/orangehrmWfoPlugin/util/wfo';
 
@@ -242,12 +272,29 @@ export default {
     );
     // 422 is explained here (the API names only the invalid parameter)
     http.setIgnorePath('/wfo/policies');
+    const defaultHttp = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/wfo/default-policy',
+    );
+    defaultHttp.setIgnorePath('/wfo/default-policy');
     const {showError, handleError} = useWfoError();
-    return {http, userDateFormat, formatApiDate, showError, handleError};
+    return {
+      http,
+      defaultHttp,
+      userDateFormat,
+      formatApiDate,
+      showError,
+      handleError,
+    };
   },
 
   data() {
     return {
+      // {id, label} (EXEMPT for Exempt), or null for none
+      defaultPolicy: null,
+      // Policy id of the saved default, to explain a refused deactivate or delete
+      savedDefaultPolicyId: null,
+      isSavingDefault: false,
       isLoading: false,
       isSaving: false,
       isLoadingVersions: false,
@@ -352,6 +399,14 @@ export default {
   },
 
   computed: {
+    defaultOptions() {
+      return withExempt(
+        this.items
+          .filter((item) => item.isActive)
+          .map((item) => ({id: item.id, label: item.name})),
+        this.$t('wfo.exempt'),
+      );
+    },
     periodOptions() {
       return PERIODS.map((id) => ({
         id,
@@ -368,9 +423,49 @@ export default {
 
   created() {
     this.loadPolicies();
+    this.loadDefault();
   },
 
   methods: {
+    loadDefault() {
+      return this.defaultHttp
+        .getAll()
+        .then(({data}) => this.setDefault(data.data));
+    },
+    setDefault(value) {
+      this.savedDefaultPolicyId = value.policy ? value.policy.id : null;
+      if (value.exempt) {
+        this.defaultPolicy = {id: EXEMPT, label: this.$t('wfo.exempt')};
+      } else {
+        this.defaultPolicy = value.policy
+          ? {id: value.policy.id, label: value.policy.name}
+          : null;
+      }
+    },
+    onSaveDefault() {
+      const id = this.defaultPolicy?.id ?? null;
+      this.isSavingDefault = true;
+      this.defaultHttp
+        .request({
+          method: 'PUT',
+          data: {
+            policyId: id === null || id === EXEMPT ? null : id,
+            exempt: id === EXEMPT,
+          },
+        })
+        .then(({data}) => {
+          this.setDefault(data.data);
+          this.$toast.saveSuccess();
+        })
+        .catch((error) => {
+          this.handleError(error, {
+            policyId: this.$t('wfo.policy_must_be_active'),
+          });
+        })
+        .finally(() => {
+          this.isSavingDefault = false;
+        });
+    },
     loadPolicies() {
       this.isLoading = true;
       return this.http
@@ -438,6 +533,8 @@ export default {
               this.$t(
                 this.policy.isActive
                   ? 'wfo.policy_needs_a_version_to_activate'
+                  : this.panel?.id === this.savedDefaultPolicyId
+                  ? 'wfo.default_policy_locked'
                   : 'wfo.policy_is_a_job_title_default',
               ),
             );
@@ -470,7 +567,13 @@ export default {
           })
           .catch((error) => {
             if (getErrorStatus(error) === 422) {
-              this.showError(this.$t('wfo.policy_in_use_cannot_be_deleted'));
+              this.showError(
+                this.$t(
+                  ids.includes(this.savedDefaultPolicyId)
+                    ? 'wfo.default_policy_locked'
+                    : 'wfo.policy_in_use_cannot_be_deleted',
+                ),
+              );
             } else {
               this.handleError(error);
             }
