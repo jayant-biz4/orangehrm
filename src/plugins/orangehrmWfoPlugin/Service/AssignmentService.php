@@ -31,9 +31,8 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
-use OrangeHRM\Pim\Dto\EmployeeSearchFilterParams;
-use OrangeHRM\Pim\Traits\Service\EmployeeServiceTrait;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Dao\WfoLookupDao;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
@@ -49,22 +48,27 @@ class AssignmentService
 {
     use AuthUserTrait;
     use EntityManagerHelperTrait;
-    use EmployeeServiceTrait;
     use PolicyServiceTrait;
     use WfoClockTrait;
     use WfoSettingsServiceTrait;
 
     public const HISTORY_ENTITY = 'assignment';
     public const SELF_CHANGE_MESSAGE = 'You can not change your own WFO records';
-    public const BULK_FILTERS = ['locationId', 'subunitId', 'jobTitleId', 'empStatusId'];
+    public const BULK_FILTERS = ['subunitIds', 'jobTitleIds', 'empStatusIds', 'locationIds'];
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
+    private ?WfoLookupDao $wfoLookupDao = null;
     private ?WfoHistoryService $wfoHistoryService = null;
     private ?WfoEmployeeLock $wfoEmployeeLock = null;
 
     public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
     {
         return $this->wfoEmployeeSetupDao ??= new WfoEmployeeSetupDao();
+    }
+
+    public function getWfoLookupDao(): WfoLookupDao
+    {
+        return $this->wfoLookupDao ??= new WfoLookupDao();
     }
 
     public function getWfoHistoryService(): WfoHistoryService
@@ -147,13 +151,8 @@ class AssignmentService
         if ($policyId !== null) {
             $this->getActivePolicy($policyId);
         }
-        $params = new EmployeeSearchFilterParams();
-        $params->setLimit(0);
-        $params->setLocationId($filters['locationId'] ?? null);
-        $params->setSubunitId($filters['subunitId'] ?? null);
-        $params->setJobTitleId($filters['jobTitleId'] ?? null);
-        $params->setEmpStatusId($filters['empStatusId'] ?? null);
-        $empNumbers = $this->getEmployeeService()->getEmployeeDao()->getEmpNumbersByFilterParams($params);
+        // The same matching as the WFO employee lookup, so its count is what gets assigned
+        $empNumbers = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching($filters);
 
         $assigned = [];
         $skipped = [];

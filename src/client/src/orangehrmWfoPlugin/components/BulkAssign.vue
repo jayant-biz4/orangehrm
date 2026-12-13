@@ -33,32 +33,32 @@
         <oxd-grid :cols="4" class="orangehrm-full-width-grid">
           <oxd-grid-item>
             <oxd-input-field
-              v-model="filters.subunit"
-              type="select"
+              v-model="filters.subunits"
+              type="multiselect"
               :label="$t('general.sub_unit')"
               :options="lookups.subunits"
             />
           </oxd-grid-item>
           <oxd-grid-item>
             <oxd-input-field
-              v-model="filters.jobTitle"
-              type="select"
+              v-model="filters.jobTitles"
+              type="multiselect"
               :label="$t('general.job_title')"
               :options="lookups.jobTitles"
             />
           </oxd-grid-item>
           <oxd-grid-item>
             <oxd-input-field
-              v-model="filters.empStatus"
-              type="select"
+              v-model="filters.empStatuses"
+              type="multiselect"
               :label="$t('general.employment_status')"
               :options="lookups.employmentStatuses"
             />
           </oxd-grid-item>
           <oxd-grid-item>
             <oxd-input-field
-              v-model="filters.location"
-              type="select"
+              v-model="filters.locations"
+              type="multiselect"
               :label="$t('general.location')"
               :options="lookups.locations"
             />
@@ -170,7 +170,7 @@ export default {
   data() {
     return {
       isLoading: false,
-      filters: {subunit: null, jobTitle: null, empStatus: null, location: null},
+      filters: {subunits: [], jobTitles: [], empStatuses: [], locations: []},
       lookups: {
         subunits: [],
         jobTitles: [],
@@ -201,15 +201,18 @@ export default {
     assignOptions() {
       return withExempt(this.policyOptions, this.$t('wfo.exempt'));
     },
-    // The filters as the assignments API takes them
+    // The filters as the assignments and employees APIs take them: lists of ids, empty lists left out
     apiFilters() {
+      const lists = {
+        subunitIds: this.filters.subunits,
+        jobTitleIds: this.filters.jobTitles,
+        empStatusIds: this.filters.empStatuses,
+        locationIds: this.filters.locations,
+      };
       const filters = {};
-      if (this.filters.subunit) filters.subunitId = this.filters.subunit.id;
-      if (this.filters.jobTitle) filters.jobTitleId = this.filters.jobTitle.id;
-      if (this.filters.empStatus) {
-        filters.empStatusId = this.filters.empStatus.id;
-      }
-      if (this.filters.location) filters.locationId = this.filters.location.id;
+      Object.entries(lists).forEach(([key, selected]) => {
+        if (selected.length > 0) filters[key] = selected.map((item) => item.id);
+      });
       return filters;
     },
   },

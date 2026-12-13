@@ -107,10 +107,11 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
      *             @OA\Property(
      *                 property="filters",
      *                 type="object",
-     *                 @OA\Property(property="locationId", type="integer"),
-     *                 @OA\Property(property="subunitId", type="integer"),
-     *                 @OA\Property(property="jobTitleId", type="integer"),
-     *                 @OA\Property(property="empStatusId", type="integer")
+     *                 description="Each list matches any of its ids; the lists combine with AND. Sub-units include those below them",
+     *                 @OA\Property(property="subunitIds", type="array", @OA\Items(type="integer")),
+     *                 @OA\Property(property="jobTitleIds", type="array", @OA\Items(type="integer")),
+     *                 @OA\Property(property="empStatusIds", type="array", @OA\Items(type="integer")),
+     *                 @OA\Property(property="locationIds", type="array", @OA\Items(type="integer"))
      *             ),
      *             @OA\Property(property="policyId", type="integer", nullable=true),
      *             @OA\Property(property="effectiveFrom", type="string", format="date")
@@ -188,9 +189,14 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
         if (!is_array($filters)) {
             return false;
         }
-        foreach ($filters as $key => $value) {
-            if (!in_array($key, AssignmentService::BULK_FILTERS, true) || !is_int($value) || $value < 1) {
+        foreach ($filters as $key => $ids) {
+            if (!in_array($key, AssignmentService::BULK_FILTERS, true) || !is_array($ids)) {
                 return false;
+            }
+            foreach ($ids as $id) {
+                if (!is_int($id) || $id < 1) {
+                    return false;
+                }
             }
         }
         return true;

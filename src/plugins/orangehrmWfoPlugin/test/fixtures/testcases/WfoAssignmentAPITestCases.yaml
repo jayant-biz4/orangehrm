@@ -52,7 +52,7 @@ Create:
     now:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
-    body: {"filters": {"subunitId": 2}, "policyId": 1, "effectiveFrom": "2026-12-14"}
+    body: {"filters": {"subunitIds": [2]}, "policyId": 1, "effectiveFrom": "2026-12-14"}
     data: {
       "assigned": [{"id": 5, "empNumber": 2, "policy": {"id": 1, "name": "Standard"}, "effectiveFrom": "2026-12-14"}],
       "skipped": [{"empNumber": 1, "name": "Hema Ops", "reason": "You can not change your own WFO records"}]
@@ -72,12 +72,12 @@ Create:
 
   'Empty policy id is not Exempt in bulk':
     userId: 1
-    body: {"filters": {"subunitId": 3}, "policyId": "", "effectiveFrom": "2026-12-14"}
+    body: {"filters": {"subunitIds": [3]}, "policyId": "", "effectiveFrom": "2026-12-14"}
     invalidOnly: ["policyId"]
 
   'Either an employee or filters':
     userId: 1
-    body: {"empNumber": 7, "filters": {"subunitId": 2}, "policyId": 1, "effectiveFrom": "2026-12-14"}
+    body: {"empNumber": 7, "filters": {"subunitIds": [2]}, "policyId": 1, "effectiveFrom": "2026-12-14"}
     exception:
       class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
 
@@ -85,3 +85,18 @@ Create:
     userId: 1
     body: {"empNumber": 0, "policyId": 0, "effectiveFrom": "2026-14-01", "filters": {"teamId": 1}}
     invalidOnly: ["empNumber", "policyId", "effectiveFrom", "filters"]
+
+  'Filter lists must be lists of ids':
+    userId: 1
+    body: {"filters": {"subunitIds": 2}, "policyId": 1, "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["filters"]
+
+  'Filter ids must be positive integers':
+    userId: 1
+    body: {"filters": {"jobTitleIds": [1, 0]}, "policyId": 1, "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["filters"]
+
+  'Single filter ids are no longer taken':
+    userId: 1
+    body: {"filters": {"subunitId": 2}, "policyId": 1, "effectiveFrom": "2026-12-14"}
+    invalidOnly: ["filters"]

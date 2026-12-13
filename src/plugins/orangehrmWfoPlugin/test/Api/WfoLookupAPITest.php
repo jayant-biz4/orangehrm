@@ -135,11 +135,19 @@ class WfoLookupAPITest extends KernelTestCase
         return [
             'name' => [['nameOrId' => 'Ravi'], [2]],
             'employee id' => [['nameOrId' => 'E001'], [1]],
-            'sub-unit includes descendants' => [['subunitId' => 2], [1, 4]],
-            'job title' => [['jobTitleId' => 1], [1, 3]],
-            'employment status' => [['empStatusId' => 2], [2]],
-            'location' => [['locationId' => 1], [1, 3]],
-            'combined' => [['subunitId' => 3, 'jobTitleId' => 1], [3]],
+            'sub-unit includes descendants' => [['subunitIds' => ['2']], [1, 4]],
+            'terminated employees are left out' => [['subunitIds' => ['3']], [2, 3]],
+            'two sub-units' => [['subunitIds' => ['5', '3']], [1, 2, 3]],
+            'job title' => [['jobTitleIds' => ['1']], [1, 3]],
+            'two job titles' => [['jobTitleIds' => ['1', '2']], [1, 2, 3]],
+            'employment status' => [['empStatusIds' => ['2']], [2]],
+            'two employment statuses' => [['empStatusIds' => ['1', '2']], [1, 2, 3]],
+            'location' => [['locationIds' => ['1']], [1, 3]],
+            'two locations' => [['locationIds' => ['1', '2']], [1, 2, 3]],
+            'filters combine with and' => [['subunitIds' => ['3'], 'jobTitleIds' => ['1']], [3]],
+            'lists combine with or inside a filter' => [['subunitIds' => ['2', '3'], 'locationIds' => ['1']], [1, 3]],
+            'no match' => [['subunitIds' => ['5'], 'jobTitleIds' => ['2']], []],
+            'with a name' => [['nameOrId' => 'Ada', 'jobTitleIds' => ['1']], [3]],
             // service accounts and deleted users are not users here
             'with user only' => [['withUserOnly' => 'true'], [1]],
         ];
@@ -166,7 +174,7 @@ class WfoLookupAPITest extends KernelTestCase
         return [
             // Bulk assign counts the employees it will touch
             'count only' => [['limit' => '1']],
-            'count with a filter' => [['limit' => '1', 'subunitId' => '1']],
+            'count with filters' => [['limit' => '1', 'subunitIds' => ['1', '2'], 'jobTitleIds' => ['3']]],
             'name search' => [['nameOrId' => 'neha', 'limit' => '10']],
             'with user only' => [['nameOrId' => 'neha', 'withUserOnly' => 'true']],
             'with user only off' => [['withUserOnly' => 'false']],
@@ -179,5 +187,29 @@ class WfoLookupAPITest extends KernelTestCase
         $api = new WfoEmployeeLookupAPI(new Request(new HttpRequest($query)));
         $this->expectException(InvalidParamException::class);
         $this->validate($query, $api->getValidationRuleForGetAll());
+    }
+
+    /**
+     * @dataProvider dataProviderForInvalidFilterLists
+     */
+    public function testValidationRejectsBadFilterLists(array $query, string $key): void
+    {
+        $api = new WfoEmployeeLookupAPI(new Request(new HttpRequest($query)));
+        try {
+            $this->validate($query, $api->getValidationRuleForGetAll());
+            $this->fail('Expected ' . $key . ' to be refused');
+        } catch (InvalidParamException $e) {
+            $this->assertSame([$key], array_keys($e->getErrorBag()));
+        }
+    }
+
+    public function dataProviderForInvalidFilterLists(): array
+    {
+        return [
+            'not a list' => [['subunitIds' => '2'], 'subunitIds'],
+            'not a number' => [['jobTitleIds' => ['x']], 'jobTitleIds'],
+            'zero' => [['empStatusIds' => ['0']], 'empStatusIds'],
+            'negative' => [['locationIds' => ['-1']], 'locationIds'],
+        ];
     }
 }

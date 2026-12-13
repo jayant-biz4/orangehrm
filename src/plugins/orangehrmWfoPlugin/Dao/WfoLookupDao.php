@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Dao;
 
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmploymentStatus;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\Location;
@@ -115,5 +116,42 @@ class WfoLookupDao extends BaseDao
             $map[(int)$row['empNumber']] = (int)$row['userId'];
         }
         return $map;
+    }
+
+    /**
+     * Current employees matching every non-empty list; the ids inside one list are alternatives. A sub-unit includes
+     * the sub-units below it.
+     *
+     * @param array{subunitIds?: int[], jobTitleIds?: int[], empStatusIds?: int[], locationIds?: int[]} $filters
+     * @return int[] employee numbers, ascending
+     */
+    public function getCurrentEmpNumbersMatching(array $filters): array
+    {
+        $q = $this->createQueryBuilder(Employee::class, 'employee')
+            ->select('DISTINCT employee.empNumber AS empNumber')
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->addOrderBy('employee.empNumber', 'ASC');
+        if (!empty($filters['subunitIds'])) {
+            $q->leftJoin('employee.subDivision', 'subunit')
+                ->andWhere(
+                    'EXISTS (SELECT parent.id FROM ' . Subunit::class . ' parent WHERE parent.id IN (:subunitIds)'
+                    . ' AND subunit.lft BETWEEN parent.lft AND parent.rgt)'
+                )
+                ->setParameter('subunitIds', $filters['subunitIds']);
+        }
+        if (!empty($filters['jobTitleIds'])) {
+            $q->andWhere($q->expr()->in('IDENTITY(employee.jobTitle)', ':jobTitleIds'))
+                ->setParameter('jobTitleIds', $filters['jobTitleIds']);
+        }
+        if (!empty($filters['empStatusIds'])) {
+            $q->andWhere($q->expr()->in('IDENTITY(employee.empStatus)', ':empStatusIds'))
+                ->setParameter('empStatusIds', $filters['empStatusIds']);
+        }
+        if (!empty($filters['locationIds'])) {
+            $q->innerJoin('employee.locations', 'location')
+                ->andWhere($q->expr()->in('location.id', ':locationIds'))
+                ->setParameter('locationIds', $filters['locationIds']);
+        }
+        return array_map('intval', array_column($q->getQuery()->getArrayResult(), 'empNumber'));
     }
 }

@@ -49,10 +49,16 @@ class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
     use EmployeeServiceTrait;
 
     public const FILTER_NAME_OR_ID = 'nameOrId';
-    public const FILTER_SUBUNIT_ID = 'subunitId';
-    public const FILTER_JOB_TITLE_ID = 'jobTitleId';
-    public const FILTER_EMP_STATUS_ID = 'empStatusId';
-    public const FILTER_LOCATION_ID = 'locationId';
+    public const FILTER_SUBUNIT_IDS = 'subunitIds';
+    public const FILTER_JOB_TITLE_IDS = 'jobTitleIds';
+    public const FILTER_EMP_STATUS_IDS = 'empStatusIds';
+    public const FILTER_LOCATION_IDS = 'locationIds';
+    public const LIST_FILTERS = [
+        self::FILTER_SUBUNIT_IDS,
+        self::FILTER_JOB_TITLE_IDS,
+        self::FILTER_EMP_STATUS_IDS,
+        self::FILTER_LOCATION_IDS,
+    ];
     public const FILTER_WITH_USER_ONLY = 'withUserOnly';
 
     public const PARAM_RULE_NAME_OR_ID_MAX_LENGTH = 100;
@@ -77,10 +83,30 @@ class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
      *     summary="List current employees (WFO pickers)",
      *     operationId="list-wfo-employees",
      *     @OA\Parameter(name="nameOrId", in="query", required=false, @OA\Schema(type="string")),
-     *     @OA\Parameter(name="subunitId", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="jobTitleId", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="empStatusId", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="locationId", in="query", required=false, @OA\Schema(type="integer")),
+     *     @OA\Parameter(
+     *         name="subunitIds[]",
+     *         in="query",
+     *         required=false,
+     *         @OA\Schema(type="array", @OA\Items(type="integer"))
+     *     ),
+     *     @OA\Parameter(
+     *         name="jobTitleIds[]",
+     *         in="query",
+     *         required=false,
+     *         @OA\Schema(type="array", @OA\Items(type="integer"))
+     *     ),
+     *     @OA\Parameter(
+     *         name="empStatusIds[]",
+     *         in="query",
+     *         required=false,
+     *         @OA\Schema(type="array", @OA\Items(type="integer"))
+     *     ),
+     *     @OA\Parameter(
+     *         name="locationIds[]",
+     *         in="query",
+     *         required=false,
+     *         @OA\Schema(type="array", @OA\Items(type="integer"))
+     *     ),
      *     @OA\Parameter(
      *         name="withUserOnly",
      *         in="query",
@@ -115,15 +141,24 @@ class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
         $this->setSortingAndPaginationParams($filterParams);
         $filterParams->setIncludeEmployees(EmployeeSearchFilterParams::INCLUDE_EMPLOYEES_ONLY_CURRENT);
         $filterParams->setNameOrId($params->getStringOrNull($query, self::FILTER_NAME_OR_ID));
-        $filterParams->setSubunitId($params->getIntOrNull($query, self::FILTER_SUBUNIT_ID));
-        $filterParams->setJobTitleId($params->getIntOrNull($query, self::FILTER_JOB_TITLE_ID));
-        $filterParams->setEmpStatusId($params->getIntOrNull($query, self::FILTER_EMP_STATUS_ID));
-        $filterParams->setLocationId($params->getIntOrNull($query, self::FILTER_LOCATION_ID));
+        $empNumbers = null;
+        $listFilters = [];
+        foreach (self::LIST_FILTERS as $name) {
+            $ids = $params->getArrayOrNull($query, $name);
+            if (!empty($ids)) {
+                $listFilters[$name] = array_map('intval', $ids);
+            }
+        }
+        if ($listFilters !== []) {
+            $empNumbers = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching($listFilters);
+        }
         if ($params->getBoolean($query, self::FILTER_WITH_USER_ONLY)) {
-            // [0]: no employee has that number, so nobody matches when no employee has a user
-            $filterParams->setEmployeeNumbers(
-                array_keys($this->getWfoLookupDao()->getUserIdsByEmpNumber()) ?: [0]
-            );
+            $withUser = array_keys($this->getWfoLookupDao()->getUserIdsByEmpNumber());
+            $empNumbers = $empNumbers === null ? $withUser : array_values(array_intersect($empNumbers, $withUser));
+        }
+        if ($empNumbers !== null) {
+            // [0]: no employee has that number, so an empty match finds nobody instead of everybody
+            $filterParams->setEmployeeNumbers($empNumbers ?: [0]);
         }
 
         $employees = $this->getEmployeeService()->getEmployeeList($filterParams);
@@ -154,8 +189,15 @@ class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
     public function getValidationRuleForGetAll(): ParamRuleCollection
     {
         $decorator = $this->getValidationDecorator();
-        $positive = fn (string $name) => $decorator->notRequiredParamRule(
-            new ParamRule($name, new Rule(Rules::POSITIVE))
+        $listRules = array_map(
+            fn (string $name) => $decorator->notRequiredParamRule(
+                new ParamRule(
+                    $name,
+                    new Rule(Rules::ARRAY_TYPE),
+                    new Rule(Rules::EACH, [new Rules\Composite\AllOf(new Rule(Rules::POSITIVE))])
+                )
+            ),
+            self::LIST_FILTERS
         );
         return new ParamRuleCollection(
             $decorator->notRequiredParamRule(
@@ -165,14 +207,11 @@ class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
                     new Rule(Rules::LENGTH, [null, self::PARAM_RULE_NAME_OR_ID_MAX_LENGTH])
                 )
             ),
-            $positive(self::FILTER_SUBUNIT_ID),
-            $positive(self::FILTER_JOB_TITLE_ID),
-            $positive(self::FILTER_EMP_STATUS_ID),
-            $positive(self::FILTER_LOCATION_ID),
             // Not BOOL_VAL: it also accepts a missing value, and notRequiredParamRule needs exactly one rule to pass
             $decorator->notRequiredParamRule(
                 new ParamRule(self::FILTER_WITH_USER_ONLY, new Rule(Rules::IN, [['true', 'false', '1', '0']]))
             ),
+            ...$listRules,
             ...$this->getSortingAndPaginationParamsRules(self::ALLOWED_SORT_FIELDS)
         );
     }
