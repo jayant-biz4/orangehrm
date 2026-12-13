@@ -149,6 +149,11 @@ DELETE FROM hs_hr_config WHERE name LIKE 'wfo.%';
 Then `php bin/console cache:clear`. Users who are logged in keep the cached menu until they log in
 again.
 
+Rollback rehearsed on 2026-12-13 against a scratch copy of the test database: the SQL above ran without errors and
+removed all 10 WFO tables, the module, 2 roles, 6 screens, the WFO menu items, 12 data groups with their API
+permissions, the lang strings and `wfo.*` config, leaving the other core rows and tables unchanged. Running
+`SchemaUpdate` (`orangehrm:wfo:schema`) afterwards restored everything, and a second run changed nothing.
+
 ## Files
 
 - Migration: `installer/Migration/Fork/Wfo/` (`Migration.php`, `SchemaUpdate.php`, `permission/`,
