@@ -22,6 +22,8 @@ namespace OrangeHRM\Tests\Wfo\Api;
 use OrangeHRM\Admin\Service\CompanyStructureService;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Api\V2\Request;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
+use OrangeHRM\Core\Traits\ValidatorTrait;
 use OrangeHRM\Entity\Country;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmployeeTerminationRecord;
@@ -46,6 +48,8 @@ use OrangeHRM\Wfo\Api\WfoLookupAPI;
  */
 class WfoLookupAPITest extends KernelTestCase
 {
+    use ValidatorTrait;
+
     protected function setUp(): void
     {
         TestDataService::populate(
@@ -146,5 +150,34 @@ class WfoLookupAPITest extends KernelTestCase
         [$data, $meta] = $this->employees(['limit' => 2, 'offset' => 2]);
         $this->assertEquals([1, 2], array_column($data, 'empNumber'));
         $this->assertEquals(4, $meta['total']);
+    }
+
+    /**
+     * @dataProvider dataProviderForValidQueries
+     */
+    public function testValidationAcceptsQueriesWithoutWithUserOnly(array $query): void
+    {
+        $api = new WfoEmployeeLookupAPI(new Request(new HttpRequest($query)));
+        $this->assertTrue($this->validate($query, $api->getValidationRuleForGetAll()));
+    }
+
+    public function dataProviderForValidQueries(): array
+    {
+        return [
+            // Bulk assign counts the employees it will touch
+            'count only' => [['limit' => '1']],
+            'count with a filter' => [['limit' => '1', 'subunitId' => '1']],
+            'name search' => [['nameOrId' => 'neha', 'limit' => '10']],
+            'with user only' => [['nameOrId' => 'neha', 'withUserOnly' => 'true']],
+            'with user only off' => [['withUserOnly' => 'false']],
+        ];
+    }
+
+    public function testValidationRejectsANonBooleanWithUserOnly(): void
+    {
+        $query = ['withUserOnly' => 'maybe'];
+        $api = new WfoEmployeeLookupAPI(new Request(new HttpRequest($query)));
+        $this->expectException(InvalidParamException::class);
+        $this->validate($query, $api->getValidationRuleForGetAll());
     }
 }

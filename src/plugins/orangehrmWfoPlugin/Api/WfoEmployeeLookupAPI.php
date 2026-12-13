@@ -169,7 +169,10 @@ class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
             $positive(self::FILTER_JOB_TITLE_ID),
             $positive(self::FILTER_EMP_STATUS_ID),
             $positive(self::FILTER_LOCATION_ID),
-            $decorator->notRequiredParamRule(new ParamRule(self::FILTER_WITH_USER_ONLY, new Rule(Rules::BOOL_VAL))),
+            // Not BOOL_VAL: it also accepts a missing value, and notRequiredParamRule needs exactly one rule to pass
+            $decorator->notRequiredParamRule(
+                new ParamRule(self::FILTER_WITH_USER_ONLY, new Rule(Rules::IN, [['true', 'false', '1', '0']]))
+            ),
             ...$this->getSortingAndPaginationParamsRules(self::ALLOWED_SORT_FIELDS)
         );
     }
