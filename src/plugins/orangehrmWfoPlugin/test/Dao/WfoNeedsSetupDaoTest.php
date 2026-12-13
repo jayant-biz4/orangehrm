@@ -92,7 +92,9 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
     {
         $rows = $this->rows();
         $expected = [
-            10 => ['NO_POLICY'],
+            // only a future assignment: judged on its date, against the version (3 fixed days) in force then
+            10 => ['NO_VALID_SCHEDULE', 'NOT_SEEN_ON_DEVICE'],
+            23 => ['NO_POLICY'],
             12 => ['NO_VALID_SCHEDULE'],
             13 => ['NO_VALID_SCHEDULE'],
             14 => ['INACTIVE_POLICY'],
@@ -106,9 +108,40 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
             $this->assertEquals($reasons, $rows[$empNumber]['reasons'], "employee $empNumber");
         }
         $this->assertEquals(
-            ['empNumber' => 10, 'name' => 'Nina Policyless', 'employeeId' => 'E010', 'reasons' => ['NO_POLICY']],
-            $rows[10]
+            [
+                'empNumber' => 23,
+                'name' => 'Nina Policyless',
+                'employeeId' => 'E023',
+                'reasons' => ['NO_POLICY'],
+                'policyName' => null,
+                'exempt' => false,
+                'effectiveFrom' => null,
+            ],
+            $rows[23]
         );
+    }
+
+    public function testRowsShowThePolicyInForceOrTheNextOne(): void
+    {
+        $rows = $this->rows();
+        $policy = fn (int $empNumber) => array_intersect_key(
+            $rows[$empNumber],
+            array_flip(['policyName', 'exempt', 'effectiveFrom'])
+        );
+        $this->assertEquals(
+            ['policyName' => 'Standard', 'exempt' => false, 'effectiveFrom' => '2027-01-04'],
+            $policy(10)
+        );
+        $this->assertEquals(
+            ['policyName' => 'Standard', 'exempt' => false, 'effectiveFrom' => '2026-12-07'],
+            $policy(12)
+        );
+        $this->assertEquals(['policyName' => null, 'exempt' => true, 'effectiveFrom' => '2026-12-07'], $policy(20));
+    }
+
+    public function testFutureAssignmentThatIsFullySetUpIsNotListed(): void
+    {
+        $this->assertArrayNotHasKey(24, $this->rows());
     }
 
     public function testExemptEmployeeNeverSeenOnDeviceIsNotFlagged(): void
@@ -120,14 +153,14 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
     public function testFilterByReason(): void
     {
         $this->assertEquals([14], array_keys($this->rows('INACTIVE_POLICY')));
-        $this->assertEqualsCanonicalizing([12, 13], array_keys($this->rows('NO_VALID_SCHEDULE')));
+        $this->assertEqualsCanonicalizing([10, 12, 13], array_keys($this->rows('NO_VALID_SCHEDULE')));
     }
 
     public function testSortedByLastNameThenFirstName(): void
     {
         $params = new WfoNeedsSetupSearchFilterParams();
         $this->assertEquals(
-            [13, 15, 20, 14, 16, 12, 10, 17],
+            [13, 15, 20, 10, 14, 16, 12, 23, 17],
             array_column($this->dao->getNeedsSetup($params, new DateTime('2026-12-12')), 'empNumber')
         );
     }
@@ -135,6 +168,7 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
     public function testPostingTodayExcludesNoPolicyButNotOtherReasons(): void
     {
         $this->assertArrayNotHasKey(11, $this->rows('NO_POLICY'));
-        $this->assertArrayHasKey(10, $this->rows('NO_POLICY'));
+        $this->assertArrayHasKey(23, $this->rows('NO_POLICY'));
+        $this->assertArrayNotHasKey(10, $this->rows('NO_POLICY'));
     }
 }

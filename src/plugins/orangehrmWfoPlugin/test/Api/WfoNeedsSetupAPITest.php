@@ -93,16 +93,24 @@ class WfoNeedsSetupAPITest extends KernelTestCase
     {
         [$data, $meta] = $this->getAll(['reason' => 'NO_VALID_SCHEDULE', 'limit' => 1, 'offset' => 1]);
         $this->assertEquals(
-            [['empNumber' => 12, 'name' => 'Sam Noschedule', 'employeeId' => 'E012', 'reasons' => ['NO_VALID_SCHEDULE']]],
+            [[
+                'empNumber' => 10,
+                'name' => 'Fay Future',
+                'employeeId' => 'E010',
+                'reasons' => ['NO_VALID_SCHEDULE', 'NOT_SEEN_ON_DEVICE'],
+                'policyName' => 'Standard',
+                'exempt' => false,
+                'effectiveFrom' => '2027-01-04',
+            ]],
             $data
         );
-        $this->assertEquals(['total' => 2], $meta);
+        $this->assertEquals(['total' => 3], $meta);
     }
 
     public function testLimitZeroReturnsEverything(): void
     {
         [$data, $meta] = $this->getAll(['limit' => 0]);
-        $this->assertCount(8, $data);
-        $this->assertEquals(['total' => 8], $meta);
+        $this->assertCount(9, $data);
+        $this->assertEquals(['total' => 9], $meta);
     }
 }

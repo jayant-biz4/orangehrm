@@ -38,7 +38,15 @@ use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
  *             enum={"NO_POLICY", "NO_VALID_SCHEDULE", "INACTIVE_POLICY", "DIFFERS_FROM_JOB_TITLE_DEFAULT",
  *             "NO_LOCATION", "NOT_SEEN_ON_DEVICE"}
  *         )
- *     )
+ *     ),
+ *     @OA\Property(
+ *         property="policyName",
+ *         type="string",
+ *         nullable=true,
+ *         description="Of the assignment in force, or else the next one; null when none or Exempt"
+ *     ),
+ *     @OA\Property(property="exempt", type="boolean"),
+ *     @OA\Property(property="effectiveFrom", type="string", format="date", nullable=true)
  * )
  */
 class WfoNeedsSetupModel implements Normalizable
@@ -60,6 +68,9 @@ class WfoNeedsSetupModel implements Normalizable
             'name' => $this->row['name'],
             'employeeId' => $this->row['employeeId'],
             'reasons' => $this->row['reasons'],
+            'policyName' => $this->row['policyName'],
+            'exempt' => $this->row['exempt'],
+            'effectiveFrom' => $this->row['effectiveFrom'],
         ];
     }
 }

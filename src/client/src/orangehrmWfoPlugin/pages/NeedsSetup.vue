@@ -79,7 +79,13 @@ import usePaginate from '@/core/util/composable/usePaginate';
 import {navigate} from '@/core/util/helper/navigation';
 import usei18n from '@/core/util/composable/usei18n';
 import {APIService} from '@/core/util/services/api.service';
+import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 
+const POLICY_REASONS = [
+  'NO_POLICY',
+  'INACTIVE_POLICY',
+  'DIFFERS_FROM_JOB_TITLE_DEFAULT',
+];
 const REASONS = [
   'NO_POLICY',
   'NO_VALID_SCHEDULE',
@@ -101,6 +107,7 @@ export default {
 
   setup() {
     const {$t} = usei18n();
+    const {formatApiDate} = useWfoDate();
     const filters = ref({reason: null});
     const reasonOptions = REASONS.map((id) => ({
       id,
@@ -116,6 +123,9 @@ export default {
         empNumber: item.empNumber,
         employeeId: item.employeeId,
         name: item.name,
+        rawReasons: item.reasons,
+        policy: item.exempt ? $t('wfo.exempt') : item.policyName ?? '',
+        effectiveFrom: item.effectiveFrom ? formatApiDate(item.effectiveFrom) : '',
         reasons: item.reasons
           .map((reason) => $t(`wfo.reason_${reason.toLowerCase()}`))
           .join(', '),
@@ -159,7 +169,13 @@ export default {
           title: this.$t('general.employee_name'),
           style: {flex: 2},
         },
-        {name: 'reasons', title: this.$t('wfo.reason'), style: {flex: 4}},
+        {name: 'policy', title: this.$t('wfo.policy'), style: {flex: 2}},
+        {
+          name: 'effectiveFrom',
+          title: this.$t('wfo.effective_from'),
+          style: {flex: 1},
+        },
+        {name: 'reasons', title: this.$t('wfo.reason'), style: {flex: 3}},
         ...(this.canSetUp
           ? [
               {
@@ -183,7 +199,13 @@ export default {
 
   methods: {
     onClickSetUp(item) {
-      navigate('/wfo/viewSchedules', {}, {empNumber: item.empNumber});
+      // Policy problems are fixed on Policy Assignments, the rest on Schedules
+      const page = item.rawReasons.some((reason) =>
+        POLICY_REASONS.includes(reason),
+      )
+        ? '/wfo/viewPolicyAssignments'
+        : '/wfo/viewSchedules';
+      navigate(page, {}, {empNumber: item.empNumber});
     },
   },
 };

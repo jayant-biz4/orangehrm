@@ -54,18 +54,26 @@ class WfoNeedsSetupDao extends BaseDao
     public const DEVICE_NOTE = 'eSSL device';
 
     /**
-     * Active employees that need setup on the date, sorted by last then first name. Every reason is worked out from a
-     * fixed number of bulk queries (not per employee). The reason filter applies here; paging is the caller's job, so
-     * the caller can count the filtered rows.
+     * Active employees that need setup, sorted by last then first name. Each employee is judged on the date of the
+     * assignment that counts for them: the one in force today, or else the next one (on its start date), so a policy
+     * assigned ahead of time is checked against the schedule and policy version that will apply then. Every reason
+     * is worked out from a fixed number of bulk queries (not per employee). The reason filter applies here; paging
+     * is the caller's job, so the caller can count the filtered rows.
      *
-     * @return array[] each: empNumber, name, employeeId, reasons (string[])
+     * @return array[] each: empNumber, name, employeeId, reasons (string[]), policyName (null when none or Exempt),
+     *     exempt (bool), effectiveFrom (Y-m-d of that assignment, null when none)
      */
     public function getNeedsSetup(WfoNeedsSetupSearchFilterParams $filterParams, DateTimeInterface $today): array
     {
-        $assignments = $this->getAssignmentPolicyIds($today);
-        $schedules = $this->getScheduleWeekdayCounts($today);
-        $versions = $this->getVersionsByPolicy($today);
-        $activePolicies = $this->getPolicyActiveFlags();
+        $todayYmd = $today->format('Y-m-d');
+        $assignments = $this->getDatedRowsByKey(WfoAssignment::class, 'employee', ['IDENTITY(row.policy) AS policyId']);
+        $schedules = $this->getDatedRowsByKey(WfoSchedule::class, 'employee', ['row.weekdays AS weekdays']);
+        $versions = $this->getDatedRowsByKey(
+            WfoPolicyVersion::class,
+            'policy',
+            ['row.scheduleType AS scheduleType', 'row.requiredDays AS requiredDays']
+        );
+        $policies = $this->getPolicies();
         $jobTitleDefaults = $this->getJobTitleDefaultPolicyIds();
         $posted = array_flip($this->getPostedEmpNumbers($today));
         $located = array_flip($this->getEmpNumbersWithLocation());
@@ -74,22 +82,28 @@ class WfoNeedsSetupDao extends BaseDao
         $rows = [];
         foreach ($this->getActiveEmployees() as $employee) {
             $empNumber = $employee['empNumber'];
-            $hasAssignment = array_key_exists($empNumber, $assignments);
-            $policyId = $assignments[$empNumber] ?? null;
+            $list = $assignments[$empNumber] ?? [];
+            $assignment = $this->getInForce($list, $todayYmd) ?? ($list[0] ?? null);
+            $hasAssignment = $assignment !== null;
+            $policyId = $assignment === null || $assignment['policyId'] === null ? null : (int)$assignment['policyId'];
+            // Today, or the start of an assignment still to come
+            $date = $hasAssignment && $assignment['date'] > $todayYmd ? $assignment['date'] : $todayYmd;
             $reasons = [];
 
             if (!$hasAssignment && !isset($posted[$empNumber])) {
                 $reasons[] = self::REASON_NO_POLICY;
             }
             if ($policyId !== null) {
-                $version = $versions[$policyId] ?? null;
+                $version = $this->getInForce($versions[$policyId] ?? [], $date);
+                $schedule = $this->getInForce($schedules[$empNumber] ?? [], $date);
+                $scheduledDays = $schedule === null ? null : substr_count(decbin((int)$schedule['weekdays']), '1');
                 if (
                     $version !== null && $version['scheduleType'] === WfoPolicyVersion::SCHEDULE_TYPE_FIXED
-                    && ($schedules[$empNumber] ?? null) !== $version['requiredDays']
+                    && $scheduledDays !== (int)$version['requiredDays']
                 ) {
                     $reasons[] = self::REASON_NO_VALID_SCHEDULE;
                 }
-                if (!($activePolicies[$policyId] ?? false)) {
+                if (!($policies[$policyId]['active'] ?? false)) {
                     $reasons[] = self::REASON_INACTIVE_POLICY;
                 }
             }
@@ -115,9 +129,28 @@ class WfoNeedsSetupDao extends BaseDao
                 'name' => trim($employee['firstName'] . ' ' . $employee['lastName']),
                 'employeeId' => $employee['employeeId'],
                 'reasons' => $reasons,
+                'policyName' => $policyId === null ? null : ($policies[$policyId]['name'] ?? null),
+                'exempt' => $hasAssignment && $policyId === null,
+                'effectiveFrom' => $assignment['date'] ?? null,
             ];
         }
         return $rows;
+    }
+
+    /**
+     * @param array[] $rows ascending by date
+     * @return array|null the last row starting on or before the date
+     */
+    private function getInForce(array $rows, string $date): ?array
+    {
+        $found = null;
+        foreach ($rows as $row) {
+            if ($row['date'] > $date) {
+                break;
+            }
+            $found = $row;
+        }
+        return $found;
     }
 
     /**
@@ -147,87 +180,44 @@ class WfoNeedsSetupDao extends BaseDao
     }
 
     /**
-     * @return array<int, int|null> policy id (null = Exempt) of the assignment in force, keyed by emp number
+     * Every row of a dated table (effective_from), grouped by the key relation and ascending by date. These tables
+     * hold a few rows per employee or policy, so all of them are read at once.
+     *
+     * @param string[] $select extra select expressions on alias "row"
+     * @return array<int, array[]> each row: date (Y-m-d) plus the selected fields
      */
-    private function getAssignmentPolicyIds(DateTimeInterface $today): array
+    private function getDatedRowsByKey(string $entityClass, string $keyRelation, array $select): array
     {
-        $rows = $this->createQueryBuilder(WfoAssignment::class, 'assignment')
-            ->select('IDENTITY(assignment.employee) AS empNumber', 'IDENTITY(assignment.policy) AS policyId')
-            ->andWhere(
-                'assignment.effectiveFrom = (SELECT MAX(latest.effectiveFrom) FROM ' . WfoAssignment::class
-                . ' latest WHERE latest.employee = assignment.employee AND latest.effectiveFrom <= :today)'
-            )
-            ->setParameter('today', $today, Types::DATE_MUTABLE)
+        $rows = $this->createQueryBuilder($entityClass, 'row')
+            ->select("IDENTITY(row.$keyRelation) AS keyId", 'row.effectiveFrom AS effectiveFrom', ...$select)
+            ->addOrderBy('row.effectiveFrom', 'ASC')
             ->getQuery()
             ->getScalarResult();
         $map = [];
         foreach ($rows as $row) {
-            $map[(int)$row['empNumber']] = $row['policyId'] === null ? null : (int)$row['policyId'];
+            $keyId = (int)$row['keyId'];
+            $effectiveFrom = $row['effectiveFrom'];
+            $row['date'] = $effectiveFrom instanceof DateTimeInterface
+                ? $effectiveFrom->format('Y-m-d')
+                : substr((string)$effectiveFrom, 0, 10);
+            unset($row['keyId'], $row['effectiveFrom']);
+            $map[$keyId][] = $row;
         }
         return $map;
     }
 
     /**
-     * @return array<int, int> number of scheduled weekdays of the schedule in force, keyed by emp number
+     * @return array<int, array{active: bool, name: string}> keyed by policy id
      */
-    private function getScheduleWeekdayCounts(DateTimeInterface $today): array
-    {
-        $rows = $this->createQueryBuilder(WfoSchedule::class, 'schedule')
-            ->select('IDENTITY(schedule.employee) AS empNumber', 'schedule.weekdays AS weekdays')
-            ->andWhere(
-                'schedule.effectiveFrom = (SELECT MAX(latest.effectiveFrom) FROM ' . WfoSchedule::class
-                . ' latest WHERE latest.employee = schedule.employee AND latest.effectiveFrom <= :today)'
-            )
-            ->setParameter('today', $today, Types::DATE_MUTABLE)
-            ->getQuery()
-            ->getScalarResult();
-        $map = [];
-        foreach ($rows as $row) {
-            $map[(int)$row['empNumber']] = substr_count(decbin((int)$row['weekdays']), '1');
-        }
-        return $map;
-    }
-
-    /**
-     * @return array<int, array{scheduleType: string, requiredDays: int}> version in force, keyed by policy id
-     */
-    private function getVersionsByPolicy(DateTimeInterface $today): array
-    {
-        $rows = $this->createQueryBuilder(WfoPolicyVersion::class, 'version')
-            ->select(
-                'IDENTITY(version.policy) AS policyId',
-                'version.scheduleType AS scheduleType',
-                'version.requiredDays AS requiredDays'
-            )
-            ->andWhere(
-                'version.effectiveFrom = (SELECT MAX(latest.effectiveFrom) FROM ' . WfoPolicyVersion::class
-                . ' latest WHERE latest.policy = version.policy AND latest.effectiveFrom <= :today)'
-            )
-            ->setParameter('today', $today, Types::DATE_MUTABLE)
-            ->getQuery()
-            ->getScalarResult();
-        $map = [];
-        foreach ($rows as $row) {
-            $map[(int)$row['policyId']] = [
-                'scheduleType' => $row['scheduleType'],
-                'requiredDays' => (int)$row['requiredDays'],
-            ];
-        }
-        return $map;
-    }
-
-    /**
-     * @return array<int, bool> keyed by policy id
-     */
-    private function getPolicyActiveFlags(): array
+    private function getPolicies(): array
     {
         $rows = $this->createQueryBuilder(WfoPolicy::class, 'policy')
-            ->select('policy.id AS id', 'policy.active AS active')
+            ->select('policy.id AS id', 'policy.active AS active', 'policy.name AS name')
             ->getQuery()
             ->getScalarResult();
         $map = [];
         foreach ($rows as $row) {
-            $map[(int)$row['id']] = (bool)$row['active'];
+            $map[(int)$row['id']] = ['active' => (bool)$row['active'], 'name' => $row['name']];
         }
         return $map;
     }
