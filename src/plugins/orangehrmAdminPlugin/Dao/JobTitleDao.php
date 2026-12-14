@@ -24,6 +24,7 @@ use OrangeHRM\Admin\Dto\JobTitleSearchFilterParams;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\JobSpecificationAttachment;
 use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\JobTitleSubunit;
 use OrangeHRM\ORM\ListSorter;
 use OrangeHRM\ORM\Paginator;
 
@@ -84,6 +85,17 @@ class JobTitleDao extends BaseDao
         if ($jobTitleSearchFilterParams->getActiveOnly() == true) {
             $q->andWhere('jt.isDeleted = :isDeleted');
             $q->setParameter('isDeleted', JobTitle::ACTIVE);
+        }
+        // Fork patch (job title sub-units): used in the sub-unit, or used everywhere (no sub-units)
+        if ($jobTitleSearchFilterParams->getSubunitId() !== null) {
+            $q->andWhere(
+                $q->expr()->orX(
+                    'NOT EXISTS (SELECT anyLink.id FROM ' . JobTitleSubunit::class . ' anyLink WHERE anyLink.jobTitle = jt)',
+                    'EXISTS (SELECT unitLink.id FROM ' . JobTitleSubunit::class
+                    . ' unitLink WHERE unitLink.jobTitle = jt AND unitLink.subunit = :subunitId)'
+                )
+            );
+            $q->setParameter('subunitId', $jobTitleSearchFilterParams->getSubunitId());
         }
         return $this->getPaginator($q);
     }

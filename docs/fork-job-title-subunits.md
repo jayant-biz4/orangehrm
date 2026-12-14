@@ -5,6 +5,9 @@
 A job title can be limited to the sub units it is used in (Admin > Job > Job Titles, "Sub Units").
 Policies (e.g. WFO) are set per sub unit and job title, so the pairs employees have must be real ones.
 
+The Job Titles list shows each title's sub units ("All" when it has none) and can be filtered by sub
+unit (the titles used there and those used everywhere).
+
 ### Rules
 
 - A job title with no sub units is used everywhere. This is every job title after deploying, so
@@ -47,6 +50,9 @@ The lang strings can stay (unused).
 - `POST`/`PUT /api/v2/admin/job-titles[/{id}]`: optional `subunitIds` (array of sub unit ids; empty
   for every sub unit). Omitted on `PUT`, the job title's sub units are kept, so other API clients
   are unaffected.
+- `GET /api/v2/admin/job-titles`: optional `subunitId` (titles used in it, and those with no sub
+  units); `meta.subunits` maps the listed job title ids to their sub units (`[{id, name}]`); titles
+  used everywhere are left out. Upstream's `GetAll` test cases need that key in `meta`.
 - `GET /api/v2/admin/job-titles/{id}`: `meta.subunits` (`[{id, name}]`). ESS users can call this, so
   it carries no employee data.
 - `PUT /api/v2/pim/employees/{empNumber}/job-details`: refuses a new pair that is not allowed.
@@ -56,14 +62,14 @@ The lang strings can stay (unused).
 - `installer/Migration/Fork/JobTitleSubunits/` (migration, `SchemaUpdate`, lang strings `admin`,
   `pim`), `installer/Util/AppSetupUtility.php` (`'5.9.1'` entry)
 - Admin: `entity/JobTitleSubunit.php`, `Dao/JobTitleSubunitDao.php`, `Command/JobTitleSubunitsSchemaCommand.php`;
-  patched `Api/JobTitleAPI.php`, `Service/JobTitleService.php`, `Controller/SaveJobTitleController.php`,
+  patched `Api/JobTitleAPI.php`, `Dao/JobTitleDao.php`, `Dto/JobTitleSearchFilterParams.php`, `Service/JobTitleService.php`, `Controller/SaveJobTitleController.php`,
   `config/AdminPluginConfiguration.php`
 - PIM: patched `Api/EmployeeJobDetailAPI.php`, `Controller/EmployeeJobController.php`
 - Frontend: `orangehrmAdminPlugin/components/JobTitleSubunitsInput.vue`; patched
-  `orangehrmAdminPlugin/pages/jobTitle/SaveJobTitle.vue`, `EditJobTitle.vue`,
+  `orangehrmAdminPlugin/pages/jobTitle/JobTitle.vue`, `SaveJobTitle.vue`, `EditJobTitle.vue`,
   `orangehrmPimPlugin/pages/employee/EmployeeJob.vue`
 - Tests: `JobTitleSubunitDaoTest`, `JobTitleAPITest` (cases), `EmployeeJobDetailSubunitGuardTest`,
-  `EmployeeJob.spec.ts`
+  `EmployeeJob.spec.ts`, `JobTitle.spec.ts`
 
 ## Re-applying on an upstream upgrade
 

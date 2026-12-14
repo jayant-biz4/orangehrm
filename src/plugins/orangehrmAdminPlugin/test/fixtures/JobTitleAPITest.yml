@@ -18,6 +18,7 @@ Subunit:
 JobTitleSubunit:
   - {id: 1, job_title_id: 2, subunit_id: 2}
   - {id: 2, job_title_id: 2, subunit_id: 3}
+  - {id: 3, job_title_id: 3, subunit_id: 3}
 
 Employee:
   - { empNumber: 1, firstName: 'Kayla', lastName: 'Abbey', middleName: 'T', employeeId: '0001', job_title_code: 1 }

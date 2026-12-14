@@ -45,6 +45,31 @@ class JobTitleSubunitDao extends BaseDao
     }
 
     /**
+     * @param int[] $jobTitleIds
+     * @return array<int, array{id: int, name: string}[]> for each of the job titles with sub-units, its sub-units by
+     *     name
+     */
+    public function getSubunitsByJobTitle(array $jobTitleIds): array
+    {
+        if ($jobTitleIds === []) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder(JobTitleSubunit::class, 'link')
+            ->select('IDENTITY(link.jobTitle) AS jobTitleId', 'subunit.id AS id', 'subunit.name AS name')
+            ->innerJoin('link.subunit', 'subunit')
+            ->andWhere('link.jobTitle IN (:jobTitleIds)')
+            ->setParameter('jobTitleIds', $jobTitleIds)
+            ->addOrderBy('subunit.name', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+        $subunits = [];
+        foreach ($rows as $row) {
+            $subunits[(int)$row['jobTitleId']][] = ['id' => (int)$row['id'], 'name' => $row['name']];
+        }
+        return $subunits;
+    }
+
+    /**
      * Saves the job title and, unless $subunitIds is null, replaces its sub-units, in one transaction
      * @param int[]|null $subunitIds
      */

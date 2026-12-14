@@ -27,6 +27,9 @@ class JobTitleSearchFilterParams extends FilterParams
 
     private ?bool $activeOnly = null;
 
+    // Fork patch (job title sub-units): job titles used in this sub-unit, including those used everywhere
+    private ?int $subunitId = null;
+
     public function __construct()
     {
         $this->setSortField('jt.jobTitleName');
@@ -46,5 +49,15 @@ class JobTitleSearchFilterParams extends FilterParams
     public function setActiveOnly(?bool $activeOnly): void
     {
         $this->activeOnly = $activeOnly;
+    }
+
+    public function getSubunitId(): ?int
+    {
+        return $this->subunitId;
+    }
+
+    public function setSubunitId(?int $subunitId): void
+    {
+        $this->subunitId = $subunitId;
     }
 }
