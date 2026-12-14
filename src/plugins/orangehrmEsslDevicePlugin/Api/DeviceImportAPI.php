@@ -17,16 +17,19 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace OrangeHRM\Attendance\Api;
+namespace OrangeHRM\EsslDevice\Api;
 
 use DateTime;
 use DateTimeZone;
 use Exception;
-use OrangeHRM\Attendance\Service\AttendanceDeviceImportService;
+use OrangeHRM\Attendance\Service\AttendanceSourceService;
+use OrangeHRM\Attendance\Source\PunchOrigin;
+use OrangeHRM\Attendance\Source\SourceResolver;
 use OrangeHRM\Core\Api\V2\CollectionEndpoint;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
 use OrangeHRM\Core\Api\V2\EndpointResult;
+use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Model\ArrayModel;
 use OrangeHRM\Core\Api\V2\RequestParams;
 use OrangeHRM\Core\Api\V2\Validator\ParamRule;
@@ -34,16 +37,17 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
+use OrangeHRM\EsslDevice\Service\DeviceImportService;
 
 /**
- * Fork patch (eSSL device import), see docs/fork-attendance-device-import.md.
+ * Fork patch (eSSL device), see docs/fork-essl-device.md.
  *
  * POST raw punches from the attendance device:
  * {"timezone": "Asia/Kolkata", "dayStartsAt": "08:00",
  *  "punches": [{"empCode": "1123", "timestamp": "2026-12-07T11:46:00"}]}
  * Re-sending punches is safe: each day's record is rebuilt from every punch seen so far.
  */
-class AttendanceDeviceImportAPI extends Endpoint implements CollectionEndpoint
+class DeviceImportAPI extends Endpoint implements CollectionEndpoint
 {
     use EntityManagerHelperTrait;
 
@@ -55,14 +59,21 @@ class AttendanceDeviceImportAPI extends Endpoint implements CollectionEndpoint
     public const PARAM_RULE_MAX_PUNCHES = 1000;
     public const PARAM_RULE_EMP_CODE_MAX_LENGTH = 50;
 
-    private ?AttendanceDeviceImportService $deviceImportService = null;
+    /** One import at a time: per-location clients sync at the same moments */
+    public const LOCK_NAME = 'essl_device_import';
+    public const LOCK_TIMEOUT_SECONDS = 30;
 
-    /**
-     * @return AttendanceDeviceImportService
-     */
-    public function getDeviceImportService(): AttendanceDeviceImportService
+    private ?DeviceImportService $deviceImportService = null;
+    private ?AttendanceSourceService $attendanceSourceService = null;
+
+    public function getDeviceImportService(): DeviceImportService
     {
-        return $this->deviceImportService ??= new AttendanceDeviceImportService();
+        return $this->deviceImportService ??= new DeviceImportService();
+    }
+
+    public function getAttendanceSourceService(): AttendanceSourceService
+    {
+        return $this->attendanceSourceService ??= new AttendanceSourceService();
     }
 
     /**
@@ -75,16 +86,55 @@ class AttendanceDeviceImportAPI extends Endpoint implements CollectionEndpoint
         );
         $dayStartsAt = $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_DAY_STARTS_AT);
         $punches = $this->getRequestParams()->getArray(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_PUNCHES);
+        $origin = $this->getPunchOrigin();
+        if ($dayStartsAt !== $this->getAttendanceSourceService()->getDayStart(DeviceImportService::SOURCE_KEY)) {
+            throw $this->getInvalidParamException(
+                self::PARAMETER_DAY_STARTS_AT,
+                'The work day of eSSL punches starts at ' . $this->getAttendanceSourceService()->getDayStart(DeviceImportService::SOURCE_KEY)
+            );
+        }
 
-        $this->beginTransaction();
+        $connection = $this->getEntityManager()->getConnection();
+        $locked = $connection->fetchOne('SELECT GET_LOCK(?, ?)', [self::LOCK_NAME, $this->getLockTimeoutSeconds()]);
+        if ((string)$locked !== '1') {
+            throw $this->getBadRequestException('Another import is running, retry');
+        }
         try {
-            $result = $this->getDeviceImportService()->import($punches, $timezone, $dayStartsAt);
-            $this->commitTransaction();
-        } catch (Exception $e) {
-            $this->rollBackTransaction();
-            throw $e;
+            $this->beginTransaction();
+            try {
+                $result = $this->getDeviceImportService()->import($punches, $timezone, $dayStartsAt, $origin);
+                $this->commitTransaction();
+            } catch (Exception $e) {
+                $this->rollBackTransaction();
+                throw $e;
+            }
+        } finally {
+            $connection->fetchOne('SELECT RELEASE_LOCK(?)', [self::LOCK_NAME]);
         }
         return new EndpointResourceResult(ArrayModel::class, $result);
+    }
+
+    /**
+     * Only while the eSSL device module is on, and only from the clients listed in
+     * `essl_device.oauth_client_ids` (one per office location)
+     * @throws ForbiddenException
+     */
+    protected function getPunchOrigin(): PunchOrigin
+    {
+        $sourceService = $this->getAttendanceSourceService();
+        if (!$sourceService->isActive(DeviceImportService::SOURCE_KEY)) {
+            throw $this->getForbiddenException('The eSSL device module is disabled');
+        }
+        $origin = (new SourceResolver($sourceService))->resolve($this->getRequest()->getHttpRequest());
+        if ($origin->getSourceKey() !== DeviceImportService::SOURCE_KEY) {
+            throw $this->getForbiddenException('Only eSSL device clients may import punches');
+        }
+        return $origin;
+    }
+
+    protected function getLockTimeoutSeconds(): int
+    {
+        return self::LOCK_TIMEOUT_SECONDS;
     }
 
     /**
@@ -128,7 +178,7 @@ class AttendanceDeviceImportAPI extends Endpoint implements CollectionEndpoint
             ) {
                 return false;
             }
-            $format = AttendanceDeviceImportService::TIMESTAMP_FORMAT;
+            $format = DeviceImportService::TIMESTAMP_FORMAT;
             $timestamp = DateTime::createFromFormat('!' . $format, $punch[self::PARAMETER_TIMESTAMP]);
             if ($timestamp === false || $timestamp->format($format) !== $punch[self::PARAMETER_TIMESTAMP]) {
                 return false;

@@ -21,3 +21,5 @@ AttendanceRecord:
   - { id: 7, employee_id: 8, punch_in_utc_time: '2026-12-09 08:30:00', punch_in_note: 'bot', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-09 14:00:00', state: 'PUNCHED IN' }
   # Punched in on the web, no punch out yet, no note
   - { id: 5, employee_id: 7, punch_in_utc_time: '2026-12-08 03:30:00', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-08 09:00:00', state: 'PUNCHED IN' }
+
+AttendanceRecordSource: []

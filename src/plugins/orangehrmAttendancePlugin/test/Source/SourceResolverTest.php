@@ -63,6 +63,14 @@ class SourceResolverTest extends TestCase
 
     public function testMobileClientIsApp(): void
     {
+        // Other suites may empty ohrm_oauth2_client
+        $connection = $this->getEntityManager()->getConnection();
+        if ($connection->fetchOne("SELECT id FROM ohrm_oauth2_client WHERE client_id = 'orangehrm_mobile_app'") === false) {
+            $connection->insert('ohrm_oauth2_client', [
+                'name' => 'OrangeHRM Mobile App', 'client_id' => 'orangehrm_mobile_app', 'client_secret' => null,
+                'redirect_uri' => 'com.orangehrm.opensource://oauthredirect', 'is_confidential' => 0, 'enabled' => 0,
+            ]);
+        }
         $mobileClientId = (new OAuthService())->getMobileClientId();
         $this->assertNotNull($mobileClientId);
         $origin = $this->resolver->resolve($this->requestWithClient($mobileClientId));

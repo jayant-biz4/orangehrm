@@ -1,6 +1,8 @@
 # Fork patch: attendance import from the eSSL device
 
-Not part of upstream OrangeHRM. Added on top of 5.9.1 (branch `feat/essl-attendance-sync`).
+Not part of upstream OrangeHRM. Added on top of 5.9.1 (branch `feat/essl-attendance-sync`); moved into
+its own plugin, `src/plugins/orangehrmEsslDevicePlugin`, with attendance sources (branch
+`feat/attendance-sources`, see `docs/fork-attendance-sources.md`).
 
 ## What and why
 
@@ -14,19 +16,22 @@ attendance records. OrangeHRM is in the cloud, so the PC only needs outbound HTT
 eSSL device -> eTimeTrackLite (.mdb) -> essl-sync.ps1 (Task Scheduler) -> POST /api/v2/attendance/device-import
 ```
 
-There is no schema change. Device records are marked by their punch-in note.
+The plugin registers the attendance source `essl` (office presence, work day from `08:00`) and the
+module `essl_device`. Every punch it writes is recorded with source `essl` and the OAuth client that
+sent it. It reads and writes attendance only through the Attendance plugin's services
+(`AttendanceQueryService`, `AttendancePunchService`).
 
 ### Rules
 
 | # | Rule |
 |---|---|
-| R1 | One attendance record per employee per **work day**. A work day starts at `dayStartsAt` (sent by the script, `08:00`) and ends at the same time the next morning. A punch before `dayStartsAt` belongs to the work day before: leaving at 04:00 closes the previous evening. |
+| R1 | One attendance record per employee per **work day**. A work day starts at `dayStartsAt` (sent by the script; must be the source's `08:00`, anything else is refused with 422) and ends at the same time the next morning. A punch before `dayStartsAt` belongs to the work day before: leaving at 04:00 closes the previous evening. |
 | R2 | Punch in is the earliest punch of the work day, punch out is the latest. Punches in between (lunch, errands) are ignored. If the latest is less than 5 minutes after the earliest (`MIN_WORK_SECONDS`), it is a repeated tap: the record stays `PUNCHED IN` with no punch out. |
-| R3 | A device record has the punch-in note `eSSL device` (`AttendanceDeviceImportService::DEVICE_NOTE`). The import changes only those records. Records punched on the web (or added by hand) are never touched. |
-| R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. |
+| R3 | A device record is one whose punch in has source `essl`. The note doesn't count: a device record whose note HR changed is still a device record, and a hand-typed `eSSL device` note doesn't make one. New device records still get the punch-in note `eSSL device` (`DeviceImportService::DEVICE_NOTE`) for people reading the list. Records punched in elsewhere never have their punch in touched. |
+| R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. A merge keeps both notes. If the punch out came from elsewhere (say the web), its source becomes `essl` only when a device punch replaces it. |
 | R5 | The device's employee code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
 | R6 | Absent days create nothing. Leave is not touched. |
-| R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, the last punch becomes its punch out, marked with the punch-out note `eSSL device`, and later syncs move it later as the day goes on (the 5 minutes of R2 count from the web punch in). A punch out made on the web is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
+| R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, the last punch becomes its punch out (source `essl`, punch-out note `eSSL device`), and later syncs move it later as the day goes on (the 5 minutes of R2 count from the web punch in). A punch out from any other source is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
 
 ### Documented behaviours
 
@@ -34,16 +39,16 @@ There is no schema change. Device records are marked by their punch-in note.
   successful sync. While a day's punches are still being re-sent, R4 widens the record back to them:
   an edit that moves punch in later or punch out earlier is undone on the next sync, and a deleted
   record comes back. Correct device records after the day's punches have left that window (in
-  practice, from the next working day), and keep the note.
-- **Changing or removing the note** makes it a web record to the import: the day is skipped from
-  then on (R7), and HR's times stay.
+  practice, from the next working day). An edit keeps the sources and marks the punch as edited.
+- **Changing the note** changes nothing for the import (R3): it is still a device record.
 - **Web punch in, no punch out.** The device fills the punch out (R7). Because syncs run all day, the
   punch out first shows the latest punch so far (say, going out for lunch) and moves later with each
   sync. Meanwhile the record reads `PUNCHED OUT`, so the employee's Punch In/Out page offers Punch In
   again: punching in on the web then creates a second record, and the day is skipped from then on.
 - **Editing a device-filled punch out** on a web record behaves like editing a device record: while
   the day's punches are still re-sent, an earlier punch out is moved back to the last device punch.
-  Clear the punch-out note to keep HR's time.
+  The edit keeps the punch-out source `essl`, so to keep HR's time, wait until the day has left the
+  re-send window.
 - **Web record added after the device record**, for example a bot punch in after the lunch exit
   was synced (the web page, the app and the bot all allow it once the device record is closed).
   The day then has two records that don't overlap: the device record keeps the punches up to the
@@ -70,8 +75,23 @@ There is no schema change. Device records are marked by their punch-in note.
 
 ## API
 
-`POST /api/v2/attendance/device-import` (`AttendanceDeviceImportAPI`), Admin role only, `create`
-permission of data group `apiv2_attendance_device_import`.
+`POST /api/v2/attendance/device-import` (`OrangeHRM\EsslDevice\Api\DeviceImportAPI`), `create`
+permission of data group `apiv2_attendance_device_import` (Admin role), and:
+
+- **Module on.** Admin > Configuration > Modules > eSSL Device Module. Off (or not installed yet): 403
+  `The eSSL device module is disabled`. The PC keeps retrying; nothing is lost while it's off,
+  since every sync re-sends the last 24 hours.
+- **Allowed client only.** The token must come from a client listed in the setting
+  `essl_device.oauth_client_ids`, one client per office location, each with its own secret, all
+  linked to the same Admin bot user. Anything else (another client, an Admin browser session): 403
+  `Only eSSL device clients may import punches`. No location restriction: any location's client may
+  send punches for any employee (people travel between offices). A leaked secret is revoked for one
+  location without stopping the others.
+- **One import at a time.** Imports take the MySQL lock `essl_device_import` for up to 30 seconds;
+  if another import still holds it, 400 `Another import is running, retry` and nothing is written.
+
+The device's clients can't punch through the generic punch endpoints (own or proxy punch in/out):
+those answer 403, since an `essl` punch must come from the device.
 
 ```json
 {"timezone": "Asia/Kolkata", "dayStartsAt": "08:00",
@@ -81,32 +101,51 @@ permission of data group `apiv2_attendance_device_import`.
 
 - `timezone`: a PHP timezone name. `dayStartsAt`: `HH:MM`, 24-hour, two digits. `timestamp`: exactly `Y-m-d\TH:i:s`, local time in that timezone,
   no offset. `empCode`: string, 1 to 50 characters, no surrounding spaces. 1 to 1000 punches.
-- One transaction per request. Response `data`:
+- One transaction per request, punches and their sources together. Response `data`:
   `{"punches": 2, "created": 1, "updated": 0, "unchanged": 0, "skipped": 0, "skippedDays": [], "unknownEmpCodes": [], "ambiguousEmpCodes": []}`.
   `created`, `updated` and `unchanged` count employee-days.
 
 ## Database migration
 
-`installer/Migration/Fork/AttendanceDeviceImport/Migration.php` is a further step of the `'5.9.1'`
-entry in `AppSetupUtility::MIGRATIONS_MAP`. It only seeds the API permission (`permission/api.yaml`),
-and skips it if the data group already exists. The console command
-`orangehrm:attendance:device-import-schema` runs the same `SchemaUpdate`.
+`installer/Migration/Fork/EsslDevice/Migration.php` is a further step of the `'5.9.1'` entry in
+`AppSetupUtility::MIGRATIONS_MAP`, after Attendance sources. Each part is skipped when already done:
+
+1. Source `essl` (module `essl_device`, office presence).
+2. Backfill: a source row for each record with an `eSSL device` note. Punch in `essl` if its note is
+   `eSSL device`, else `unknown`. Punch out `essl` if its note is `eSSL device`, or if the punch in's
+   note is and the punch out has none (the device never wrote one); else `unknown`. A row that reads
+   `unknown` but matches is healed. Limits: purged employees' device records (their notes are
+   overwritten) stay `unknown`; a hand-typed `eSSL device` note becomes `essl`.
+3. API permission: renames `api_name` from `OrangeHRM\Attendance\Api\AttendanceDeviceImportAPI` to the
+   new class (permissions are keyed by class name), or adds the data group on a fresh database.
+4. Setting `essl_device.oauth_client_ids` = the id of the client `essl-sync`, if the setting is
+   missing. No such client: `[]` and a warning; no client may import until one is added.
+5. **Last**, module `essl_device`: on if any `essl` punch exists, else off, with a first row in the
+   source status log. Until it exists the import answers 403, so a sync during the deploy can't
+   write an unsourced punch.
+
+Console: `php bin/console orangehrm:essl-device:schema` runs the same step (old name
+`orangehrm:attendance:device-import-schema` still works). It prints the warnings.
+
+Allowed clients: `php bin/console orangehrm:essl-device:clients --list`, `--add <client_id>`,
+`--remove <client_id>`.
 
 ## Deploy (in this order)
 
-1. **Deploy the code.** No schema change and no maintenance mode needed. Until step 2 the new
-   endpoint answers 403. Nothing else is affected.
-2. **Seed the permission.** Upgrading from 5.9 or earlier: the upgrader does it. Instance already at
-   5.9.1: `php bin/console orangehrm:attendance:device-import-schema`. Then
-   `php bin/console cache:clear`.
-3. **OAuth client** (see `docs/fork-client-credentials.md`): register a confidential client, for
-   example `essl-sync`, and link it to a dedicated user with the **Admin** role:
-   `php bin/console orangehrm:oauth:client-credentials essl-sync <username>`.
-4. **Check employee codes.** Every employee's PIM Employee Id must equal their eSSL code. The
+Part of the attendance sources release: see `docs/fork-attendance-sources.md` for the runbook (PC
+task paused, maintenance window, `orangehrm:attendance:sources-setup`).
+
+Adding an office location later:
+
+1. Register a confidential client for it, for example `essl-sync-mumbai`, linked to the same bot user
+   with the **Admin** role (see `docs/fork-client-credentials.md`):
+   `php bin/console orangehrm:oauth:client-credentials essl-sync-mumbai <username>`.
+2. `php bin/console orangehrm:essl-device:clients --add essl-sync-mumbai`.
+3. **Check employee codes.** Every employee's PIM Employee Id must equal their eSSL code. The
    response's `unknownEmpCodes` and the script log show the ones that don't.
-5. **Set up the PC**, below.
-6. **Smoke test** from the PC: `.\essl-sync.ps1` once by hand, then check the log and the employee's
-   attendance records.
+4. **Set up the PC**, below, with that client's id and secret.
+5. **Smoke test** from the PC: `.\essl-sync.ps1` once by hand, then check the log and the employee's
+   attendance records (source `eSSL Device`).
 
 ## The PC script (`tools/essl-sync/`)
 
@@ -150,6 +189,8 @@ Setup on the PC:
 
 - **The PC holds an Admin credential.** The client secret in `config.json` gets tokens that act as
   an Admin user over the whole REST API, not just this endpoint (OAuth scopes are not supported).
+  It can't create punches through the generic punch endpoints (403), but it can edit records
+  through the record edit API; an edit keeps the sources, so it can't create office presence.
   Keep the ACL from step 3. Consider allowing `/oauth2/token` and the import endpoint only from the
   office IP at the web server.
 - **Moving eTimeTrackLite to SQL Server** later changes only `Open-Database` in the script (the

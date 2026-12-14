@@ -18,7 +18,6 @@
  */
 
 use OrangeHRM\Attendance\Command\AttendanceSourcesSchemaCommand;
-use OrangeHRM\Attendance\Command\DeviceImportSchemaCommand;
 use OrangeHRM\Attendance\Service\AttendanceService;
 use OrangeHRM\Attendance\Service\AttendanceSourceService;
 use OrangeHRM\Attendance\Subscriber\AttendanceSourceModuleStatusSubscriber;
@@ -47,13 +46,11 @@ class AttendancePluginConfiguration implements PluginConfigurationInterface, Con
     }
 
     /**
-     * Fork patch (eSSL device import)
+     * Fork patch (attendance sources)
      * @inheritDoc
      */
     public function registerCommands(Console $console): void
     {
-        $console->add(new DeviceImportSchemaCommand());
-        // Fork patch (attendance sources)
         $console->add(new AttendanceSourcesSchemaCommand());
     }
 }

@@ -17,35 +17,39 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace OrangeHRM\Attendance\Command;
+namespace OrangeHRM\EsslDevice\Command;
 
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Framework\Console\Command;
-use OrangeHRM\Installer\Migration\Fork\AttendanceDeviceImport\SchemaUpdate;
+use OrangeHRM\Installer\Migration\Fork\EsslDevice\SchemaUpdate;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Fork patch (eSSL device import): (re-)apply the permission, e.g. when the instance is already at 5.9.1
+ * Fork patch (eSSL device): (re-)apply the eSSL device step, e.g. when the instance is already at 5.9.1
  */
-class DeviceImportSchemaCommand extends Command
+class EsslDeviceSchemaCommand extends Command
 {
     use EntityManagerHelperTrait;
 
     public function getCommandName(): string
     {
-        return 'orangehrm:attendance:device-import-schema';
+        return 'orangehrm:essl-device:schema';
     }
 
     protected function configure(): void
     {
-        $this->setDescription('Add the API permission of the attendance device-import endpoint if missing');
+        $this->setAliases(['orangehrm:attendance:device-import-schema']);
+        $this->setDescription('Add the eSSL device source, permission, client setting and module where missing');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        (new SchemaUpdate($this->getEntityManager()->getConnection()))->apply();
-        $this->getIO()->success('Attendance device-import permission is in place.');
+        $warnings = (new SchemaUpdate($this->getEntityManager()->getConnection()))->apply();
+        foreach ($warnings as $warning) {
+            $this->getIO()->warning($warning);
+        }
+        $this->getIO()->success('eSSL device step applied.');
         return self::SUCCESS;
     }
 }

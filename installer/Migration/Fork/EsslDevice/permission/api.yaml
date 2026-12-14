@@ -1,6 +1,6 @@
 apiv2_attendance_device_import:
   description: 'API-v2 Attendance - Device Import'
-  api: OrangeHRM\Attendance\Api\AttendanceDeviceImportAPI
+  api: OrangeHRM\EsslDevice\Api\DeviceImportAPI
   module: attendance
   allowed:
     read: false

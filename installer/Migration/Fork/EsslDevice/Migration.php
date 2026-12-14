@@ -17,16 +17,15 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace OrangeHRM\Installer\Migration\Fork\AttendanceDeviceImport;
+namespace OrangeHRM\Installer\Migration\Fork\EsslDevice;
 
 use OrangeHRM\Installer\Util\V1\AbstractMigration;
 
 /**
- * Fork patch (eSSL device import), not part of upstream OrangeHRM. See
- * docs/fork-attendance-device-import.md.
+ * Fork patch (eSSL device), not part of upstream OrangeHRM. See docs/fork-essl-device.md.
  *
  * Runs as a further step of the 5.9.1 entry in AppSetupUtility::MIGRATIONS_MAP. Idempotent; to
- * re-run it: `php bin/console orangehrm:attendance:device-import-schema`.
+ * re-run it: `php bin/console orangehrm:essl-device:schema`.
  */
 class Migration extends AbstractMigration
 {
@@ -35,6 +34,7 @@ class Migration extends AbstractMigration
      */
     public function up(): void
     {
+        // Warnings (no `essl-sync` client) are for the console command; the installer goes on
         (new SchemaUpdate($this->getConnection()))->apply();
     }
 

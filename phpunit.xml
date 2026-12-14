@@ -87,5 +87,8 @@
     <testsuite name="WorkspaceNotifications">
       <directory>src/plugins/orangehrmWorkspaceNotificationsPlugin/test</directory>
     </testsuite>
+    <testsuite name="EsslDevice">
+      <directory>src/plugins/orangehrmEsslDevicePlugin/test</directory>
+    </testsuite>
   </testsuites>
 </phpunit>
