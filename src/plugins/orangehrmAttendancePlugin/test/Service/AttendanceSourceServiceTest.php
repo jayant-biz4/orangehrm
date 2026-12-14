@@ -45,6 +45,8 @@ class AttendanceSourceServiceTest extends TestCase
         $connection->delete('ohrm_module', ['name' => 'essl_device']);
         $connection->insert('ohrm_module', ['name' => 'essl_device', 'status' => 1, 'display_name' => 'eSSL Device']);
         $connection->executeStatement('DELETE FROM ohrm_attendance_source_status_log');
+        // The test DB may hold the Teams bot step's rows: keep its source inactive here
+        $connection->delete('ohrm_module', ['name' => 'teams_bot']);
 
         $this->service = new AttendanceSourceService();
         $this->service->getRegistry()->register(new AttendanceSourceDefinition('essl', 'essl_device', '08:00', null));

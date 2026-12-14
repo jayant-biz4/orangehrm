@@ -201,7 +201,7 @@ class DeviceImportService
 
     /**
      * Creates the day's device record, or merges the punches into it. A merge keeps the notes, and the
-     * punch-out source changes to the device only when one of these punches becomes the punch out (R4).
+     * punch-out source changes to the device only when the punch out changes (R4).
      * @param DateTime[] $times
      * @return string one of the OUTCOME_* constants
      */
@@ -212,7 +212,6 @@ class DeviceImportService
         DateTimeZone $timezone,
         PunchOrigin $origin
     ): string {
-        $requestTimestamps = array_map(fn (DateTime $time) => $time->getTimestamp(), $times);
         $recordPunchOut = null;
         if ($record instanceof AttendanceRecordView) {
             // Punches seen by earlier syncs may fall outside this request's window: keep them
@@ -237,8 +236,8 @@ class DeviceImportService
         if ($this->isUnchanged($record, $punchIn, $punchOut)) {
             return self::OUTCOME_UNCHANGED;
         }
+        // Any punch out other than the record's own is a device punch: one of these, or its old punch in
         $outFromDevice = $punchOut !== null
-            && in_array($punchOut->getTimestamp(), $requestTimestamps, true)
             && ($recordPunchOut === null || $recordPunchOut->getTimestamp() !== $punchOut->getTimestamp());
         $this->getAttendancePunchService()->replacePunches(
             $record->getId(),

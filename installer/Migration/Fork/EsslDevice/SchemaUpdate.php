@@ -54,7 +54,11 @@ class SchemaUpdate
     {
         $warnings = [];
         AttendanceSourcesSchemaUpdate::insertSource($this->connection, self::SOURCE_KEY, self::MODULE_NAME, true);
-        $this->backfill();
+        // Notes only tell the device's records apart before sources are recorded: once the module exists
+        // (added last, so the step ran through), a re-run must not read notes of later records
+        if (!$this->moduleExists()) {
+            $this->backfill();
+        }
         $this->applyApiPermission();
         if (!$this->configExists(self::CONFIG_CLIENT_IDS)) {
             $clientId = $this->connection->fetchOne(
@@ -139,9 +143,14 @@ class SchemaUpdate
         }
     }
 
+    private function moduleExists(): bool
+    {
+        return $this->connection->fetchOne('SELECT id FROM ohrm_module WHERE name = ?', [self::MODULE_NAME]) !== false;
+    }
+
     private function insertModule(): void
     {
-        if ($this->connection->fetchOne('SELECT id FROM ohrm_module WHERE name = ?', [self::MODULE_NAME]) !== false) {
+        if ($this->moduleExists()) {
             return;
         }
         $esslId = $this->getSourceId(self::SOURCE_KEY);

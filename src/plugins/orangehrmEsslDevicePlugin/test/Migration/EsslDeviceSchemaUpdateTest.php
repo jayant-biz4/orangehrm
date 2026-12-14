@@ -109,6 +109,21 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         ));
     }
 
+    public function testRerunDoesNotReadNotesOfLaterRecords(): void
+    {
+        $connection = $this->getConnection();
+        (new SchemaUpdate($connection))->apply();
+        // After go-live: a record without a row (e.g. written by another system) with the device note,
+        // and a device record whose punch out was written with no source
+        $connection->executeStatement('DELETE FROM ohrm_attendance_record_source WHERE attendance_record_id = 4');
+        $connection->executeStatement('UPDATE ohrm_attendance_record_source SET punch_out_source_id = NULL WHERE attendance_record_id = 1');
+        (new SchemaUpdate($connection))->apply();
+
+        $keys = $this->getSourceKeys();
+        $this->assertEquals(['punchIn' => 'unknown', 'punchOut' => null], $keys[4]);
+        $this->assertEquals(['punchIn' => 'essl', 'punchOut' => 'unknown'], $keys[1]);
+    }
+
     public function testApplyIsIdempotent(): void
     {
         $this->addEsslSyncClient();

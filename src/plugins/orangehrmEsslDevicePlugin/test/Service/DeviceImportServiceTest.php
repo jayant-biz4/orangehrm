@@ -367,6 +367,17 @@ class DeviceImportServiceTest extends KernelTestCase
         $this->assertSame('2026-12-06 18:10:00', $this->findRecord(2)->getPunchOutUserTime()->format('Y-m-d H:i:s'));
     }
 
+    public function testEarlierPunchTurnsTheOldPunchInIntoADevicePunchOut(): void
+    {
+        // Record 2 is punched in at 09:30 with no punch out; another location's PC sends an earlier tap
+        $this->import([['1123', '2026-12-06T08:30:00']]);
+
+        $record = $this->findRecord(2);
+        $this->assertSame('2026-12-06 08:30:00', $record->getPunchInUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-06 09:30:00', $record->getPunchOutUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame(['punchIn' => 'essl', 'punchOut' => 'essl'], $this->getSourceKeys(2));
+    }
+
     public function testCreatedRecordIsFromTheDevice(): void
     {
         $this->import([['1123', '2026-12-08T09:15:00']]);

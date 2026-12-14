@@ -31,6 +31,17 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 class AttendanceSourcesSetupCommandTest extends KernelTestCase
 {
+    protected function setUp(): void
+    {
+        // Other suites may empty the lang string groups the first step writes to
+        $connection = $this->getEntityManager()->getConnection();
+        foreach (['attendance', 'admin'] as $group) {
+            if ($connection->fetchOne('SELECT id FROM ohrm_i18n_group WHERE name = ?', [$group]) === false) {
+                $connection->insert('ohrm_i18n_group', ['name' => $group, 'title' => ucfirst($group)]);
+            }
+        }
+    }
+
     private function snapshot(): array
     {
         $connection = $this->getEntityManager()->getConnection();
