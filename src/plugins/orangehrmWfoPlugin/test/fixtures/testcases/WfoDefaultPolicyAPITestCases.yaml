@@ -1,0 +1,44 @@
+# Requests carry the route's default `id` (0), as the real route sends it
+GetOne:
+  'Nothing set':
+    userId: 5
+    services: { }
+    attributes: {"id": 0}
+    query: [ ]
+    body: [ ]
+    data: {"set": false, "exempt": false, "policy": null}
+    meta: [ ]
+
+Update:
+  'Set a policy':
+    userId: 5
+    services: { }
+    attributes: {"id": 0}
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"policyId": 1}
+    data: {"set": true, "exempt": false, "policy": {"id": 1, "name": "Standard"}}
+    meta: [ ]
+
+  'Set Exempt':
+    userId: 5
+    services: { }
+    attributes: {"id": 0}
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"policyId": null, "exempt": true}
+    data: {"set": true, "exempt": true, "policy": null}
+    meta: [ ]
+
+  'Inactive policy is invalid':
+    userId: 5
+    services: { }
+    attributes: {"id": 0}
+    query: [ ]
+    body: {"policyId": 3}
+    exception:
+      class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException

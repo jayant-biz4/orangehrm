@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Api;
 
+use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
 use OrangeHRM\Core\Api\V2\EndpointResult;
@@ -78,7 +79,8 @@ class WfoDefaultPolicyAPI extends Endpoint implements ResourceEndpoint
 
     public function getValidationRuleForGetOne(): ParamRuleCollection
     {
-        return new ParamRuleCollection();
+        // `id` comes from the route's defaults
+        return new ParamRuleCollection(new ParamRule(CommonParams::PARAMETER_ID));
     }
 
     /**
@@ -115,6 +117,7 @@ class WfoDefaultPolicyAPI extends Endpoint implements ResourceEndpoint
     {
         $decorator = $this->getValidationDecorator();
         return new ParamRuleCollection(
+            new ParamRule(CommonParams::PARAMETER_ID),
             $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_POLICY_ID, new Rule(Rules::POSITIVE)), true),
             $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_EXEMPT, new Rule(Rules::BOOL_TYPE))),
         );
