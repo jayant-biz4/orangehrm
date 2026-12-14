@@ -91,6 +91,13 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   later. History marks it `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
   (pre-filled with the default; `"source": "add_employee"`). No WFO field appears in PIM after creation;
   later changes are made in WFO > Employee Policies. Edits to existing employees assign nothing.
+- Schedule upload (WFO > Schedules, `WfoHr` only): a .csv (at most 2 MB, 2,000 rows) with columns Employee
+  Id, Policy (name or `Exempt`), Weekdays, Client, Client from, Client to, Effective from. `POST
+  /api/v2/wfo/schedule-uploads` checks every row by running it through the assignment, schedule and posting
+  services in a transaction that is rolled back; the file waits in the cache for an hour, for its uploader
+  only. `PUT` checks every row again and saves each valid row (all or nothing per row); with rows in error it
+  needs `saveValidRows: true`. Each change is audited as usual, plus one `schedule_upload` / `UPLOAD` entry.
+  Not yet: .xlsx, and the block start column (block plans come later).
 - Bulk assign is one-time: each run is stored (`ohrm_wfo_bulk_assignment`, its skips, and
   `ohrm_wfo_history.bulk_assignment_id`) and listed on Bulk Assignments; it is not a standing rule.
 - WFO data of a purged employee is destroyed and included in the GDPR access export

@@ -168,6 +168,25 @@ class WfoEmployeeSetupDao extends BaseDao
         return $module !== null && $module->getStatus();
     }
 
+    /**
+     * @param string[] $employeeIds
+     * @return Employee[] the current (not past, not purged) employees with these Employee Ids
+     */
+    public function getCurrentEmployeesByEmployeeIds(array $employeeIds): array
+    {
+        $employeeIds = array_values(array_unique(array_filter($employeeIds, fn ($id) => $id !== '')));
+        if ($employeeIds === []) {
+            return [];
+        }
+        return $this->createQueryBuilder(Employee::class, 'employee')
+            ->andWhere('employee.employeeId IN (:employeeIds)')
+            ->setParameter('employeeIds', $employeeIds)
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->andWhere('employee.purgedAt IS NULL')
+            ->getQuery()
+            ->execute();
+    }
+
     public function getEmployee(int $empNumber): ?Employee
     {
         return $this->getRepository(Employee::class)->find($empNumber);

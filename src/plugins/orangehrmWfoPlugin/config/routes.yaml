@@ -38,6 +38,14 @@ apiv2_wfo_bulk_assignments:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
 
+apiv2_wfo_schedule_uploads:
+  path: /api/v2/wfo/schedule-uploads
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST, PUT ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+
 apiv2_wfo_default_policy:
   path: /api/v2/wfo/default-policy
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

@@ -226,6 +226,48 @@ langStrings:
     value: 'WFO Policy'
     unitId: wfo_policy
   -
+    value: 'Upload Schedules'
+    unitId: upload_schedules
+  -
+    value: 'Download Template'
+    unitId: download_template
+  -
+    value: 'Check File'
+    unitId: check_file
+  -
+    value: 'Row'
+    unitId: row
+  -
+    value: 'Result'
+    unitId: result
+  -
+    value: 'Ready to save'
+    unitId: ready_to_save
+  -
+    value: 'Saved'
+    unitId: saved
+  -
+    value: 'Save {count} rows'
+    unitId: upload_save_all
+  -
+    value: '{errors} rows have errors. Save the other {valid}?'
+    unitId: upload_save_valid
+  -
+    value: 'No row can be saved. Fix the file and upload it again.'
+    unitId: upload_nothing_to_save
+  -
+    value: '{saved} rows saved, {failed} not saved'
+    unitId: upload_saved_summary
+  -
+    value: 'Columns: Employee Id, Policy (a policy name or Exempt), Weekdays (such as Tue,Thu), Client, Client from, Client to, Effective from. Leave a cell blank to change nothing.'
+    unitId: upload_note_columns
+  -
+    value: 'Dates: YYYY-MM-DD or DD-MM-YYYY. A schedule starts on a Monday; a policy on the first day of its period.'
+    unitId: upload_note_dates
+  -
+    value: 'Each row is saved completely or not at all. At most 2,000 rows in a .csv file of up to 2 MB.'
+    unitId: upload_note_rows
+  -
     value: 'New employees get this policy automatically. With none chosen, new employees get no policy and appear in Needs Setup.'
     unitId: default_policy_hint
   -

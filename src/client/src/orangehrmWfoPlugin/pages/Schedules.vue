@@ -34,11 +34,19 @@
         </oxd-grid-item>
       </oxd-grid>
     </div>
+    <br />
+    <schedule-upload @saved="onUploadSaved" />
     <template v-if="employee">
       <br />
-      <employee-schedule :key="employee.id" :emp-number="employee.id" />
+      <employee-schedule
+        :key="`s${employee.id}-${uploads}`"
+        :emp-number="employee.id"
+      />
       <br />
-      <client-postings :key="`p${employee.id}`" :emp-number="employee.id" />
+      <client-postings
+        :key="`p${employee.id}-${uploads}`"
+        :emp-number="employee.id"
+      />
     </template>
   </div>
 </template>
@@ -46,6 +54,7 @@
 <script>
 import ClientPostings from '@/orangehrmWfoPlugin/components/ClientPostings';
 import EmployeeSchedule from '@/orangehrmWfoPlugin/components/EmployeeSchedule';
+import ScheduleUpload from '@/orangehrmWfoPlugin/components/ScheduleUpload';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 
 export default {
@@ -54,6 +63,7 @@ export default {
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'employee-schedule': EmployeeSchedule,
     'client-postings': ClientPostings,
+    'schedule-upload': ScheduleUpload,
   },
   props: {
     // Set (name resolved by the server) when arriving from Needs Setup
@@ -72,7 +82,15 @@ export default {
       employee: this.empNumber
         ? {id: this.empNumber, label: this.empName}
         : null,
+      // Reloads the selected employee's panels after an upload
+      uploads: 0,
     };
+  },
+
+  methods: {
+    onUploadSaved() {
+      this.uploads++;
+    },
   },
 };
 </script>

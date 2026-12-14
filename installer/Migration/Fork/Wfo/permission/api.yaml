@@ -85,6 +85,18 @@ apiv2_wfo_assignments:
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
 
+apiv2_wfo_schedule_uploads:
+  description: 'API-v2 WFO - Schedule Uploads'
+  api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+  module: wfo
+  allowed:
+    read: false
+    create: true
+    update: true
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: false, create: true, update: true, delete: false } }
+
 apiv2_wfo_bulk_assignments:
   description: 'API-v2 WFO - Bulk Assignment Runs'
   api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI

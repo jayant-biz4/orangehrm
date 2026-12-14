@@ -215,4 +215,12 @@ class WfoApiGateTest extends KernelTestCase
         $this->expectException(ForbiddenException::class);
         $this->dispatchApiRequest(5, 'GET', '/api/v2/wfo/bulk-assignments');
     }
+
+    public function testOnlyWfoHrUploadsSchedules(): void
+    {
+        $this->dispatchApiRequest(1, 'POST', '/api/v2/wfo/schedule-uploads');
+        $this->dispatchApiRequest(1, 'PUT', '/api/v2/wfo/schedule-uploads');
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest(5, 'POST', '/api/v2/wfo/schedule-uploads');
+    }
 }
