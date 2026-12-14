@@ -90,6 +90,8 @@ class AppSetupUtility
             \OrangeHRM\Installer\Migration\Fork\AttendanceDeviceImport\Migration::class,
             // Fork patch, see docs/fork-job-title-subunits.md
             \OrangeHRM\Installer\Migration\Fork\JobTitleSubunits\Migration::class,
+            // Fork patch, see docs/fork-attendance-sources.md
+            \OrangeHRM\Installer\Migration\Fork\AttendanceSources\Migration::class,
         ],
     ];
 
