@@ -1,0 +1,5 @@
+Employee:
+  E_001: { empNumber: 1, firstName: Asha, lastName: Rao, employeeId: '0001' }
+  E_002: { empNumber: 2, firstName: Ravi, lastName: Iyer, employeeId: '0002' }
+  E_003: { empNumber: 3, firstName: Ravi, lastName: Twin, employeeId: '0002' }
+  E_004: { empNumber: 4, firstName: Old, lastName: Gone, employeeId: '0004', purged_at: '2026-01-01 00:00:00' }

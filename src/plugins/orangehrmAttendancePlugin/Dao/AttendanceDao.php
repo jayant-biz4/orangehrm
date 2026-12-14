@@ -356,26 +356,6 @@ class AttendanceDao extends BaseDao
     }
 
     /**
-     * Fork patch (eSSL device import): employees (not purged) by Employee Id, e.g. the eSSL "Emp. Code"
-     * @param string[] $employeeIds
-     * @return array<string, int[]> Employee Id => emp numbers (more than one when the Employee Id is shared)
-     */
-    public function getEmpNumbersByEmployeeIds(array $employeeIds): array
-    {
-        $q = $this->createQueryBuilder(Employee::class, 'employee');
-        $q->select('employee.empNumber', 'employee.employeeId');
-        $q->andWhere($q->expr()->in('employee.employeeId', ':employeeIds'))
-            ->setParameter('employeeIds', $employeeIds);
-        $q->andWhere($q->expr()->isNull('employee.purgedAt'));
-
-        $empNumbers = [];
-        foreach ($q->getQuery()->getArrayResult() as $row) {
-            $empNumbers[$row['employeeId']][] = $row['empNumber'];
-        }
-        return $empNumbers;
-    }
-
-    /**
      * Fork patch (eSSL device import): the employee's records, of any origin, whose punch-in falls in the work day
      * @param int $empNumber
      * @param string $from Y-m-d H:i:s, start of the work day (inclusive), in the device's timezone
@@ -391,6 +371,11 @@ class AttendanceDao extends BaseDao
             ->setParameter('from', $from);
         $q->andWhere('attendanceRecord.punchInUserTime < :to')
             ->setParameter('to', $to);
+        // Fork patch (attendance sources): UTC is within a day of the wall clock; lets MySQL use emp_id_time
+        $q->andWhere('attendanceRecord.punchInUtcTime >= :utcFrom')
+            ->setParameter('utcFrom', (new DateTime($from))->modify('-1 day')->format('Y-m-d H:i:s'));
+        $q->andWhere('attendanceRecord.punchInUtcTime < :utcTo')
+            ->setParameter('utcTo', (new DateTime($to))->modify('+1 day')->format('Y-m-d H:i:s'));
         $q->orderBy('attendanceRecord.id', ListSorter::ASCENDING);
 
         return $q->getQuery()->execute();

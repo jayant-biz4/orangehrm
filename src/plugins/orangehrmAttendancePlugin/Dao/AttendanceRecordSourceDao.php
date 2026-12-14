@@ -19,6 +19,8 @@
 
 namespace OrangeHRM\Attendance\Dao;
 
+use DateTime;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use OrangeHRM\Core\Dao\BaseDao;
 
@@ -107,6 +109,32 @@ class AttendanceRecordSourceDao extends BaseDao
             ];
         }
         return $keys;
+    }
+
+    /**
+     * @param int[] $recordIds
+     * @return array<int, array{punchIn: DateTime|null, punchOut: DateTime|null}> UTC; records with a row only
+     */
+    public function getEditedAt(array $recordIds): array
+    {
+        if ($recordIds === []) {
+            return [];
+        }
+        $rows = $this->getConnection()->fetchAllAssociative(
+            'SELECT attendance_record_id, punch_in_edited_at, punch_out_edited_at
+             FROM ohrm_attendance_record_source WHERE attendance_record_id IN (:ids)',
+            ['ids' => array_map('intval', $recordIds)],
+            ['ids' => Connection::PARAM_INT_ARRAY]
+        );
+        $utc = new DateTimeZone('UTC');
+        $editedAt = [];
+        foreach ($rows as $row) {
+            $editedAt[(int)$row['attendance_record_id']] = [
+                'punchIn' => $row['punch_in_edited_at'] === null ? null : new DateTime($row['punch_in_edited_at'], $utc),
+                'punchOut' => $row['punch_out_edited_at'] === null ? null : new DateTime($row['punch_out_edited_at'], $utc),
+            ];
+        }
+        return $editedAt;
     }
 
     private function getConnection(): Connection

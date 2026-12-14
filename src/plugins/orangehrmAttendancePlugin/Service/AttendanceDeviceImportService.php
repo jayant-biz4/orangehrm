@@ -23,6 +23,7 @@ use DateTime;
 use DateTimeZone;
 use OrangeHRM\Attendance\Dao\AttendanceDao;
 use OrangeHRM\Entity\AttendanceRecord;
+use OrangeHRM\Pim\Service\EmployeeService;
 
 /**
  * Fork patch (eSSL device import), see docs/fork-attendance-device-import.md.
@@ -70,7 +71,7 @@ class AttendanceDeviceImportService
             $time = DateTime::createFromFormat('!' . self::TIMESTAMP_FORMAT, $punch['timestamp'], $timezone);
             $punchesByEmpCode[$punch['empCode']][$this->getWorkDate($time, $dayStartsAt)][] = $time;
         }
-        $empNumbersByEmpCode = $this->getAttendanceDao()->getEmpNumbersByEmployeeIds(
+        $empNumbersByEmpCode = (new EmployeeService())->getEmpNumbersByEmployeeIds(
             array_map('strval', array_keys($punchesByEmpCode))
         );
 
