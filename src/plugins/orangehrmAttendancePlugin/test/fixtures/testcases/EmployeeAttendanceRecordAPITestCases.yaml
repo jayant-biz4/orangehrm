@@ -606,6 +606,7 @@ GetAll:
       }
     ]
     meta:
+      sources: { 8: { punchIn: unknown, punchOut: null } }
       total: 1
       sum: {
         "hours": 0.0,
@@ -649,6 +650,7 @@ GetAll:
       date: '2011-04-25'
     data: [ ]
     meta:
+      sources: [ ]
       total: 0
       sum: {
         "hours": 0.0,
@@ -689,6 +691,7 @@ GetAll:
       }
     ]
     meta:
+      sources: { 1: { punchIn: unknown, punchOut: unknown } }
       total: 1
       sum: {
         "hours": 24.0,
@@ -746,6 +749,7 @@ GetAll:
       }
     ]
     meta:
+      sources: { 7: { punchIn: unknown, punchOut: unknown }, 8: { punchIn: unknown, punchOut: null } }
       total: 2
       sum: {
         "hours": 0.0,

@@ -282,4 +282,17 @@ class PunchSourceAPITest extends EndpointIntegrationTestCase
             $this->assertEquals('16:00', $record->getPunchInUserTime()->format('H:i'));
         }
     }
+
+    public function testGetAllMetaShowsSources(): void
+    {
+        $api = $this->getApi(
+            MyAttendanceRecordAPI::class,
+            'MyAttendanceRecord.yaml',
+            'MyAttendanceRecordAPITestCases.yaml',
+            'GetAll'
+        );
+        $this->insertSourceRow(8, 'essl');
+        $meta = $api->getAll()->getMeta()->all();
+        $this->assertEquals([8 => ['punchIn' => 'essl', 'punchOut' => null]], $meta['sources']);
+    }
 }

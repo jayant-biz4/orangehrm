@@ -130,6 +130,16 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
      *                     @OA\Property(property="hours", type="integer"),
      *                     @OA\Property(property="minutes", type="integer"),
      *                     @OA\Property(property="label", type="string")
+     *                 ),
+     *                 @OA\Property(
+     *                     property="sources",
+     *                     type="object",
+     *                     description="Fork patch (attendance sources): record id => {punchIn, punchOut} source keys",
+     *                     additionalProperties=@OA\Schema(
+     *                         type="object",
+     *                         @OA\Property(property="punchIn", type="string"),
+     *                         @OA\Property(property="punchOut", type="string", nullable=true)
+     *                     )
      *                 )
      *             )
      *         )
@@ -206,6 +216,9 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
                     'minutes' => ($attendanceRecordTotalDuration / 60) % 60,
                     'label' => $this->getNumberHelper()->numberFormat($attendanceRecordTotalDuration / 3600, 2),
                 ],
+                // Fork patch (attendance sources): record id => source key of each punch
+                'sources' => $this->getAttendanceService()->getAttendanceRecordSourceDao()
+                    ->getSourceKeys(array_column($attendanceRecords, 'id')),
             ])
         );
     }
