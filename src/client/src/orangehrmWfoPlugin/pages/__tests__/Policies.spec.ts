@@ -158,7 +158,7 @@ describe('orangehrmWfoPlugin/pages/Policies.vue default policy', () => {
       saved({set: true, exempt: true, policy: null}),
     );
     const {vm} = await mountPage();
-    vm.defaultPolicy = {id: 0, label: 'wfo.exempt'};
+    vm.defaultChoice = {id: 0, label: 'wfo.exempt'};
     vm.onSaveDefault();
     await flushPromises();
     expect(mockRequest).toHaveBeenCalledWith({
@@ -173,7 +173,7 @@ describe('orangehrmWfoPlugin/pages/Policies.vue default policy', () => {
       saved({set: true, exempt: false, policy: {id: 2, name: 'Managers'}}),
     );
     const {vm} = await mountPage();
-    vm.defaultPolicy = {id: 2, label: 'Managers'};
+    vm.defaultChoice = {id: 2, label: 'Managers'};
     vm.onSaveDefault();
     await flushPromises();
     expect(mockRequest).toHaveBeenLastCalledWith({
@@ -185,7 +185,7 @@ describe('orangehrmWfoPlugin/pages/Policies.vue default policy', () => {
     mockRequest.mockResolvedValue(
       saved({set: false, exempt: false, policy: null}),
     );
-    vm.defaultPolicy = null;
+    vm.defaultChoice = null;
     vm.onSaveDefault();
     await flushPromises();
     expect(mockRequest).toHaveBeenLastCalledWith({
@@ -193,5 +193,28 @@ describe('orangehrmWfoPlugin/pages/Policies.vue default policy', () => {
       data: {policyId: null, exempt: false},
     });
     expect(vm.savedDefaultPolicyId).toBe(null);
+    expect(vm.defaultLabel).toBe('wfo.none');
+  });
+
+  it('shows the saved default, marks it in the list, and closes the editor', async () => {
+    mockRequest.mockResolvedValue(
+      saved({set: true, exempt: false, policy: {id: 2, name: 'Managers'}}),
+    );
+    const {vm} = await mountPage();
+    vm.items = [
+      {id: 1, name: 'Standard', status: 'general.active'},
+      {id: 2, name: 'Managers', status: 'general.active'},
+    ];
+    vm.onEditDefault();
+    expect(vm.isEditingDefault).toBe(true);
+    vm.defaultChoice = {id: 2, label: 'Managers'};
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(vm.isEditingDefault).toBe(false);
+    expect(vm.defaultLabel).toBe('Managers');
+    expect(vm.tableItems.map((item: {status: string}) => item.status)).toEqual([
+      'general.active',
+      'general.active · wfo.default',
+    ]);
   });
 });

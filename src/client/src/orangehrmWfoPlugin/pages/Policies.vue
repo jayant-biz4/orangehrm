@@ -25,12 +25,37 @@
         {{ $t('wfo.default_policy') }}
       </oxd-text>
       <oxd-divider />
-      <oxd-form :loading="isSavingDefault" @submit-valid="onSaveDefault">
+      <div v-if="!isEditingDefault" class="wfo-default-view">
+        <div>
+          <oxd-text tag="p" class="wfo-default-label">
+            {{ $t('wfo.current_default_policy') }}
+          </oxd-text>
+          <oxd-text tag="p" class="wfo-default-value">
+            {{ defaultLabel }}
+          </oxd-text>
+          <oxd-text tag="p" class="wfo-hint">
+            {{
+              $t(
+                defaultPolicy
+                  ? 'wfo.default_policy_hint'
+                  : 'wfo.default_policy_none_hint',
+              )
+            }}
+          </oxd-text>
+        </div>
+        <oxd-button
+          :label="$t('general.edit')"
+          display-type="ghost"
+          icon-name="pencil-fill"
+          @click="onEditDefault"
+        />
+      </div>
+      <oxd-form v-else :loading="isSavingDefault" @submit-valid="onSaveDefault">
         <oxd-form-row>
           <oxd-grid :cols="3" class="orangehrm-full-width-grid">
             <oxd-grid-item>
               <oxd-input-field
-                v-model="defaultPolicy"
+                v-model="defaultChoice"
                 type="select"
                 :label="$t('wfo.default_policy')"
                 :options="defaultOptions"
@@ -38,11 +63,22 @@
             </oxd-grid-item>
           </oxd-grid>
           <oxd-text tag="p" class="wfo-hint">
-            {{ $t('wfo.default_policy_hint') }}
+            {{
+              $t(
+                defaultChoice
+                  ? 'wfo.default_policy_hint'
+                  : 'wfo.default_policy_none_hint',
+              )
+            }}
           </oxd-text>
         </oxd-form-row>
         <oxd-divider />
         <oxd-form-actions>
+          <oxd-button
+            display-type="ghost"
+            :label="$t('general.cancel')"
+            @click="isEditingDefault = false"
+          />
           <submit-button />
         </oxd-form-actions>
       </oxd-form>
@@ -67,7 +103,7 @@
         <oxd-card-table
           v-model:selected="checkedItems"
           :headers="headers"
-          :items="items"
+          :items="tableItems"
           :selectable="true"
           :clickable="false"
           :loading="isLoading"
@@ -290,8 +326,11 @@ export default {
 
   data() {
     return {
-      // {id, label} (EXEMPT for Exempt), or null for none
+      // The saved default: {id, label} (EXEMPT for Exempt), or null for none
       defaultPolicy: null,
+      // The choice being edited
+      defaultChoice: null,
+      isEditingDefault: false,
       // Policy id of the saved default, to explain a refused deactivate or delete
       savedDefaultPolicyId: null,
       isSavingDefault: false,
@@ -399,6 +438,19 @@ export default {
   },
 
   computed: {
+    defaultLabel() {
+      return this.defaultPolicy?.label ?? this.$t('wfo.none');
+    },
+    // The list, with the default policy marked
+    tableItems() {
+      return this.items.map((item) => ({
+        ...item,
+        status:
+          item.id === this.savedDefaultPolicyId
+            ? `${item.status} · ${this.$t('wfo.default')}`
+            : item.status,
+      }));
+    },
     defaultOptions() {
       return withExempt(
         this.items
@@ -442,8 +494,12 @@ export default {
           : null;
       }
     },
+    onEditDefault() {
+      this.defaultChoice = this.defaultPolicy;
+      this.isEditingDefault = true;
+    },
     onSaveDefault() {
-      const id = this.defaultPolicy?.id ?? null;
+      const id = this.defaultChoice?.id ?? null;
       this.isSavingDefault = true;
       this.defaultHttp
         .request({
@@ -455,6 +511,7 @@ export default {
         })
         .then(({data}) => {
           this.setDefault(data.data);
+          this.isEditingDefault = false;
           this.$toast.saveSuccess();
         })
         .catch((error) => {

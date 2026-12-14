@@ -31,3 +31,18 @@
   border-left: 4px solid $oxd-feedback-danger-color;
   background-color: $oxd-background-pastel-white-color;
 }
+.wfo-default-view {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.wfo-default-label {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+.wfo-default-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: $oxd-primary-one-color;
+}
