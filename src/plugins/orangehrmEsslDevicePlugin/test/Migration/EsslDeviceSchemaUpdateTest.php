@@ -216,6 +216,16 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         $this->assertEquals(1, $connection->fetchOne('SELECT COUNT(*) FROM ohrm_api_permission WHERE api_name = ?', [SchemaUpdate::API_NAME]));
     }
 
+    public function testPermissionAlreadyRenamedIsLeftAlone(): void
+    {
+        $connection = $this->getConnection();
+        (new SchemaUpdate($connection))->apply();
+        $connection->executeStatement("DELETE FROM ohrm_data_group WHERE name = 'apiv2_attendance_device_import' AND id NOT IN (SELECT data_group_id FROM ohrm_api_permission)");
+        (new SchemaUpdate($connection))->apply();
+
+        $this->assertEquals(1, $connection->fetchOne('SELECT COUNT(*) FROM ohrm_api_permission WHERE api_name = ?', [SchemaUpdate::API_NAME]));
+    }
+
     public function testPermissionInsertedOnAFreshDatabase(): void
     {
         $connection = $this->getConnection();
@@ -229,6 +239,7 @@ class EsslDeviceSchemaUpdateTest extends TestCase
              JOIN ohrm_data_group dataGroup ON dataGroup.id = apiPermission.data_group_id
              WHERE dataGroup.name = 'apiv2_attendance_device_import'"
         );
+        $connection->executeStatement('DELETE FROM ohrm_api_permission WHERE api_name IN (?, ?)', [SchemaUpdate::OLD_API_NAME, SchemaUpdate::API_NAME]);
         $connection->executeStatement("DELETE FROM ohrm_data_group WHERE name = 'apiv2_attendance_device_import'");
         if ($connection->fetchOne("SELECT id FROM ohrm_user_role WHERE name = 'Admin'") === false) {
             $connection->insert('ohrm_user_role', ['name' => 'Admin', 'display_name' => 'Admin', 'is_assignable' => 1, 'is_predefined' => 1]);

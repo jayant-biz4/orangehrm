@@ -120,15 +120,23 @@ class SchemaUpdate
      */
     private function applyApiPermission(): void
     {
-        $exists = $this->connection->fetchOne('SELECT id FROM ohrm_data_group WHERE name = ?', [self::API_DATA_GROUP]);
-        if ($exists === false) {
-            (new DataGroupHelper($this->connection))->insertApiPermissions(__DIR__ . '/permission/api.yaml');
+        $countByName = fn (string $name) => (int)$this->connection->fetchOne(
+            'SELECT COUNT(*) FROM ohrm_api_permission WHERE api_name = ?',
+            [$name]
+        );
+        if ($countByName(self::API_NAME) > 0) {
             return;
         }
-        $this->connection->executeStatement(
-            'UPDATE ohrm_api_permission SET api_name = :new WHERE api_name = :old',
-            ['new' => self::API_NAME, 'old' => self::OLD_API_NAME]
-        );
+        if ($countByName(self::OLD_API_NAME) > 0) {
+            $this->connection->executeStatement(
+                'UPDATE ohrm_api_permission SET api_name = :new WHERE api_name = :old',
+                ['new' => self::API_NAME, 'old' => self::OLD_API_NAME]
+            );
+            return;
+        }
+        if ($this->connection->fetchOne('SELECT id FROM ohrm_data_group WHERE name = ?', [self::API_DATA_GROUP]) === false) {
+            (new DataGroupHelper($this->connection))->insertApiPermissions(__DIR__ . '/permission/api.yaml');
+        }
     }
 
     private function insertModule(): void
