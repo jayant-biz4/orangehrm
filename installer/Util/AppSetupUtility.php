@@ -92,6 +92,8 @@ class AppSetupUtility
             \OrangeHRM\Installer\Migration\Fork\AttendanceSources\Migration::class,
             // Fork patch, see docs/fork-essl-device.md (after AttendanceSources: it needs the source tables)
             \OrangeHRM\Installer\Migration\Fork\EsslDevice\Migration::class,
+            // Fork patch, see docs/fork-attendance-sources.md (Teams bot)
+            \OrangeHRM\Installer\Migration\Fork\TeamsBot\Migration::class,
         ],
     ];
 
