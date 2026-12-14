@@ -18,6 +18,7 @@
  */
 
 use OrangeHRM\Attendance\Command\AttendanceSourcesSchemaCommand;
+use OrangeHRM\Attendance\Command\AttendanceSourcesSetupCommand;
 use OrangeHRM\Attendance\Service\AttendanceService;
 use OrangeHRM\Attendance\Service\AttendanceSourceService;
 use OrangeHRM\Attendance\Subscriber\AttendanceSourceModuleStatusSubscriber;
@@ -52,5 +53,6 @@ class AttendancePluginConfiguration implements PluginConfigurationInterface, Con
     public function registerCommands(Console $console): void
     {
         $console->add(new AttendanceSourcesSchemaCommand());
+        $console->add(new AttendanceSourcesSetupCommand());
     }
 }
