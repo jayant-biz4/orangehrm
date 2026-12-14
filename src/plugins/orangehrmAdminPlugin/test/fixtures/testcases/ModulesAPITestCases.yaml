@@ -15,7 +15,9 @@ GetAll:
       mobile: false,
       directory: true,
       claim: true,
-      buzz: true
+      buzz: true,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'unexpected param':
@@ -41,7 +43,9 @@ Update:
       mobile: false,
       directory: false,
       claim: false,
-      buzz: false
+      buzz: false,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'all modules enabled':
@@ -61,7 +65,9 @@ Update:
       mobile: true,
       directory: true,
       claim: false,
-      buzz: false
+      buzz: false,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'all modules disabled':
@@ -102,7 +108,9 @@ Update:
       mobile: false,
       directory: false,
       claim: false,
-      buzz: false
+      buzz: false,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'not submitting pim module':
@@ -122,7 +130,9 @@ Update:
       mobile: false,
       directory: false,
       claim: false,
-      buzz: false
+      buzz: false,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'not submitting any not required module':
@@ -170,7 +180,9 @@ Update:
       mobile: false,
       directory: false,
       claim: true,
-      buzz: false
+      buzz: false,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'submitting with invalid data for claim module':
@@ -210,7 +222,9 @@ Update:
       mobile: true,
       directory: true,
       claim: true,
-      buzz: true
+      buzz: true,
+      esslDevice: true,
+      teamsBot: true
     }
 
   'disable buzz module':
@@ -242,5 +256,57 @@ Update:
       mobile: true,
       directory: true,
       claim: true,
-      buzz: false
+      buzz: false,
+      esslDevice: true,
+      teamsBot: true
     }
+
+  # Fork patch (attendance sources)
+  'disable eSSL device module, Teams bot key missing':
+    userId: 1
+    services:
+      core.menu_service: OrangeHRM\Core\Service\MenuService
+      oauth.oauth_service: OrangeHRM\OAuth\Service\OAuthService
+    body: { leave: true, time: true, recruitment: true, performance: true, maintenance: false, mobile: false, directory: true, claim: true, buzz: true, esslDevice: false }
+    data: {
+      admin: true,
+      pim: true,
+      leave: true,
+      time: true,
+      recruitment: true,
+      performance: true,
+      maintenance: false,
+      mobile: false,
+      directory: true,
+      claim: true,
+      buzz: true,
+      esslDevice: false,
+      teamsBot: true
+    }
+
+  'disable Teams bot module':
+    userId: 1
+    services:
+      core.menu_service: OrangeHRM\Core\Service\MenuService
+      oauth.oauth_service: OrangeHRM\OAuth\Service\OAuthService
+    body: { leave: true, time: true, recruitment: true, performance: true, maintenance: false, mobile: false, directory: true, claim: true, buzz: true, esslDevice: true, teamsBot: false }
+    data: {
+      admin: true,
+      pim: true,
+      leave: true,
+      time: true,
+      recruitment: true,
+      performance: true,
+      maintenance: false,
+      mobile: false,
+      directory: true,
+      claim: true,
+      buzz: true,
+      esslDevice: true,
+      teamsBot: false
+    }
+
+  'invalid eSSL device value':
+    userId: 1
+    body: { leave: true, time: true, recruitment: true, performance: true, maintenance: false, mobile: false, directory: true, esslDevice: 'yes' }
+    invalidOnly: [ esslDevice ]

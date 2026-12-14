@@ -20,12 +20,15 @@
 namespace OrangeHRM\Tests\Admin\Api;
 
 use OrangeHRM\Admin\Api\ModulesAPI;
+use OrangeHRM\Core\Event\ModuleEvent;
+use OrangeHRM\Core\Event\ModuleStatusChange;
 use OrangeHRM\Entity\OAuthClient;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Tests\Util\EndpointIntegrationTestCase;
 use OrangeHRM\Tests\Util\Integration\TestCaseParams;
 use OrangeHRM\Tests\Util\Mock\MockAuthUser;
 use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Framework\Event\EventDispatcher;
 
 /**
  * @group Admin
@@ -84,6 +87,38 @@ class ModulesAPITest extends EndpointIntegrationTestCase
     public function dataProviderForTestUpdate(): array
     {
         return $this->getTestCases('ModulesAPITestCases.yaml', 'Update');
+    }
+
+    /**
+     * Fork patch (attendance sources): switching the eSSL device module off fires the module status event (the
+     * attendance source status log listens to it); the missing Teams bot key changes nothing
+     */
+    public function testUpdateEsslDeviceDispatchesStatusChange(): void
+    {
+        $this->populateFixtures('ModulesAPI.yaml');
+        $dispatcher = new EventDispatcher();
+        $changed = [];
+        $dispatcher->addListener(
+            ModuleEvent::MODULE_STATUS_CHANGE,
+            function (ModuleStatusChange $change) use (&$changed) {
+                $changed[$change->getCurrentModule()->getName()] = $change->getCurrentModule()->getStatus();
+            }
+        );
+        $authUser = $this->getMockBuilder(MockAuthUser::class)
+            ->onlyMethods(['getUserId', 'getEmpNumber', 'removeAttribute', 'getAttribute'])
+            ->disableOriginalConstructor()
+            ->getMock();
+        $authUser->method('getAttribute')->willReturn([]);
+        $this->createKernelWithMockServices([
+            Services::AUTH_USER => $authUser,
+            Services::EVENT_DISPATCHER => $dispatcher,
+        ]);
+        $testCaseParams = $this->getTestCases('ModulesAPITestCases.yaml', 'Update')
+            ['disable eSSL device module, Teams bot key missing'][0];
+        $this->registerServices($testCaseParams);
+        $api = $this->getApiEndpointMock(ModulesAPI::class, $testCaseParams);
+        $api->update();
+        $this->assertEquals(['essl_device' => false], $changed);
     }
 
     public function testCreate(): void
