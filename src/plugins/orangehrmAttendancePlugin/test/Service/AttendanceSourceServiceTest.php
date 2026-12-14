@@ -37,7 +37,9 @@ class AttendanceSourceServiceTest extends TestCase
     protected function setUp(): void
     {
         $connection = $this->getEntityManager()->getConnection();
-        (new SchemaUpdate($connection))->apply();
+        foreach (SchemaUpdate::BUILT_IN_SOURCES as $key) {
+            SchemaUpdate::insertSource($connection, $key, null, false);
+        }
         SchemaUpdate::insertSource($connection, 'essl', 'essl_device', true);
         SchemaUpdate::insertSource($connection, 'orphan', null, false);
         $connection->delete('ohrm_module', ['name' => 'essl_device']);

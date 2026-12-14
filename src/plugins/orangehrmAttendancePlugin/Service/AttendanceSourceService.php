@@ -101,6 +101,16 @@ class AttendanceSourceService
             : self::DEFAULT_DAY_START;
     }
 
+    /**
+     * A plugin source that proves office presence (e.g. the eSSL device): its punches must come only through the
+     * plugin, never through the generic punch endpoints
+     */
+    public function isPluginOfficePresenceSource(string $key): bool
+    {
+        $source = $this->getAttendanceSourceDao()->getSourceByKey($key);
+        return $source instanceof AttendanceSource && $source->getModuleName() !== null && $source->isOfficePresence();
+    }
+
     public function getSourceIdByKey(string $key): ?int
     {
         $source = $this->getAttendanceSourceDao()->getSourceByKey($key);

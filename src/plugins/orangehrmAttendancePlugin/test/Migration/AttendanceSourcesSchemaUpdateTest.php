@@ -37,6 +37,13 @@ class AttendanceSourcesSchemaUpdateTest extends TestCase
         TestDataService::populate(
             Config::get(Config::PLUGINS_DIR) . '/orangehrmAttendancePlugin/test/fixtures/AttendanceSourcesSchema.yml'
         );
+        // Other suites may empty the lang string groups the step writes to
+        $connection = $this->getEntityManager()->getConnection();
+        foreach (['attendance', 'admin'] as $group) {
+            if ($connection->fetchOne('SELECT id FROM ohrm_i18n_group WHERE name = ?', [$group]) === false) {
+                $connection->insert('ohrm_i18n_group', ['name' => $group, 'title' => ucfirst($group)]);
+            }
+        }
     }
 
     private function apply(): void

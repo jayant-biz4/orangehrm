@@ -27,6 +27,9 @@ use OrangeHRM\Attendance\Api\Model\AttendanceRecordModel;
 use OrangeHRM\Attendance\Api\ValidationRules\EmployeeDataGroupReadPermissionRule;
 use OrangeHRM\Attendance\Dto\AttendanceRecordSearchFilterParams;
 use OrangeHRM\Attendance\Exception\AttendanceServiceException;
+use OrangeHRM\Attendance\Source\PunchOrigin;
+use OrangeHRM\Attendance\Source\SourceChange;
+use OrangeHRM\Attendance\Source\SourceResolver;
 use OrangeHRM\Attendance\Traits\Service\AttendanceServiceTrait;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\CrudEndpoint;
@@ -295,6 +298,8 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
      */
     public function create(): EndpointResourceResult
     {
+        // Fork patch (attendance sources)
+        $origin = $this->getPunchOrigin();
         $this->beginTransaction();
         try {
             list($empNumber, $date, $time, $timezoneOffset, $timezoneName, $note) = $this->getCommonRequestParams();
@@ -327,7 +332,9 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
                 $timezoneName,
                 $note
             );
-            $attendanceRecord = $this->getAttendanceService()->getAttendanceDao()->savePunchRecord($attendanceRecord);
+            // Fork patch (attendance sources)
+            $attendanceRecord = $this->getAttendanceService()
+                ->savePunchRecord($attendanceRecord, new SourceChange($origin));
             $this->commitTransaction();
             return new EndpointResourceResult(AttendanceRecordModel::class, $attendanceRecord);
         } catch (AttendanceServiceException $e) {
@@ -630,6 +637,9 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
      */
     public function update(): EndpointResult
     {
+        // Fork patch (attendance sources): the punch out and its source are saved in one transaction
+        $origin = $this->getPunchOrigin();
+        $this->beginTransaction();
         try {
             list($empNumber, $date, $time, $timezoneOffset, $timezoneName, $note) = $this->getCommonRequestParams();
             $allowedWorkflowItems = $this->getUserRoleManager()->getAllowedActions(
@@ -665,11 +675,35 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
                 $timezoneName,
                 $note
             );
-            $attendanceRecord = $this->getAttendanceService()->getAttendanceDao()->savePunchRecord($lastPunchInRecord);
+            $attendanceRecord = $this->getAttendanceService()
+                ->savePunchRecord($lastPunchInRecord, new SourceChange(null, $origin));
+            $this->commitTransaction();
             return new EndpointResourceResult(AttendanceRecordModel::class, $attendanceRecord);
         } catch (AttendanceServiceException $e) {
+            $this->rollBackTransaction();
             throw $this->getBadRequestException($e->getMessage());
+        } catch (Exception $e) {
+            $this->rollBackTransaction();
+            throw $e;
         }
+    }
+
+    /**
+     * Fork patch (attendance sources): where this punch comes from. Clients of an office-presence plugin (the eSSL
+     * device) punch only through that plugin, and a disabled source can't punch.
+     * @throws ForbiddenException
+     */
+    protected function getPunchOrigin(): PunchOrigin
+    {
+        $sourceService = $this->getAttendanceService()->getAttendanceSourceService();
+        $origin = (new SourceResolver($sourceService))->resolve($this->getRequest()->getHttpRequest());
+        if ($sourceService->isPluginOfficePresenceSource($origin->getSourceKey())) {
+            throw $this->getForbiddenException('Punches from this client are not allowed here');
+        }
+        if (!$sourceService->isActive($origin->getSourceKey())) {
+            throw $this->getForbiddenException('This attendance source is disabled');
+        }
+        return $origin;
     }
 
     /**
