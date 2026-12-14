@@ -24,6 +24,8 @@ use OrangeHRM\Entity\Config;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\JobSpecificationAttachment;
 use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\JobTitleSubunit;
+use OrangeHRM\Entity\Subunit;
 use OrangeHRM\Entity\Kpi;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\UserRole;
@@ -48,6 +50,9 @@ class JobTitleAPITest extends EndpointIntegrationTestCase
             Config::class,
             JobTitle::class,
             UserRole::class,
+            // Fork patch (job title sub-units)
+            JobTitleSubunit::class,
+            Subunit::class,
         ]);
         $this->populateFixtures('JobTitleAPITest.yml');
     }

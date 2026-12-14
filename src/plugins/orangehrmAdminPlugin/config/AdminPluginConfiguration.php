@@ -18,6 +18,7 @@
  */
 
 use OrangeHRM\Admin\Command\DeliverWebhooksCommand;
+use OrangeHRM\Admin\Command\JobTitleSubunitsSchemaCommand;
 use OrangeHRM\Admin\Command\WebhookAllowlistCommand;
 use OrangeHRM\Admin\Command\WebhookSchemaCommand;
 use OrangeHRM\Admin\Service\CompanyStructureService;
@@ -86,6 +87,8 @@ class AdminPluginConfiguration implements
         $console->add(new DeliverWebhooksCommand());
         $console->add(new WebhookAllowlistCommand());
         $console->add(new WebhookSchemaCommand());
+        // Fork patch (job title sub-units)
+        $console->add(new JobTitleSubunitsSchemaCommand());
     }
 
     /**

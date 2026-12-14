@@ -10,6 +10,15 @@ JobTitle:
 JobSpecificationAttachment:
   - {id: 1, job_title_id: 1, file_name: 'Software architect spec', file_type: '.txt', file_size: 10, file_content: ''}
 
+Subunit:
+  - {id: 1, name: 'Organization', unitId: 'org', lft: 1, rgt: 6, level: 0}
+  - {id: 2, name: 'Sales', unitId: 'sales', lft: 2, rgt: 3, level: 1}
+  - {id: 3, name: 'Engineering', unitId: 'eng', lft: 4, rgt: 5, level: 1}
+
+JobTitleSubunit:
+  - {id: 1, job_title_id: 2, subunit_id: 2}
+  - {id: 2, job_title_id: 2, subunit_id: 3}
+
 Employee:
   - { empNumber: 1, firstName: 'Kayla', lastName: 'Abbey', middleName: 'T', employeeId: '0001', job_title_code: 1 }
 

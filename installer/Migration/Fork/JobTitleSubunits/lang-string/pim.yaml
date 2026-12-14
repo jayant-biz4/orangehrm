@@ -1,0 +1,4 @@
+langStrings:
+  -
+    value: 'This job title is not used in the selected sub unit'
+    unitId: job_title_not_in_sub_unit

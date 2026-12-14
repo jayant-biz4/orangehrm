@@ -19,9 +19,11 @@
 
 namespace OrangeHRM\Admin\Controller;
 
+use OrangeHRM\Admin\Service\JobTitleService;
 use OrangeHRM\Core\Controller\AbstractVueController;
 use OrangeHRM\Core\Vue\Component;
 use OrangeHRM\Core\Vue\Prop;
+use OrangeHRM\Entity\Employee;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Core\Traits\Service\ConfigServiceTrait;
 
@@ -34,6 +36,18 @@ class SaveJobTitleController extends AbstractVueController
         if ($request->attributes->has('id')) {
             $component = new Component('job-title-edit');
             $component->addProp(new Prop('job-title-id', Prop::TYPE_NUMBER, $request->attributes->getInt('id')));
+            // Fork patch (job title sub-units): current employees with the job title in a sub-unit it is not used in
+            $employees = (new JobTitleService())->getJobTitleSubunitDao()
+                ->getEmployeesOutsideSubunits($request->attributes->getInt('id'));
+            $component->addProp(new Prop(
+                'employees-outside-sub-units',
+                Prop::TYPE_ARRAY,
+                array_map(fn (Employee $employee) => [
+                    'empNumber' => $employee->getEmpNumber(),
+                    'name' => trim($employee->getFirstName() . ' ' . $employee->getLastName()),
+                    'subunitName' => $employee->getSubDivision()->getName(),
+                ], $employees)
+            ));
         } else {
             $component = new Component('job-title-save');
         }

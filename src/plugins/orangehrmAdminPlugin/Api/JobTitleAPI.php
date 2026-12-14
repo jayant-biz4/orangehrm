@@ -41,6 +41,7 @@ use OrangeHRM\Core\Api\V2\Validator\Rules\EntityUniquePropertyOption;
 use OrangeHRM\Core\Dto\Base64Attachment;
 use OrangeHRM\Entity\JobSpecificationAttachment;
 use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\Subunit;
 
 class JobTitleAPI extends Endpoint implements CrudEndpoint
 {
@@ -55,6 +56,8 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_SPECIFICATION = 'specification';
     public const PARAMETER_ACTIVE_ONLY = 'activeOnly';
     public const PARAMETER_CURRENT_JOB_SPECIFICATION = 'currentJobSpecification';
+    // Fork patch (job title sub-units)
+    public const PARAMETER_SUBUNIT_IDS = 'subunitIds';
 
     public const PARAM_RULE_TITLE_MAX_LENGTH = 100;
     public const PARAM_RULE_DESCRIPTION_MAX_LENGTH = 400;
@@ -99,7 +102,11 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
      *                 property="data",
      *                 ref="#/components/schemas/Admin-JobTitleModel"
      *             ),
-     *             @OA\Property(property="meta", type="object")
+     *             @OA\Property(property="meta", type="object",
+     *                 @OA\Property(property="subunits", type="array", description="Fork patch: the sub-units the job title is used in; none means every sub-unit",
+     *                     @OA\Items(type="object", @OA\Property(property="id", type="integer"), @OA\Property(property="name", type="string"))
+     *                 )
+     *             )
      *         )
      *     ),
      *     @OA\Response(response="404", ref="#/components/responses/RecordNotFound")
@@ -115,7 +122,17 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
             throw new RecordNotFoundException();
         }
 
-        return new EndpointResourceResult(JobTitleModel::class, $jobTitle);
+        // Fork patch (job title sub-units). Readable by ESS users too, so no employee data here.
+        return new EndpointResourceResult(
+            JobTitleModel::class,
+            $jobTitle,
+            new ParameterBag([
+                'subunits' => array_map(
+                    fn (Subunit $subunit) => ['id' => $subunit->getId(), 'name' => $subunit->getName()],
+                    $this->getJobTitleService()->getJobTitleSubunitDao()->getSubunits($id)
+                ),
+            ])
+        );
     }
 
     /**
@@ -216,6 +233,7 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
      *             @OA\Property(property="title", type="string", maxLength=OrangeHRM\Admin\Api\JobTitleAPI::PARAM_RULE_TITLE_MAX_LENGTH),
      *             @OA\Property(property="description", type="string", default=null, maxLength=OrangeHRM\Admin\Api\JobTitleAPI::PARAM_RULE_DESCRIPTION_MAX_LENGTH),
      *             @OA\Property(property="note", type="string", default=null, maxLength=OrangeHRM\Admin\Api\JobTitleAPI::PARAM_RULE_NOTE_MAX_LENGTH),
+     *             @OA\Property(property="subunitIds", type="array", @OA\Items(type="integer"), description="Fork patch: the sub-units the job title is used in; empty for every sub-unit. Omit to keep them unchanged"),
      *             @OA\Property(property="specification", ref="#/components/schemas/Base64AttachmentOrNull"),
      *             required={"title"}
      *         )
@@ -244,7 +262,9 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
             $jobSpecification->setJobTitle($jobTitle);
         }
 
-        $jobTitle = $this->getJobTitleService()->saveJobTitle($jobTitle);
+        // Fork patch (job title sub-units)
+        $jobTitle = $this->getJobTitleService()->getJobTitleSubunitDao()
+            ->saveJobTitleWithSubunits($jobTitle, $this->getSubunitIds());
 
         return new EndpointResourceResult(JobTitleModel::class, $jobTitle);
     }
@@ -323,6 +343,20 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
     protected function getCommonBodyValidationRules(?EntityUniquePropertyOption $uniqueOption = null): array
     {
         return [
+            // Fork patch (job title sub-units)
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_SUBUNIT_IDS,
+                    new Rule(Rules::ARRAY_TYPE),
+                    new Rule(
+                        Rules::EACH,
+                        [new Rules\Composite\AllOf(
+                            new Rule(Rules::POSITIVE),
+                            new Rule(Rules::ENTITY_ID_EXISTS, [Subunit::class])
+                        )]
+                    )
+                )
+            ),
             $this->getValidationDecorator()->requiredParamRule(
                 new ParamRule(
                     self::PARAMETER_TITLE,
@@ -348,6 +382,16 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
                 true
             ),
         ];
+    }
+
+    /**
+     * Fork patch (job title sub-units)
+     * @return int[]|null null when not sent, to keep the job title's sub-units
+     */
+    private function getSubunitIds(): ?array
+    {
+        $subunitIds = $this->getRequestParams()->getArrayOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_SUBUNIT_IDS);
+        return $subunitIds === null ? null : array_map('intval', $subunitIds);
     }
 
     /**
@@ -392,6 +436,7 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
      *             @OA\Property(property="title", type="string", maxLength=OrangeHRM\Admin\Api\JobTitleAPI::PARAM_RULE_TITLE_MAX_LENGTH),
      *             @OA\Property(property="description", type="string", default=null, maxLength=OrangeHRM\Admin\Api\JobTitleAPI::PARAM_RULE_DESCRIPTION_MAX_LENGTH),
      *             @OA\Property(property="note", type="string", default=null, maxLength=OrangeHRM\Admin\Api\JobTitleAPI::PARAM_RULE_NOTE_MAX_LENGTH),
+     *             @OA\Property(property="subunitIds", type="array", @OA\Items(type="integer"), description="Fork patch: the sub-units the job title is used in; empty for every sub-unit. Omit to keep them unchanged"),
      *             @OA\Property(property="currentJobSpecification", type="string", enum=OrangeHRM\Admin\Api\JobTitleAPI::CURRENT_JOB_SPECIFICATION, default=null),
      *             @OA\Property(property="specification", ref="#/components/schemas/Base64AttachmentOrNull"),
      *             required={"title"}
@@ -451,7 +496,9 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
             $jobSpecification->setJobTitle($jobTitle);
         } // else self::JOB_SPECIFICATION_KEEP_CURRENT
 
-        $this->getJobTitleService()->saveJobTitle($jobTitle);
+        // Fork patch (job title sub-units)
+        $this->getJobTitleService()->getJobTitleSubunitDao()
+            ->saveJobTitleWithSubunits($jobTitle, $this->getSubunitIds());
 
         return new EndpointResourceResult(JobTitleModel::class, $jobTitle);
     }

@@ -45,6 +45,10 @@
             :rules="rules.description"
           />
         </oxd-form-row>
+        <!-- Fork patch (job title sub-units) -->
+        <oxd-form-row>
+          <job-title-subunits-input v-model="subunits" />
+        </oxd-form-row>
 
         <oxd-form-row>
           <oxd-input-field
@@ -96,6 +100,7 @@ import {
   maxFileSize,
 } from '@ohrm/core/util/validation/rules';
 import useServerValidation from '@/core/util/composable/useServerValidation';
+import JobTitleSubunitsInput from '@/orangehrmAdminPlugin/components/JobTitleSubunitsInput';
 
 const initialJobTitle = {
   title: '',
@@ -105,6 +110,9 @@ const initialJobTitle = {
 };
 
 export default {
+  components: {
+    'job-title-subunits-input': JobTitleSubunitsInput,
+  },
   props: {
     allowedFileTypes: {
       type: Array,
@@ -141,6 +149,7 @@ export default {
     return {
       isLoading: false,
       jobTitle: {...initialJobTitle},
+      subunits: [],
       rules: {
         title: [
           required,
@@ -172,6 +181,7 @@ export default {
       this.http
         .create({
           ...this.jobTitle,
+          subunitIds: this.subunits.map((subunit) => subunit.id),
         })
         .then(() => {
           return this.$toast.saveSuccess();

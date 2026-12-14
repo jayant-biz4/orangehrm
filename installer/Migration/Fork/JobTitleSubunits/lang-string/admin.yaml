@@ -1,0 +1,10 @@
+langStrings:
+  -
+    value: 'Leave empty to use this job title in every sub unit.'
+    unitId: job_title_sub_units_hint
+  -
+    value: 'Employees with this job title in other sub units'
+    unitId: employees_in_other_sub_units
+  -
+    value: 'They keep their job details, but a new job title or sub unit must be an allowed pair. Update them in PIM.'
+    unitId: employees_in_other_sub_units_hint

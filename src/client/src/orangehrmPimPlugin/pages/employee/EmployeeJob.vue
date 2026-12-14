@@ -40,13 +40,24 @@
                 :disabled="!hasUpdatePermissions"
               />
             </oxd-grid-item>
+            <!-- Fork patch (job title sub-units): sub unit first, then its job titles -->
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="job.subunitId"
+                type="select"
+                :label="$t('general.sub_unit')"
+                :options="subunits"
+                :disabled="!hasUpdatePermissions"
+              />
+            </oxd-grid-item>
             <oxd-grid-item>
               <oxd-input-field
                 v-model="job.jobTitleId"
                 type="select"
                 :label="$t('general.job_title')"
-                :options="normalizedJobTitles"
-                :disabled="!hasUpdatePermissions"
+                :options="jobTitleOptions"
+                :rules="rules.jobTitleId"
+                :disabled="!hasUpdatePermissions || !job.subunitId"
               />
             </oxd-grid-item>
             <oxd-grid-item>
@@ -61,15 +72,6 @@
                 type="select"
                 :label="$t('general.job_category')"
                 :options="jobCategories"
-                :disabled="!hasUpdatePermissions"
-              />
-            </oxd-grid-item>
-            <oxd-grid-item>
-              <oxd-input-field
-                v-model="job.subunitId"
-                type="select"
-                :label="$t('general.sub_unit')"
-                :options="subunits"
                 :disabled="!hasUpdatePermissions"
               />
             </oxd-grid-item>
@@ -256,6 +258,11 @@ export default {
       type: Array,
       default: () => [],
     },
+    // Fork patch (job title sub-units): job title id => allowed sub-unit ids, for job titles not used everywhere
+    jobTitleSubunits: {
+      type: Object,
+      default: () => ({}),
+    },
     employmentStatuses: {
       type: Array,
       default: () => [],
@@ -298,7 +305,21 @@ export default {
       contract: {...contractDetailsModel},
       termination: null,
       showTerminateModal: false,
+      // Fork patch (job title sub-units): the saved pair, which may stay even if not allowed
+      savedPair: {jobTitleId: null, subunitId: null},
       rules: {
+        jobTitleId: [
+          (v) => {
+            const jobTitleId = v?.id ?? null;
+            const subunitId = this.job.subunitId?.id ?? null;
+            return (
+              this.isAllowedPair(jobTitleId, subunitId) ||
+              (jobTitleId === this.savedPair.jobTitleId &&
+                subunitId === this.savedPair.subunitId) ||
+              this.$t('pim.job_title_not_in_sub_unit')
+            );
+          },
+        ],
         joinedDate: [validDateFormat(this.userDateFormat)],
         startDate: [validDateFormat(this.userDateFormat)],
         endDate: [
@@ -336,6 +357,15 @@ export default {
     hasUpdatePermissions() {
       return this.$can.update(`job_details`);
     },
+    // Fork patch (job title sub-units): job titles used in the chosen sub-unit, and the chosen one
+    jobTitleOptions() {
+      const subunitId = this.job.subunitId?.id ?? null;
+      return this.normalizedJobTitles.filter(
+        (jobTitle) =>
+          jobTitle.id === this.job.jobTitleId?.id ||
+          (subunitId !== null && this.isAllowedPair(jobTitle.id, subunitId)),
+      );
+    },
     normalizedJobTitles() {
       return this.jobTitles.map((jobTitle) => {
         return {
@@ -355,6 +385,13 @@ export default {
     },
     formattedFileSize() {
       return Math.round((this.maxFileSize / (1024 * 1024)) * 100) / 100;
+    },
+  },
+
+  // Fork patch (job title sub-units)
+  watch: {
+    'job.subunitId'(subunit) {
+      this.onSubunitChanged(subunit);
     },
   },
 
@@ -468,6 +505,28 @@ export default {
       }
     },
 
+    // Fork patch (job title sub-units): a new sub-unit clears a job title not used there
+    onSubunitChanged(subunit) {
+      const jobTitleId = this.job.jobTitleId?.id ?? null;
+      const subunitId = subunit?.id ?? null;
+      if (
+        jobTitleId !== null &&
+        !this.isAllowedPair(jobTitleId, subunitId) &&
+        !(
+          jobTitleId === this.savedPair.jobTitleId &&
+          subunitId === this.savedPair.subunitId
+        )
+      ) {
+        this.job.jobTitleId = null;
+      }
+    },
+
+    isAllowedPair(jobTitleId, subunitId) {
+      if (!jobTitleId || !subunitId) return true;
+      const allowed = this.jobTitleSubunits[jobTitleId];
+      return !allowed || allowed.includes(subunitId);
+    },
+
     updateJobModel(response) {
       const {data} = response.data;
       this.job.joinedDate = data.joinedDate;
@@ -487,6 +546,10 @@ export default {
         (item) => item.id === data.location?.id,
       );
       this.termination = data.employeeTerminationRecord;
+      this.savedPair = {
+        jobTitleId: data.jobTitle?.id ?? null,
+        subunitId: data.subunit?.id ?? null,
+      };
     },
   },
 };
