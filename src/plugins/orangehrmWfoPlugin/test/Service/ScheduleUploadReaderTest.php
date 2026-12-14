@@ -22,6 +22,10 @@ namespace OrangeHRM\Tests\Wfo\Service;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Tests\Util\TestCase;
 use OrangeHRM\Wfo\Service\ScheduleUploadReader;
+use OrangeHRM\Wfo\Service\WfoLibraries;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
+use ZipArchive;
 
 /**
  * @group Wfo
@@ -92,5 +96,69 @@ class ScheduleUploadReaderTest extends TestCase
         $this->assertSame(['Tue', 'Thu'], $reader->parseWeekdays('Tue,Thu'));
         $this->assertSame(['Mon', 'Wed'], $reader->parseWeekdays(' monday; WED /mon '));
         $this->assertNull($reader->parseWeekdays('Tue, Funday'));
+    }
+
+    /**
+     * @param array<int, array<int, mixed>> $rows
+     */
+    private function xlsx(array $rows): string
+    {
+        WfoLibraries::load();
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray($rows, null, 'A1', true);
+        $stream = fopen('php://temp', 'r+');
+        (new XlsxWriter($spreadsheet))->save($stream);
+        rewind($stream);
+        return stream_get_contents($stream);
+    }
+
+    public function testReadsXlsxNumbersDatesAndFormulaValues(): void
+    {
+        $content = $this->xlsx([
+            ['Employee Id', 'Weekdays', 'Effective from', 'Client'],
+            [1250, 'Tue,Thu', 46377, null],
+            [],
+            ['E2', 'Mon', '21-12-2026', '=CONCAT("Ac","me")'],
+        ]);
+        $rows = (new ScheduleUploadReader())->read('plan.XLSX', $content);
+        $this->assertEquals([2, 4], array_keys($rows));
+        $this->assertSame('1250', $rows[2]['employeeId']);
+        $this->assertSame('46377', $rows[2]['effectiveFrom']);
+        $this->assertSame('2026-12-21', (new ScheduleUploadReader())->parseDate($rows[2]['effectiveFrom'])->format('Y-m-d'));
+        $this->assertSame('21-12-2026', $rows[4]['effectiveFrom']);
+        // A formula gives the value saved in the file
+        $this->assertSame('Acme', $rows[4]['client']);
+    }
+
+    public function testRefusesBadXlsx(): void
+    {
+        $reader = new ScheduleUploadReader();
+        $this->assertSame(
+            'The file is not a valid .xlsx file',
+            $this->fileError(fn () => $reader->read('plan.xlsx', 'not a zip'))
+        );
+        $this->assertSame('Upload a .xlsx or .csv file', $this->fileError(fn () => $reader->read('plan.ods', 'x')));
+        $this->assertSame(
+            'A file can have at most 2000 rows',
+            $this->fileError(fn () => $reader->read('plan.xlsx', $this->xlsx(
+                array_merge([['Employee Id']], array_fill(0, 2001, ['E1']))
+            )))
+        );
+    }
+
+    public function testRefusesAZipBomb(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'wfo-test-');
+        $zip = new ZipArchive();
+        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->addFromString('xl/worksheets/sheet1.xml', str_repeat(' ', ScheduleUploadReader::MAX_XLSX_UNPACKED_BYTES + 1));
+        $zip->close();
+        $content = file_get_contents($path);
+        unlink($path);
+        $this->assertLessThan(1024 * 1024, strlen($content));
+        $this->assertSame(
+            'The file is too large once unpacked',
+            $this->fileError(fn () => (new ScheduleUploadReader())->read('plan.xlsx', $content))
+        );
     }
 }

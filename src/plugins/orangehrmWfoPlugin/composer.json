@@ -1,0 +1,17 @@
+{
+    "name": "biz4/orangehrm-wfo-plugin",
+    "description": "Fork patch (WFO): libraries used only by the WFO plugin. Install with `composer install --no-dev` in this folder; the main OrangeHRM composer.json does not include them.",
+    "type": "library",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.2",
+        "phpoffice/phpspreadsheet": "^3"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.36"
+        },
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

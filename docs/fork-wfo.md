@@ -64,6 +64,11 @@ silently make the employee Exempt).
 3. `php bin/console cache:clear`.
 4. Install a fresh `src/vendor` (a `git pull` + `composer install` can skip packages) and rebuild the
    frontend (`yarn build` in `src/client`).
+   **WFO libraries:** the plugin has its own `composer.json` (PhpSpreadsheet, for the schedule upload),
+   kept out of OrangeHRM's main one. Run `composer install --no-dev` in `src/plugins/orangehrmWfoPlugin`
+   (as `www-data`). It needs the PHP `mbstring` extension: production lacks it, so install
+   `php8.2-mbstring` and reload `php8.2-fpm` first. Without these libraries only the upload and its
+   template fail; the rest of the application is unaffected.
 5. Enable the module (Admin -> Configuration -> Modules) with a **future** go-live date
    (`wfo.go_live_date`), then an Admin creates the first HR rule (bootstrap) and HR takes over.
 6. Menus are cached per session: users see the WFO menu after logging in again.
@@ -91,13 +96,16 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   later. History marks it `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
   (pre-filled with the default; `"source": "add_employee"`). No WFO field appears in PIM after creation;
   later changes are made in WFO > Employee Policies. Edits to existing employees assign nothing.
-- Schedule upload (WFO > Schedules, `WfoHr` only): a .csv (at most 2 MB, 2,000 rows) with columns Employee
+- Schedule upload (WFO > Schedules, `WfoHr` only): a .xlsx (first sheet; formulas are not calculated, their
+  saved value is used; zip-bomb guard of 20 MB unpacked) or .csv (at most 2 MB, 2,000 rows) with columns Employee
   Id, Policy (name or `Exempt`), Weekdays, Client, Client from, Client to, Effective from. `POST
   /api/v2/wfo/schedule-uploads` checks every row by running it through the assignment, schedule and posting
   services in a transaction that is rolled back; the file waits in the cache for an hour, for its uploader
   only. `PUT` checks every row again and saves each valid row (all or nothing per row); with rows in error it
   needs `saveValidRows: true`. Each change is audited as usual, plus one `schedule_upload` / `UPLOAD` entry.
-  Not yet: .xlsx, and the block start column (block plans come later).
+  The template (`/wfo/export/schedule-template.xlsx`, WfoHr checked in the controller) has text-formatted
+  columns and a Policy dropdown of the active policies and Exempt.
+  Not yet: the block start column (block plans come later).
 - Bulk assign is one-time: each run is stored (`ohrm_wfo_bulk_assignment`, its skips, and
   `ohrm_wfo_history.bulk_assignment_id`) and listed on Bulk Assignments; it is not a standing rule.
 - WFO data of a purged employee is destroyed and included in the GDPR access export

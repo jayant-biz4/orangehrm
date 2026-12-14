@@ -17,17 +17,6 @@
 
 // Fork patch (WFO): schedule upload helpers
 
-// Same as ScheduleUploadReader::HEADERS on the server
-export const TEMPLATE_HEADERS = [
-  'Employee Id',
-  'Policy',
-  'Weekdays',
-  'Client',
-  'Client from',
-  'Client to',
-  'Effective from',
-];
-
 export interface UploadRow {
   errors: string[];
   saved: boolean;
@@ -44,9 +33,3 @@ export const countUploadRows = (
     saved: {saved, failed: rows.length - saved},
   };
 };
-
-// UTF-8 byte order mark, so Excel opens the file as UTF-8
-const BOM = String.fromCharCode(0xfeff);
-
-export const templateCsv = (headers: string[]): string =>
-  BOM + headers.join(',') + '\r\n';

@@ -26,6 +26,7 @@ use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Wfo\Service\ScheduleUploadService;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
@@ -165,5 +166,28 @@ CSV;
         $this->assertNull($result['uploadId']);
         $this->assertSame("Unknown column 'name'. Use the template's columns", $result['fileError']);
         $this->assertSame([], $result['rows']);
+    }
+
+    public function testTemplateHasTheColumnsAndAPolicyList(): void
+    {
+        $content = (new ScheduleUploadService())->getTemplate();
+        $path = tempnam(sys_get_temp_dir(), 'wfo-test-');
+        file_put_contents($path, $content);
+        $spreadsheet = IOFactory::load($path);
+        unlink($path);
+        $sheet = $spreadsheet->getSheetByName('Schedules');
+        $this->assertSame(
+            ['Employee Id', 'Policy', 'Weekdays', 'Client', 'Client from', 'Client to', 'Effective from'],
+            $sheet->rangeToArray('A1:G1')[0]
+        );
+        $this->assertSame(
+            ['Managers', 'Monthly flex', 'Standard', 'Exempt'],
+            array_column($spreadsheet->getSheetByName('Policies')->rangeToArray('A2:A5'), 0)
+        );
+        $this->assertSame('Policies!$A$2:$A$5', $sheet->getCell('B2')->getDataValidation()->getFormula1());
+
+        // The template itself is a valid upload with no rows
+        $result = (new ScheduleUploadService())->upload('wfo-schedule-template.xlsx', $content);
+        $this->assertSame('The file has no rows', $result['fileError']);
     }
 }

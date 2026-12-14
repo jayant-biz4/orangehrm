@@ -16,11 +16,7 @@
  */
 
 // Fork patch (WFO)
-import {
-  TEMPLATE_HEADERS,
-  countUploadRows,
-  templateCsv,
-} from '../scheduleUpload';
+import {countUploadRows} from '../scheduleUpload';
 
 describe('orangehrmWfoPlugin/util/scheduleUpload', () => {
   it('counts valid, error and saved rows', () => {
@@ -35,11 +31,5 @@ describe('orangehrmWfoPlugin/util/scheduleUpload', () => {
       errors: 1,
       saved: {saved: 2, failed: 2},
     });
-  });
-
-  it('builds a template Excel opens as UTF-8', () => {
-    expect(templateCsv(TEMPLATE_HEADERS)).toBe(
-      '\uFEFFEmployee Id,Policy,Weekdays,Client,Client from,Client to,Effective from\r\n',
-    );
   });
 });

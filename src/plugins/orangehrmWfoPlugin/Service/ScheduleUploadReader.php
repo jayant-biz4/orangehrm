@@ -22,6 +22,12 @@ namespace OrangeHRM\Wfo\Service;
 use DateTime;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
+use Throwable;
+use ZipArchive;
 
 /**
  * Fork patch (WFO)
@@ -50,6 +56,10 @@ class ScheduleUploadReader
         'Effective from' => self::COLUMN_EFFECTIVE_FROM,
     ];
     public const MAX_ROWS = 2000;
+    // Zip-bomb guard: the unpacked size of the sheets and shared strings
+    public const MAX_XLSX_UNPACKED_BYTES = 20 * 1024 * 1024;
+    public const EXTENSION_CSV = 'csv';
+    public const EXTENSION_XLSX = 'xlsx';
     public const MAX_CELL_LENGTH = 255;
 
     private const WEEKDAYS = [
@@ -63,6 +73,115 @@ class ScheduleUploadReader
     ];
     // Day 0 of Excel's date serial numbers (with its 1900 leap-year bug)
     private const EXCEL_EPOCH = '1899-12-30';
+
+    /**
+     * Reads a .csv or .xlsx file, by its name's extension
+     * @return array<int, array<string, string>> see readCsv()
+     * @throws InvalidParamException
+     */
+    public function read(string $fileName, string $content): array
+    {
+        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        if ($extension === self::EXTENSION_XLSX) {
+            return $this->readXlsx($content);
+        }
+        if ($extension === self::EXTENSION_CSV) {
+            return $this->readCsv($content);
+        }
+        throw $this->invalidFile('Upload a .xlsx or .csv file');
+    }
+
+    /**
+     * The first sheet; formulas are not calculated (their value as last saved by Excel is used)
+     * @return array<int, array<string, string>> see readCsv()
+     * @throws InvalidParamException
+     */
+    public function readXlsx(string $content): array
+    {
+        WfoLibraries::load();
+        $path = tempnam(sys_get_temp_dir(), 'wfo-upload-');
+        try {
+            file_put_contents($path, $content);
+            $this->assertUnpackedSizeAllowed($path);
+            $reader = new Xlsx();
+            $reader->setReadDataOnly(true);
+            $reader->setReadEmptyCells(false);
+            $reader->setReadFilter(new class () implements IReadFilter {
+                public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+                {
+                    // One row past the limit, so that too long a file is reported
+                    return $row <= ScheduleUploadReader::MAX_ROWS + 2;
+                }
+            });
+            try {
+                $names = $reader->listWorksheetNames($path);
+                $reader->setLoadSheetsOnly([$names[0]]);
+                $sheet = $reader->load($path)->getSheet(0);
+            } catch (Throwable $e) {
+                throw $this->invalidFile('The file is not a valid .xlsx file');
+            }
+
+            $lines = [];
+            $lastColumn = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
+            $lastRow = min($sheet->getHighestDataRow(), self::MAX_ROWS + 2);
+            for ($row = 1; $row <= $lastRow; $row++) {
+                $cells = [];
+                for ($column = 1; $column <= $lastColumn; $column++) {
+                    $cells[] = $sheet->cellExists([$column, $row])
+                        ? $this->cellText($sheet->getCell([$column, $row]))
+                        : '';
+                }
+                $lines[] = $cells;
+            }
+            return $this->toRows($lines);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    /**
+     * @param \PhpOffice\PhpSpreadsheet\Cell\Cell $cell
+     */
+    private function cellText($cell): string
+    {
+        $value = $cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue();
+        if ($value instanceof RichText) {
+            return $value->getPlainText();
+        }
+        if (is_float($value) && floor($value) === $value && abs($value) < PHP_INT_MAX) {
+            // 1250.0 => '1250'; dates arrive as serial numbers
+            return (string)(int)$value;
+        }
+        if (is_bool($value)) {
+            return $value ? 'TRUE' : 'FALSE';
+        }
+        return (string)$value;
+    }
+
+    /**
+     * @throws InvalidParamException
+     */
+    private function assertUnpackedSizeAllowed(string $path): void
+    {
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw $this->invalidFile('The file is not a valid .xlsx file');
+        }
+        try {
+            $size = 0;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $stat = $zip->statIndex($i);
+                if (str_starts_with($stat['name'], 'xl/worksheets/') || $stat['name'] === 'xl/sharedStrings.xml') {
+                    $size += $stat['size'];
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+        if ($size > self::MAX_XLSX_UNPACKED_BYTES) {
+            throw $this->invalidFile('The file is too large once unpacked');
+        }
+    }
 
     /**
      * @return array<int, array<string, string>> rows keyed by their line in the file (the header is line 1);

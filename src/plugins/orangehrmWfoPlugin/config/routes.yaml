@@ -38,6 +38,11 @@ apiv2_wfo_bulk_assignments:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
 
+wfo_schedule_upload_template:
+  path: /wfo/export/schedule-template.xlsx
+  controller: OrangeHRM\Wfo\Controller\File\ScheduleTemplateController::handle
+  methods: [ GET ]
+
 apiv2_wfo_schedule_uploads:
   path: /api/v2/wfo/schedule-uploads
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

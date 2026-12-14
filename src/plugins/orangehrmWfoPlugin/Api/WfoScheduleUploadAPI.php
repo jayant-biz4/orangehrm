@@ -43,9 +43,17 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_SAVE_VALID_ROWS = 'saveValidRows';
 
     public const MAX_FILE_SIZE = 2 * 1024 * 1024;
-    public const FILE_EXTENSIONS = ['csv'];
-    // What browsers and Excel send for .csv
-    public const FILE_TYPES = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', ''];
+    public const FILE_EXTENSIONS = ['csv', 'xlsx'];
+    // What browsers send for .csv and .xlsx
+    public const FILE_TYPES = [
+        'text/csv',
+        'application/csv',
+        'text/plain',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/octet-stream',
+        '',
+    ];
 
     private ?ScheduleUploadService $scheduleUploadService = null;
 
@@ -59,7 +67,7 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/schedule-uploads",
      *     tags={"WFO/Schedules"},
      *     summary="Check a schedule upload",
-     *     description="Reads the file (.csv, at most 2 MB, 2,000 rows) and checks every row without saving. Columns:
+     *     description="Reads the file (.xlsx or .csv, at most 2 MB, 2,000 rows) and checks every row without saving. Columns:
      *         Employee Id, Policy (name or Exempt), Weekdays, Client, Client from, Client to, Effective from.",
      *     operationId="check-wfo-schedule-upload",
      *     @OA\RequestBody(
@@ -83,7 +91,7 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *             )
      *         )
      *     ),
-     *     @OA\Response(response="422", description="Not a .csv attachment of up to 2 MB")
+     *     @OA\Response(response="422", description="Not a .xlsx or .csv attachment of up to 2 MB")
      * )
      *
      * @inheritDoc

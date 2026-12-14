@@ -37,3 +37,6 @@ CLAUDE.local.md
 
 # Local backlog, not committed
 docs/backlog.md
+
+# Fork patch (WFO): the plugin's own libraries (composer install in the plugin folder)
+src/plugins/orangehrmWfoPlugin/vendor

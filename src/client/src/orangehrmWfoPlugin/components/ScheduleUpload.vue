@@ -101,17 +101,14 @@ import {
   validFileTypes,
 } from '@/core/util/validation/rules';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
-import {
-  TEMPLATE_HEADERS,
-  countUploadRows,
-  templateCsv,
-} from '@/orangehrmWfoPlugin/util/scheduleUpload';
+import {countUploadRows} from '@/orangehrmWfoPlugin/util/scheduleUpload';
 
 const FILE_TYPES = [
   'text/csv',
   'application/csv',
   'text/plain',
   'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ];
 
 export default {
@@ -209,14 +206,10 @@ export default {
 
   methods: {
     onDownloadTemplate() {
-      const url = URL.createObjectURL(
-        new Blob([templateCsv(TEMPLATE_HEADERS)], {type: 'text/csv'}),
+      window.open(
+        `${window.appGlobal.baseUrl}/wfo/export/schedule-template.xlsx`,
+        '_blank',
       );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'wfo-schedule-template.csv';
-      link.click();
-      URL.revokeObjectURL(url);
     },
     onCheck() {
       this.isLoading = true;

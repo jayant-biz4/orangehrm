@@ -33,6 +33,12 @@ use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\ClientPostingServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\ScheduleServiceTrait;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use Throwable;
 
 /**
@@ -71,6 +77,61 @@ class ScheduleUploadService
     }
 
     /**
+     * The upload template: the columns, with a Policy dropdown of the active policies and Exempt
+     * @return string .xlsx content
+     */
+    public function getTemplate(): string
+    {
+        WfoLibraries::load();
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Schedules');
+        $lastColumn = Coordinate::stringFromColumnIndex(count(ScheduleUploadReader::HEADERS));
+        $lastRow = ScheduleUploadReader::MAX_ROWS + 1;
+        // Text, so Excel keeps Employee Ids and dates as typed
+        $sheet->getStyle("A1:$lastColumn$lastRow")->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+        foreach (array_keys(ScheduleUploadReader::HEADERS) as $index => $header) {
+            $column = Coordinate::stringFromColumnIndex($index + 1);
+            $sheet->setCellValueExplicit("{$column}1", $header, DataType::TYPE_STRING);
+            $sheet->getColumnDimension($column)->setWidth(18);
+        }
+        $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+
+        $policies = $spreadsheet->createSheet()->setTitle('Policies');
+        $policies->setCellValueExplicit('A1', 'Policy', DataType::TYPE_STRING);
+        $names = array_map(
+            fn (WfoPolicy $policy) => $policy->getName(),
+            $this->getPolicyService()->getWfoPolicyDao()->getPolicies(true)
+        );
+        $names[] = 'Exempt';
+        foreach ($names as $i => $name) {
+            // Explicit strings: a name is never read as a formula
+            $policies->setCellValueExplicit('A' . ($i + 2), $name, DataType::TYPE_STRING);
+        }
+        $policies->getColumnDimension('A')->setWidth(30);
+        $policyColumn = Coordinate::stringFromColumnIndex(
+            array_search(ScheduleUploadReader::COLUMN_POLICY, array_values(ScheduleUploadReader::HEADERS)) + 1
+        );
+        $validation = $sheet->getCell("{$policyColumn}2")->getDataValidation();
+        $validation->setType(DataValidation::TYPE_LIST);
+        $validation->setAllowBlank(true);
+        $validation->setShowDropDown(true);
+        $validation->setShowErrorMessage(true);
+        $validation->setError('Choose a policy from the list, or leave it blank');
+        $validation->setFormula1('Policies!$A$2:$A$' . (count($names) + 1));
+        $validation->setSqref("{$policyColumn}2:$policyColumn$lastRow");
+        $spreadsheet->setActiveSheetIndex(0);
+
+        $stream = fopen('php://temp', 'r+');
+        (new XlsxWriter($spreadsheet))->save($stream);
+        rewind($stream);
+        $content = stream_get_contents($stream);
+        fclose($stream);
+        return $content;
+    }
+
+    /**
      * Checks the file and keeps it for save()
      * @return array{uploadId: string|null, fileName: string, fileError: string|null, rows: array<int, array>}
      *     fileError (and no uploadId) when the file can't be read
@@ -78,7 +139,7 @@ class ScheduleUploadService
     public function upload(string $fileName, string $content): array
     {
         try {
-            $rows = $this->getReader()->readCsv($content);
+            $rows = $this->getReader()->read($fileName, $content);
         } catch (InvalidParamException $e) {
             return [
                 'uploadId' => null,
