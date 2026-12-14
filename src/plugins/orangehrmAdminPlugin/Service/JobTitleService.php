@@ -20,6 +20,7 @@
 namespace OrangeHRM\Admin\Service;
 
 use OrangeHRM\Admin\Dao\JobTitleDao;
+use OrangeHRM\Admin\Dao\JobTitleSubunitDao;
 use OrangeHRM\Admin\Service\Model\JobTitleModel;
 use OrangeHRM\Core\Traits\Service\NormalizerServiceTrait;
 use OrangeHRM\Entity\JobSpecificationAttachment;
@@ -34,6 +35,9 @@ class JobTitleService
      */
     private ?JobTitleDao $jobTitleDao = null;
 
+    // Fork patch (job title sub-units)
+    private ?JobTitleSubunitDao $jobTitleSubunitDao = null;
+
     /**
      * @return JobTitleDao
      */
@@ -43,6 +47,14 @@ class JobTitleService
             $this->jobTitleDao = new JobTitleDao();
         }
         return $this->jobTitleDao;
+    }
+
+    /**
+     * Fork patch (job title sub-units): which sub-units a job title is used in. See docs/fork-job-title-subunits.md
+     */
+    public function getJobTitleSubunitDao(): JobTitleSubunitDao
+    {
+        return $this->jobTitleSubunitDao ??= new JobTitleSubunitDao();
     }
 
     /**

@@ -19,9 +19,12 @@
 
 namespace OrangeHRM\Pim\Api;
 
+use InvalidArgumentException;
+use OrangeHRM\Admin\Service\JobTitleService;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\RequestParams;
 use OrangeHRM\Core\Api\V2\ResourceEndpoint;
 use OrangeHRM\Core\Api\V2\Validator\ParamRule;
@@ -162,6 +165,20 @@ class EmployeeJobDetailAPI extends Endpoint implements ResourceEndpoint
             RequestParams::PARAM_TYPE_BODY,
             self::PARAMETER_LOCATION_ID
         );
+
+        // Fork patch (job title sub-units): refuse a new job title and sub-unit pair the job title is not used in.
+        // A pair the employee already has is kept, so other job details can still be saved.
+        $currentJobTitleId = $employee->getJobTitle() ? $employee->getJobTitle()->getId() : null;
+        $currentSubunitId = $employee->getSubDivision() ? $employee->getSubDivision()->getId() : null;
+        if ($jobTitleId !== null && $subunitId !== null
+            && ($jobTitleId !== $currentJobTitleId || $subunitId !== $currentSubunitId)
+            && !(new JobTitleService())->getJobTitleSubunitDao()->isAllowed($jobTitleId, $subunitId)) {
+            throw new InvalidParamException([
+                self::PARAMETER_JOB_TITLE_ID => new InvalidArgumentException(
+                    'This job title is not used in the selected sub unit'
+                ),
+            ]);
+        }
 
         $currentJoinedDate = $employee->getJoinedDate();
         $employee->setJoinedDate($joinedDate);

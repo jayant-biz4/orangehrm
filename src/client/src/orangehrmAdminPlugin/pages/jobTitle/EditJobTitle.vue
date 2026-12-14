@@ -45,6 +45,10 @@
             :rules="rules.description"
           />
         </oxd-form-row>
+        <!-- Fork patch (job title sub-units) -->
+        <oxd-form-row>
+          <job-title-subunits-input v-model="subunits" />
+        </oxd-form-row>
 
         <oxd-form-row>
           <file-upload-input
@@ -83,6 +87,27 @@
         </oxd-form-actions>
       </oxd-form>
     </div>
+    <!-- Fork patch (job title sub-units) -->
+    <template v-if="employeesOutsideSubUnits.length">
+      <br />
+      <div class="orangehrm-card-container">
+        <oxd-text tag="h6" class="orangehrm-main-title">
+          {{ $t('admin.employees_in_other_sub_units') }}
+        </oxd-text>
+        <oxd-text tag="p" class="orangehrm-input-hint">
+          {{ $t('admin.employees_in_other_sub_units_hint') }}
+        </oxd-text>
+        <oxd-divider />
+        <oxd-text
+          v-for="employee in employeesOutsideSubUnits"
+          :key="employee.empNumber"
+          tag="p"
+        >
+          <a :href="jobDetailsUrl(employee.empNumber)">{{ employee.name }}</a>
+          ({{ employee.subunitName }})
+        </oxd-text>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -96,6 +121,7 @@ import {
   maxFileSize,
 } from '@ohrm/core/util/validation/rules';
 import FileUploadInput from '@/core/components/inputs/FileUploadInput';
+import JobTitleSubunitsInput from '@/orangehrmAdminPlugin/components/JobTitleSubunitsInput';
 import useServerValidation from '@/core/util/composable/useServerValidation';
 
 const initialJobTitle = {
@@ -110,6 +136,7 @@ const initialJobTitle = {
 export default {
   components: {
     'file-upload-input': FileUploadInput,
+    'job-title-subunits-input': JobTitleSubunitsInput,
   },
   props: {
     jobTitleId: {
@@ -123,6 +150,11 @@ export default {
     maxFileSize: {
       type: Number,
       required: true,
+    },
+    // Fork patch (job title sub-units)
+    employeesOutsideSubUnits: {
+      type: Array,
+      default: () => [],
     },
   },
 
@@ -152,6 +184,7 @@ export default {
     return {
       isLoading: false,
       jobTitle: {...initialJobTitle},
+      subunits: [],
       rules: {
         title: [
           required,
@@ -195,6 +228,10 @@ export default {
           : null;
         this.jobTitle.newSpecification = null;
         this.jobTitle.method = 'keepCurrent';
+        this.subunits = (response.data.meta?.subunits ?? []).map((subunit) => ({
+          id: subunit.id,
+          label: subunit.name,
+        }));
       })
       .finally(() => {
         this.isLoading = false;
@@ -202,6 +239,9 @@ export default {
   },
 
   methods: {
+    jobDetailsUrl(empNumber) {
+      return `${window.appGlobal.baseUrl}/pim/viewJobDetails/empNumber/${empNumber}`;
+    },
     onCancel() {
       navigate('/admin/viewJobTitleList');
     },
@@ -218,6 +258,7 @@ export default {
           specification: this.jobTitle.newSpecification
             ? this.jobTitle.newSpecification
             : undefined,
+          subunitIds: this.subunits.map((subunit) => subunit.id),
         })
         .then(() => {
           return this.$toast.updateSuccess();

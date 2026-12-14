@@ -115,6 +115,13 @@ class EmployeeJobController extends BaseViewEmployeeController
             $subunits = $this->getCompanyStructureService()->getSubunitArray();
             $component->addProp(new Prop('subunits', Prop::TYPE_ARRAY, $subunits));
 
+            // Fork patch (job title sub-units): for each job title used only in some sub-units, the allowed ids
+            $component->addProp(new Prop(
+                'job-title-subunits',
+                Prop::TYPE_OBJECT,
+                (object)$this->getJobTitleService()->getJobTitleSubunitDao()->getAllowedSubunitIdsByJobTitle()
+            ));
+
             $locations = $this->getLocationService()->getAccessibleLocationsArray($empNumber);
             $component->addProp(new Prop('locations', Prop::TYPE_ARRAY, $locations));
 
