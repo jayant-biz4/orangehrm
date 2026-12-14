@@ -197,7 +197,7 @@ class ClientCredentialsGrantTest extends KernelTestCase
         $this->assertTrue($repository->validateClient('linked', self::SECRET, 'client_credentials'));
     }
 
-    private function authenticateWithBearer(string $accessToken, string $scheme = 'Bearer'): void
+    private function authenticateWithBearer(string $accessToken, string $scheme = 'Bearer'): Request
     {
         AuthUser::getInstance()->setIsAuthenticated(false);
         $request = Request::create(
@@ -212,6 +212,7 @@ class ClientCredentialsGrantTest extends KernelTestCase
         (new OAuthSubscriber())->onRequestEvent(
             new RequestEvent($this->createMock(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST)
         );
+        return $request;
     }
 
     private function updateUser(int $userId, array $fields): void
@@ -231,6 +232,19 @@ class ClientCredentialsGrantTest extends KernelTestCase
         $this->assertTrue(AuthUser::getInstance()->isAuthenticated());
         $this->assertEquals(1, AuthUser::getInstance()->getUserId());
         $this->assertEquals(1, AuthUser::getInstance()->getEmpNumber());
+    }
+
+    /**
+     * Fork patch (attendance sources): the token's client is available to endpoints, e.g. to tell a punch's source
+     */
+    public function testClientIdSetOnRequest(): void
+    {
+        [, $body] = $this->clientCredentials('linked');
+        $request = $this->authenticateWithBearer($body['access_token']);
+
+        $clientId = $this->getEntityManager()->getConnection()
+            ->fetchOne("SELECT id FROM ohrm_oauth2_client WHERE client_id = 'linked'");
+        $this->assertEquals((int)$clientId, $request->attributes->get('_oauth_client_id'));
     }
 
     public function testBasicAuthorizationHeaderLeftToTokenEndpoint(): void
