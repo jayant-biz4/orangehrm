@@ -31,6 +31,9 @@ GetAll:
           fileSize: null
     meta:
       total: 3
+      subunits:
+        2: [{id: 3, name: 'Engineering'}, {id: 2, name: 'Sales'}]
+        3: [{id: 3, name: 'Engineering'}]
 
   with limit 2:
     userId: 1
@@ -57,6 +60,8 @@ GetAll:
           fileSize: 10
     meta:
       total: 3
+      subunits:
+        3: [{id: 3, name: 'Engineering'}]
 
   with limit 2 and offset 1:
     userId: 1
@@ -84,6 +89,8 @@ GetAll:
           fileSize: null
     meta:
       total: 3
+      subunits:
+        2: [{id: 3, name: 'Engineering'}, {id: 2, name: 'Sales'}]
 
   with sort order DESC:
     userId: 1
@@ -120,6 +127,43 @@ GetAll:
           fileSize: null
     meta:
       total: 3
+      subunits:
+        2: [{id: 3, name: 'Engineering'}, {id: 2, name: 'Sales'}]
+        3: [{id: 3, name: 'Engineering'}]
+
+  with sub unit filter (fork patch):
+    userId: 1
+    query:
+      subunitId: 2
+    data:
+      - id: 1
+        title: Software Architect
+        description: null
+        note: null
+        jobSpecification:
+          id: 1
+          filename: Software architect spec
+          fileType: '.txt'
+          fileSize: 10
+      - id: 2
+        title: Software Engineer
+        description: null
+        note: null
+        jobSpecification:
+          id: null
+          filename: null
+          fileType: null
+          fileSize: null
+    meta:
+      total: 2
+      subunits:
+        2: [{id: 3, name: 'Engineering'}, {id: 2, name: 'Sales'}]
+
+  with invalid sub unit filter (fork patch):
+    userId: 1
+    query:
+      subunitId: -1
+    invalidOnly: [ subunitId ]
 
   with invalid sort field:
     userId: 1

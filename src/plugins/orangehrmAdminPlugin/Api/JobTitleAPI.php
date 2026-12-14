@@ -58,6 +58,7 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_CURRENT_JOB_SPECIFICATION = 'currentJobSpecification';
     // Fork patch (job title sub-units)
     public const PARAMETER_SUBUNIT_IDS = 'subunitIds';
+    public const PARAMETER_SUBUNIT_ID = 'subunitId';
 
     public const PARAM_RULE_TITLE_MAX_LENGTH = 100;
     public const PARAM_RULE_DESCRIPTION_MAX_LENGTH = 400;
@@ -158,6 +159,13 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
      *         @OA\Schema(type="boolean")
      *     ),
      *     @OA\Parameter(
+     *         name="subunitId",
+     *         in="query",
+     *         required=false,
+     *         description="Fork patch: job titles used in this sub-unit, and those used everywhere",
+     *         @OA\Schema(type="integer")
+     *     ),
+     *     @OA\Parameter(
      *         name="sortField",
      *         in="query",
      *         required=false,
@@ -177,7 +185,8 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
      *             ),
      *             @OA\Property(property="meta",
      *                 type="object",
-     *                 @OA\Property(property="total", type="integer")
+     *                 @OA\Property(property="total", type="integer"),
+     *                 @OA\Property(property="subunits", type="object", description="Fork patch: job title id => [{id, name}] of its sub-units; job titles used everywhere are left out")
      *             )
      *         )
      *     )
@@ -196,6 +205,10 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
             true
         );
         $jobTitleSearchFilterParams->setActiveOnly($activeOnly);
+        // Fork patch (job title sub-units)
+        $jobTitleSearchFilterParams->setSubunitId(
+            $this->getRequestParams()->getIntOrNull(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_SUBUNIT_ID)
+        );
 
         $count = $this->getJobTitleService()->getJobTitleDao()->getJobTitlesCount($jobTitleSearchFilterParams);
 
@@ -203,7 +216,13 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
         return new EndpointCollectionResult(
             JobTitleModel::class,
             $jobTitles,
-            new ParameterBag([CommonParams::PARAMETER_TOTAL => $count])
+            new ParameterBag([
+                CommonParams::PARAMETER_TOTAL => $count,
+                // Fork patch (job title sub-units): job title id => its sub-units; job titles used everywhere are left out
+                'subunits' => $this->getJobTitleService()->getJobTitleSubunitDao()->getSubunitsByJobTitle(
+                    array_map(fn (JobTitle $jobTitle) => $jobTitle->getId(), $jobTitles)
+                ),
+            ])
         );
     }
 
@@ -216,6 +235,10 @@ class JobTitleAPI extends Endpoint implements CrudEndpoint
             new ParamRule(
                 self::PARAMETER_ACTIVE_ONLY,
                 new Rule(Rules::BOOL_VAL)
+            ),
+            // Fork patch (job title sub-units)
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_SUBUNIT_ID, new Rule(Rules::POSITIVE))
             ),
             ...$this->getSortingAndPaginationParamsRules(JobTitleSearchFilterParams::ALLOWED_SORT_FIELDS)
         );

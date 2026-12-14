@@ -19,6 +19,40 @@
 
 <template>
   <div class="orangehrm-background-container">
+    <!-- Fork patch (job title sub-units) -->
+    <oxd-table-filter :filter-title="$t('admin.job_titles')">
+      <oxd-form @submit-valid="filterItems">
+        <oxd-form-row>
+          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="filters.subunit"
+                type="select"
+                :label="$t('general.sub_unit')"
+                :options="subunitOptions"
+              />
+            </oxd-grid-item>
+          </oxd-grid>
+        </oxd-form-row>
+
+        <oxd-divider />
+
+        <oxd-form-actions>
+          <oxd-button
+            display-type="ghost"
+            :label="$t('general.reset')"
+            @click="onClickReset"
+          />
+          <oxd-button
+            class="orangehrm-left-space"
+            display-type="secondary"
+            :label="$t('general.search')"
+            type="submit"
+          />
+        </oxd-form-actions>
+      </oxd-form>
+    </oxd-table-filter>
+    <br />
     <div class="orangehrm-paper-container">
       <div class="orangehrm-header-container">
         <oxd-text tag="h6" class="orangehrm-main-title">
@@ -44,7 +78,7 @@
           v-model:selected="checkedItems"
           v-model:order="sortDefinition"
           :headers="headers"
-          :items="items?.data"
+          :items="tableItems"
           :selectable="true"
           :clickable="false"
           :loading="isLoading"
@@ -75,6 +109,8 @@ import useSort from '@ohrm/core/util/composable/useSort';
 const defaultFilters = {
   jobTitleName: '',
   jobDescription: '',
+  // Fork patch (job title sub-units)
+  subunit: null,
 };
 
 const defaultSortOrder = {
@@ -97,6 +133,7 @@ export default {
       return {
         jobTitleName: filters.value.jobTitleName,
         jobDescription: filters.value.jobDescription,
+        subunitId: filters.value.subunit?.id,
         sortField: sortField.value,
         sortOrder: sortOrder.value,
       };
@@ -149,7 +186,14 @@ export default {
           name: 'description',
           cellType: 'oxd-table-cell-truncate',
           title: this.$t('admin.job_description'),
-          style: {flex: 4},
+          style: {flex: 3},
+        },
+        // Fork patch (job title sub-units)
+        {
+          name: 'subunits',
+          cellType: 'oxd-table-cell-truncate',
+          title: this.$t('admin.sub_units'),
+          style: {flex: 2},
         },
         {
           name: 'actions',
@@ -175,10 +219,43 @@ export default {
         },
       ],
       checkedItems: [],
+      subunitOptions: [],
     };
   },
 
+  // Fork patch (job title sub-units)
+  computed: {
+    tableItems() {
+      const subunits = this.items?.meta?.subunits ?? {};
+      return (this.items?.data ?? []).map((item) => ({
+        ...item,
+        subunits: subunits[item.id]
+          ? subunits[item.id].map((subunit) => subunit.name).join(', ')
+          : this.$t('admin.all'),
+      }));
+    },
+  },
+
+  created() {
+    new APIService(window.appGlobal.baseUrl, '/api/v2/admin/subunits')
+      .getAll()
+      .then(({data}) => {
+        this.subunitOptions = data.data.map((item) => ({
+          id: item.id,
+          label: item.name,
+        }));
+      });
+  },
+
   methods: {
+    // Fork patch (job title sub-units)
+    async filterItems() {
+      await this.execQuery();
+    },
+    onClickReset() {
+      this.filters = {...defaultFilters};
+      this.filterItems();
+    },
     onClickAdd() {
       navigate('/admin/saveJobTitle');
     },
