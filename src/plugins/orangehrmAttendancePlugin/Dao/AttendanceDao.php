@@ -382,6 +382,36 @@ class AttendanceDao extends BaseDao
     }
 
     /**
+     * Fork patch (WFO): the employees' records, of any origin, punched in from $from (inclusive) to $to (exclusive),
+     * compared as wall-clock time; by id
+     * @param int[] $empNumbers
+     * @param string $from Y-m-d H:i:s
+     * @param string $to Y-m-d H:i:s
+     * @return AttendanceRecord[]
+     */
+    public function getAttendanceRecordsOfEmployeesInRange(array $empNumbers, string $from, string $to): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(AttendanceRecord::class, 'attendanceRecord');
+        $q->andWhere($q->expr()->in('attendanceRecord.employee', ':empNumbers'))
+            ->setParameter('empNumbers', array_values($empNumbers));
+        $q->andWhere('attendanceRecord.punchInUserTime >= :from')
+            ->setParameter('from', $from);
+        $q->andWhere('attendanceRecord.punchInUserTime < :to')
+            ->setParameter('to', $to);
+        // UTC is within a day of the wall clock; lets MySQL use emp_id_time
+        $q->andWhere('attendanceRecord.punchInUtcTime >= :utcFrom')
+            ->setParameter('utcFrom', (new DateTime($from))->modify('-1 day')->format('Y-m-d H:i:s'));
+        $q->andWhere('attendanceRecord.punchInUtcTime < :utcTo')
+            ->setParameter('utcTo', (new DateTime($to))->modify('+1 day')->format('Y-m-d H:i:s'));
+        $q->orderBy('attendanceRecord.id', ListSorter::ASCENDING);
+
+        return $q->getQuery()->execute();
+    }
+
+    /**
      * @param AttendanceReportSearchFilterParams $attendanceReportSearchFilterParams
      * @return array
      * Example [ Employee full name (first name and last name), attendance record id, termination id, employee number, total hours in sec ]

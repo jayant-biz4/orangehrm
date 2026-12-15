@@ -20,6 +20,7 @@
 namespace OrangeHRM\Attendance\Service;
 
 use OrangeHRM\Attendance\Dto\AttendanceRecordView;
+use OrangeHRM\Entity\AttendanceRecord;
 
 /**
  * Fork patch (attendance sources): how other plugins read attendance, with the source of each punch.
@@ -54,8 +55,40 @@ class AttendanceQueryService
      */
     public function getRecordsInWorkDay(int $empNumber, string $fromUserTime, string $toUserTime): array
     {
-        $records = $this->getAttendanceService()->getAttendanceDao()
-            ->getAttendanceRecordsInWorkDay($empNumber, $fromUserTime, $toUserTime);
+        return $this->toViews(
+            $this->getAttendanceService()->getAttendanceDao()
+                ->getAttendanceRecordsInWorkDay($empNumber, $fromUserTime, $toUserTime)
+        );
+    }
+
+    /**
+     * Records of the employees punched in from $fromUserTime (inclusive) to $toUserTime (exclusive), compared as
+     * wall-clock time; by id. Records of **any** source are returned, so the caller can also tell days seen only by
+     * other sources: it filters by $sourceKeys itself, through each record's inSource/outSource
+     * @param string[] $sourceKeys the sources the caller is after (see the spec's method name); not used as a filter
+     * @param int[] $empNumbers
+     * @param string $fromUserTime Y-m-d H:i:s
+     * @param string $toUserTime Y-m-d H:i:s
+     * @return AttendanceRecordView[]
+     */
+    public function getRecordsFromSources(
+        array $sourceKeys,
+        array $empNumbers,
+        string $fromUserTime,
+        string $toUserTime
+    ): array {
+        return $this->toViews(
+            $this->getAttendanceService()->getAttendanceDao()
+                ->getAttendanceRecordsOfEmployeesInRange($empNumbers, $fromUserTime, $toUserTime)
+        );
+    }
+
+    /**
+     * @param AttendanceRecord[] $records
+     * @return AttendanceRecordView[]
+     */
+    private function toViews(array $records): array
+    {
         $ids = array_map(fn ($record) => $record->getId(), $records);
         $sourceDao = $this->getAttendanceService()->getAttendanceRecordSourceDao();
         $sources = $sourceDao->getSourceKeys($ids);

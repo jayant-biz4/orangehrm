@@ -1,0 +1,141 @@
+# Evaluation inputs. Go-live Mon 2027-01-04. eSSL is the presence source (its day starts at 08:00).
+# Employees: 1 set up; 2 joined date unknown, Exempt from Feb; 3 terminated 2027-01-20 (no gap row);
+# 4 no assignment; 5 two location rows.
+Config:
+  - {name: 'wfo.go_live_date', value: '2027-01-04'}
+  - {name: 'wfo.presence_sources', value: '["essl"]'}
+
+Country:
+  - {cou_code: 'IN', name: 'INDIA', cou_name: 'India', iso3: 'IND', numcode: 356}
+
+Location:
+  - {id: 1, name: 'Pune', country_code: 'IN'}
+  - {id: 2, name: 'Mumbai', country_code: 'IN'}
+
+Subunit:
+  - {id: 1, name: 'Organization', lft: 1, rgt: 4, level: 0}
+  - {id: 2, name: 'Engineering', lft: 2, rgt: 3, level: 1}
+
+JobTitle:
+  - {id: 1, jobTitleName: 'Engineer', isDeleted: 0}
+
+TerminationReason:
+  - {id: 1, name: 'Resigned'}
+
+EmployeeTerminationRecord:
+  - {id: 1, reason_id: 1, termination_date: '2027-01-20'}
+
+Employee:
+  - {empNumber: 1, firstName: 'Asha', lastName: 'Set', employeeId: 'E001', work_station: 2, job_title_code: 1, joined_date: '2020-05-01'}
+  - {empNumber: 2, firstName: 'Ben', lastName: 'Nojoin', employeeId: 'E002'}
+  - {empNumber: 3, firstName: 'Cid', lastName: 'Gone', employeeId: 'E003', joined_date: '2021-01-01', termination_id: 1}
+  - {empNumber: 4, firstName: 'Dev', lastName: 'Unassigned', employeeId: 'E004'}
+  - {empNumber: 5, firstName: 'Esha', lastName: 'Twoplaces', employeeId: 'E005'}
+
+EmpLocations:
+  - {emp_number: 1, location_id: 1}
+  - {emp_number: 2, location_id: 2}
+  - {emp_number: 5, location_id: 2}
+  - {emp_number: 5, location_id: 1}
+
+Holiday:
+  - {id: 1, recurring: 1, name: 'Republic Day', date: '2026-01-26', length: 0}
+  - {id: 2, recurring: 0, name: 'Half day', date: '2027-01-14', length: 4}
+  - {id: 3, recurring: 0, name: 'Pune day', date: '2027-03-08', length: 0, location_id: 1}
+  - {id: 4, recurring: 0, name: 'Mumbai day', date: '2027-03-09', length: 0, location_id: 2}
+  - {id: 5, recurring: 0, name: 'Out of range', date: '2029-01-01', length: 0}
+  # a half-day location holiday on a full org-wide one: full wins
+  - {id: 6, recurring: 0, name: 'Pune half', date: '2027-01-26', length: 4, location_id: 1}
+
+LeaveType:
+  - {id: 1, name: 'Casual', deleted: 0}
+
+LeaveRequest:
+  - {id: 1, leave_type_id: 1, date_applied: '2027-01-01', emp_number: 1}
+  - {id: 2, leave_type_id: 1, date_applied: '2027-01-01', emp_number: 2}
+
+Leave:
+  # Tue 5: AM + PM approved -> FULL
+  - {id: 1, date: '2027-01-05', length_hours: 4, length_days: 0.5, status: 2, duration_type: 1, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  - {id: 2, date: '2027-01-05', length_hours: 4, length_days: 0.5, status: 2, duration_type: 2, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  # Wed 6: weekend and holiday rows -> ignored
+  - {id: 3, date: '2027-01-06', length_hours: 8, length_days: 1, status: 4, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  - {id: 4, date: '2027-01-06', length_hours: 8, length_days: 1, status: 5, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  # Thu 7: pending only -> PENDING
+  - {id: 5, date: '2027-01-07', length_hours: 8, length_days: 1, status: 1, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  # Fri 8: one approved half -> HALF
+  - {id: 6, date: '2027-01-08', length_hours: 4, length_days: 0.5, status: 2, duration_type: 1, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  # Mon 11: approved half + pending half -> HALF
+  - {id: 7, date: '2027-01-11', length_hours: 4, length_days: 0.5, status: 2, duration_type: 1, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  - {id: 8, date: '2027-01-11', length_hours: 4, length_days: 0.5, status: 1, duration_type: 2, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  # Tue 12: taken full -> FULL; rejected and cancelled rows ignored
+  - {id: 9, date: '2027-01-12', length_hours: 8, length_days: 1, status: 3, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  - {id: 10, date: '2027-01-13', length_hours: 8, length_days: 1, status: -1, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  - {id: 11, date: '2027-01-13', length_hours: 8, length_days: 1, status: 0, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  # out of range
+  - {id: 12, date: '2027-03-01', length_hours: 8, length_days: 1, status: 2, duration_type: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1}
+  - {id: 13, date: '2027-01-05', length_hours: 8, length_days: 1, status: 2, duration_type: 0, leave_request_id: 2, leave_type_id: 1, emp_number: 2}
+
+WorkWeek:
+  - {id: 1, mon: 0, tue: 0, wed: 0, thu: 0, fri: 4, sat: 8, sun: 8}
+
+# Sources are set per record in the test (ohrm_attendance_record_source)
+AttendanceRecord:
+  # Tue 5: device punch-in only
+  - {id: 1, employee_id: 1, punch_in_utc_time: '2027-01-05 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-05 09:00:00', state: 'PUNCHED IN'}
+  # Wed 6: web punch-in, device punch-out
+  - {id: 2, employee_id: 1, punch_in_utc_time: '2027-01-06 04:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-06 10:00:00', punch_out_utc_time: '2027-01-06 13:00:00', punch_out_time_offset: '5.5', punch_out_user_time: '2027-01-06 18:30:00', state: 'PUNCHED OUT'}
+  # Thu 7: device record, then a web record with a device punch-out
+  - {id: 3, employee_id: 1, punch_in_utc_time: '2027-01-07 03:45:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-07 09:15:00', punch_out_utc_time: '2027-01-07 06:30:00', punch_out_time_offset: '5.5', punch_out_user_time: '2027-01-07 12:00:00', state: 'PUNCHED OUT'}
+  - {id: 4, employee_id: 1, punch_in_utc_time: '2027-01-07 07:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-07 13:00:00', punch_out_utc_time: '2027-01-07 12:30:00', punch_out_time_offset: '5.5', punch_out_user_time: '2027-01-07 18:00:00', state: 'PUNCHED OUT'}
+  # Fri 8: web only
+  - {id: 5, employee_id: 1, punch_in_utc_time: '2027-01-08 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-08 09:00:00', punch_out_utc_time: '2027-01-08 12:30:00', punch_out_time_offset: '5.5', punch_out_user_time: '2027-01-08 18:00:00', state: 'PUNCHED OUT'}
+  # Tue 12 07:30 device punch-in: work day Mon 11
+  - {id: 6, employee_id: 1, punch_in_utc_time: '2027-01-12 02:00:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-12 07:30:00', state: 'PUNCHED IN'}
+  # another employee
+  - {id: 7, employee_id: 2, punch_in_utc_time: '2027-01-05 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-05 09:00:00', state: 'PUNCHED IN'}
+
+WfoPolicy:
+  - {id: 1, name: 'Standard', is_active: 1, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, name: 'Unused', is_active: 1, created_at: '2026-12-01 00:00:00'}
+
+WfoPolicyVersion:
+  - {id: 11, policy_id: 1, effective_from: '2027-02-01', period: 'W', schedule_type: 'FIXED', required_days: 3, created_at: '2026-12-01 00:00:00'}
+  - {id: 10, policy_id: 1, effective_from: '2027-01-04', period: 'W', schedule_type: 'FIXED', required_days: 2, created_at: '2026-12-01 00:00:00'}
+  - {id: 20, policy_id: 2, effective_from: '2027-01-04', period: 'W', schedule_type: 'FIXED', required_days: 1, created_at: '2026-12-01 00:00:00'}
+
+WfoAssignment:
+  - {id: 1, emp_number: 1, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 2, policy_id: null, effective_from: '2027-02-01', created_at: '2026-12-01 00:00:00'}
+  - {id: 3, emp_number: 2, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 4, emp_number: 3, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 5, emp_number: 5, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+
+WfoSchedule:
+  - {id: 1, emp_number: 1, effective_from: '2027-02-01', weekdays: 21, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 1, effective_from: '2027-01-04', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+
+WfoClientPosting:
+  - {id: 1, emp_number: 1, from_date: '2027-03-01', to_date: null, client_name: 'Acme', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 1, from_date: '2027-01-18', to_date: '2027-01-22', client_name: 'Globex', created_at: '2026-12-01 00:00:00'}
+
+WfoSetting:
+  - {id: 1, effective_from: '2027-02-01', name: 'makeup_weeks', value: '3', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, effective_from: '1970-01-01', name: 'makeup_weeks', value: '2', created_at: '2026-12-01 00:00:00'}
+  - {id: 3, effective_from: '1970-01-01', name: 'settling_work_days', value: '2', created_at: '2026-12-01 00:00:00'}
+
+# UTC; local dates 2027-01-01 (on), 2027-01-10 (off), 2027-01-18 (on)
+WfoModuleLog:
+  - {id: 1, status: '1', changed_at: '2026-12-31 20:00:00'}
+  - {id: 2, status: '0', changed_at: '2027-01-10 18:29:59'}
+  - {id: 3, status: '1', changed_at: '2027-01-17 18:30:00'}
+
+WfoCorrection:
+  - {id: 1, emp_number: 1, date: '2027-01-05', present: 1, reason: 'Badge forgotten', created_at: '2027-01-06 00:00:00'}
+  - {id: 2, emp_number: 1, date: '2027-01-07', present: 0, reason: 'Left at once', created_at: '2027-01-08 00:00:00'}
+  - {id: 3, emp_number: 2, date: '2027-01-05', present: 1, reason: 'Badge forgotten', created_at: '2027-01-06 00:00:00'}
+  - {id: 4, emp_number: 1, date: '2026-12-01', present: 1, reason: 'Before go-live', created_at: '2026-12-02 00:00:00'}
+
+WfoEmploymentGap:
+  - {id: 1, emp_number: 2, terminated_on: '2026-06-01', reactivated_on: '2026-07-01'}
+  - {id: 2, emp_number: 1, terminated_on: '2026-09-01', reactivated_on: '2026-10-01'}

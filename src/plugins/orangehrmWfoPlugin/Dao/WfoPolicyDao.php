@@ -119,6 +119,25 @@ class WfoPolicyDao extends BaseDao
             ->execute();
     }
 
+    /**
+     * Fork patch (WFO evaluation): every version of the policies, by policy then effective_from
+     * @param int[] $policyIds
+     * @return WfoPolicyVersion[]
+     */
+    public function getPolicyVersionsOf(array $policyIds): array
+    {
+        if ($policyIds === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(WfoPolicyVersion::class, 'version');
+        return $q->andWhere($q->expr()->in('version.policy', ':policyIds'))
+            ->setParameter('policyIds', array_values($policyIds))
+            ->addOrderBy('version.policy', 'ASC')
+            ->addOrderBy('version.effectiveFrom', 'ASC')
+            ->getQuery()
+            ->execute();
+    }
+
     public function getPolicyVersionById(int $id): ?WfoPolicyVersion
     {
         return $this->getRepository(WfoPolicyVersion::class)->find($id);

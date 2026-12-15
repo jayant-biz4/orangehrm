@@ -91,6 +91,50 @@ class WfoEmployeeSetupDao extends BaseDao
     }
 
     /**
+     * Fork patch (WFO evaluation): every assignment of the employees, by employee then effective_from
+     * @param int[] $empNumbers
+     * @return WfoAssignment[]
+     */
+    public function getAssignmentsOf(array $empNumbers): array
+    {
+        return $this->getRowsOf(WfoAssignment::class, 'effectiveFrom', $empNumbers);
+    }
+
+    /**
+     * Fork patch (WFO evaluation): every schedule of the employees, by employee then effective_from
+     * @param int[] $empNumbers
+     * @return WfoSchedule[]
+     */
+    public function getSchedulesOf(array $empNumbers): array
+    {
+        return $this->getRowsOf(WfoSchedule::class, 'effectiveFrom', $empNumbers);
+    }
+
+    /**
+     * Fork patch (WFO evaluation): every client posting of the employees, by employee then from_date
+     * @param int[] $empNumbers
+     * @return WfoClientPosting[]
+     */
+    public function getPostingsOf(array $empNumbers): array
+    {
+        return $this->getRowsOf(WfoClientPosting::class, 'fromDate', $empNumbers);
+    }
+
+    private function getRowsOf(string $entityClass, string $dateField, array $empNumbers): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder($entityClass, 'row');
+        return $q->andWhere($q->expr()->in('row.employee', ':empNumbers'))
+            ->setParameter('empNumbers', array_values($empNumbers))
+            ->addOrderBy('row.employee', 'ASC')
+            ->addOrderBy('row.' . $dateField, 'ASC')
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
      * Every assignment of current employees, by last then first name, each employee's newest first
      * @return WfoAssignment[]
      */

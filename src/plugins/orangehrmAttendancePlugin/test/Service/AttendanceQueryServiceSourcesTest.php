@@ -55,6 +55,10 @@ class AttendanceQueryServiceSourcesTest extends TestCase
             // record 4 (employee 4): no row
             5 => ['unknown', 'unknown', null],
             6 => ['essl', null, '2026-12-10 05:00:00'],
+            7 => ['web', 'essl', null],
+            8 => ['essl', null, null],
+            9 => ['essl', null, null],
+            10 => ['web', null, null],
         ];
         foreach ($rows as $recordId => [$in, $out, $editedAt]) {
             $connection->insert('ohrm_attendance_record_source', [
@@ -93,6 +97,25 @@ class AttendanceQueryServiceSourcesTest extends TestCase
             [1, 2, 6],
             $this->sorted((new AttendanceQueryService())->getEmpNumbersWithRecordsFromSources(['essl']))
         );
+    }
+
+    public function testRecordsFromSourcesInRange(): void
+    {
+        $records = (new AttendanceQueryService())->getRecordsFromSources(
+            ['essl'],
+            [1, 2],
+            '2026-12-02 00:00:00',
+            '2026-12-04 08:00:00'
+        );
+
+        // record 1 is before the range, 9 starts at its (exclusive) end, 10 belongs to another employee
+        $this->assertSame([7, 8], array_map(fn ($record) => $record->getId(), $records));
+        $this->assertSame([1, 2], array_map(fn ($record) => $record->getEmpNumber(), $records));
+        // any source: the web punch-in is returned too, so the caller can tell web-only days
+        $this->assertSame(['web', 'essl'], [$records[0]->getInSource(), $records[0]->getOutSource()]);
+        $this->assertSame(['essl', null], [$records[1]->getInSource(), $records[1]->getOutSource()]);
+        $this->assertSame('2026-12-04 07:30:00', $records[1]->getPunchInUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame([], (new AttendanceQueryService())->getRecordsFromSources(['essl'], [], '2026-12-01', '2026-12-31'));
     }
 
     private function sorted(array $values): array

@@ -41,6 +41,19 @@ class WfoSettingDao extends BaseDao
         return $q->getQuery()->getOneOrNullResult();
     }
 
+    /**
+     * Fork patch (WFO evaluation): every evaluation setting row, by name then effective_from
+     * @return WfoSetting[]
+     */
+    public function getSettingHistory(): array
+    {
+        return $this->createQueryBuilder(WfoSetting::class, 'setting')
+            ->addOrderBy('setting.name', 'ASC')
+            ->addOrderBy('setting.effectiveFrom', 'ASC')
+            ->getQuery()
+            ->execute();
+    }
+
     public function getSettingAt(string $name, DateTimeInterface $effectiveFrom): ?WfoSetting
     {
         $q = $this->createQueryBuilder(WfoSetting::class, 'setting')
