@@ -89,7 +89,8 @@ class WfoEngineInvariantTest extends TestCase
      */
     private function assertInvariants(int $run, EmployeeInputsBuilder $b): array
     {
-        $days = (new WfoEngine())->evaluate($b->build(), self::AS_OF, self::AS_OF)->days;
+        $result = (new WfoEngine())->evaluate($b->build(), self::AS_OF, self::AS_OF);
+        $days = $result->days;
         $usedFor = [];
         foreach ($days as $date => $day) {
             if ($day->status === WfoDayResult::STATUS_EXTRA && $day->makeupFor !== null) {
@@ -104,6 +105,26 @@ class WfoEngineInvariantTest extends TestCase
                 $this->assertGreaterThan($date, $day->makeupDay, "run $run: $date made up too early");
                 $this->assertLessThanOrEqual($day->windowEnd, $day->makeupDay, "run $run: $date made up after its window");
             }
+        }
+        $this->assertNotEmpty($result->periods, "run $run: no periods");
+        foreach ($result->periods as $start => $period) {
+            $expected = 0;
+            $excused = 0;
+            $achieved = 0;
+            foreach ($days as $date => $day) {
+                if ($date < $start || $date > $period->periodEnd) {
+                    continue;
+                }
+                $expected += $day->expected !== WfoDayResult::EXPECTED_NONE ? 1 : 0;
+                $excused += in_array($day->status, [WfoDayResult::STATUS_EXCUSED, WfoDayResult::STATUS_EXCUSED_PENDING], true) ? 1 : 0;
+                $achieved += in_array(
+                    $day->status,
+                    [WfoDayResult::STATUS_ATTENDED, WfoDayResult::STATUS_ATTENDED_MANUAL, WfoDayResult::STATUS_MADE_UP],
+                    true
+                ) ? 1 : 0;
+            }
+            $this->assertSame($expected - $excused, $period->required, "run $run: required in week $start");
+            $this->assertSame($achieved, $period->achieved, "run $run: achieved in week $start");
         }
         return array_map(fn ($day) => $day->status, $days);
     }

@@ -35,6 +35,7 @@ final class WfoEngine
     private const RANGE_DAYS_AFTER_TODAY = 28;
 
     private ?MakeUpMatcher $makeUpMatcher = null;
+    private ?PeriodBuilder $periodBuilder = null;
 
     public function evaluate(EmployeeInputs $in, string $asOf, string $today): EvaluationResult
     {
@@ -59,13 +60,9 @@ final class WfoEngine
                 && $this->isFinal($in, $date, $asOf, $workDaysUpTo);
             $result->days[$date] = $row;
         }
-        $this->getMakeUpMatcher()->apply(
-            $in,
-            $calendar,
-            $result->days,
-            $today,
-            fn (string $date) => $this->isFinal($in, $date, $asOf, $workDaysUpTo)
-        );
+        $isFinal = fn (string $date) => $this->isFinal($in, $date, $asOf, $workDaysUpTo);
+        $this->getMakeUpMatcher()->apply($in, $calendar, $result->days, $today, $isFinal);
+        $result->periods = $this->getPeriodBuilder()->build($calendar, $result->days, $asOf, $isFinal);
         return $result;
     }
 
@@ -310,5 +307,10 @@ final class WfoEngine
     private function getMakeUpMatcher(): MakeUpMatcher
     {
         return $this->makeUpMatcher ??= new MakeUpMatcher();
+    }
+
+    private function getPeriodBuilder(): PeriodBuilder
+    {
+        return $this->periodBuilder ??= new PeriodBuilder();
     }
 }

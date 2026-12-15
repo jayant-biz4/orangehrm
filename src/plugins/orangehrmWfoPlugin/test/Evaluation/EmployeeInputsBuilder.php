@@ -140,14 +140,20 @@ class EmployeeInputsBuilder
         return $this;
     }
 
-    public function policyFrom(string $date, int $policyId, int $versionId, int $requiredDays, int $weekdays): self
-    {
+    public function policyFrom(
+        string $date,
+        int $policyId,
+        int $versionId,
+        int $requiredDays,
+        int $weekdays,
+        string $scheduleType = 'FIXED'
+    ): self {
         $this->addAssignment($date, $policyId);
         $this->versions[$policyId][] = [
             'from' => $date,
             'id' => $versionId,
             'period' => 'W',
-            'scheduleType' => 'FIXED',
+            'scheduleType' => $scheduleType,
             'requiredDays' => $requiredDays,
         ];
         usort($this->versions[$policyId], fn (array $a, array $b) => $a['from'] <=> $b['from']);
