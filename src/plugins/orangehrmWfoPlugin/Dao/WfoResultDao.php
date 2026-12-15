@@ -1,0 +1,124 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Wfo\Dao;
+
+use Doctrine\DBAL\Connection;
+use OrangeHRM\Core\Dao\BaseDao;
+
+/**
+ * Fork patch (WFO): the stored evaluation results (ohrm_wfo_day_result, ohrm_wfo_period_result), through DBAL
+ * for speed. Dates are 'Y-m-d' strings.
+ */
+class WfoResultDao extends BaseDao
+{
+    public const DAY_TABLE = 'ohrm_wfo_day_result';
+    public const PERIOD_TABLE = 'ohrm_wfo_period_result';
+    public const INSERT_CHUNK = 500;
+
+    /**
+     * @return int[] employees with any assignment or any stored result, ascending
+     */
+    public function getEmpNumbersToEvaluate(): array
+    {
+        return array_map('intval', $this->getConnection()->fetchFirstColumn(
+            'SELECT emp_number FROM ohrm_wfo_assignment
+            UNION SELECT emp_number FROM ' . self::DAY_TABLE . '
+            UNION SELECT emp_number FROM ' . self::PERIOD_TABLE . '
+            ORDER BY emp_number'
+        ));
+    }
+
+    /**
+     * Snapshots of the employee's stored final rows (plan ruling 10)
+     * @return array{days: array<string, array>, periods: array<string, array>} by date / period start, each
+     *     ['location_id' => ?int, 'subunit_id' => ?int, 'job_title_id' => ?int]
+     */
+    public function getFinalSnapshots(int $empNumber): array
+    {
+        return [
+            'days' => $this->getSnapshots(self::DAY_TABLE, 'date', $empNumber),
+            'periods' => $this->getSnapshots(self::PERIOD_TABLE, 'period_start', $empNumber),
+        ];
+    }
+
+    private function getSnapshots(string $table, string $keyColumn, int $empNumber): array
+    {
+        $rows = $this->getConnection()->fetchAllAssociative(
+            "SELECT $keyColumn AS k, location_id, subunit_id, job_title_id FROM $table
+            WHERE emp_number = ? AND is_final = 1",
+            [$empNumber]
+        );
+        $snapshots = [];
+        foreach ($rows as $row) {
+            $snapshots[$row['k']] = [
+                'location_id' => $row['location_id'] === null ? null : (int)$row['location_id'],
+                'subunit_id' => $row['subunit_id'] === null ? null : (int)$row['subunit_id'],
+                'job_title_id' => $row['job_title_id'] === null ? null : (int)$row['job_title_id'],
+            ];
+        }
+        return $snapshots;
+    }
+
+    /**
+     * Deletes the employee's rows and inserts these, in multi-row INSERTs of at most INSERT_CHUNK rows.
+     * The caller holds the employee lock and the transaction.
+     * @param list<array<string, mixed>> $dayRows column => value, the same columns in every row
+     * @param list<array<string, mixed>> $periodRows
+     */
+    public function replaceResults(int $empNumber, array $dayRows, array $periodRows): void
+    {
+        $connection = $this->getConnection();
+        $connection->delete(self::DAY_TABLE, ['emp_number' => $empNumber]);
+        $connection->delete(self::PERIOD_TABLE, ['emp_number' => $empNumber]);
+        $this->insertRows(self::DAY_TABLE, $dayRows);
+        $this->insertRows(self::PERIOD_TABLE, $periodRows);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     */
+    private function insertRows(string $table, array $rows): void
+    {
+        if ($rows === []) {
+            return;
+        }
+        $columns = array_keys($rows[0]);
+        $placeholders = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
+        foreach (array_chunk($rows, self::INSERT_CHUNK) as $chunk) {
+            $params = [];
+            foreach ($chunk as $row) {
+                foreach ($columns as $column) {
+                    $value = $row[$column];
+                    $params[] = is_bool($value) ? (int)$value : $value;
+                }
+            }
+            $this->getConnection()->executeStatement(
+                "INSERT INTO $table (" . implode(', ', $columns) . ') VALUES '
+                . implode(', ', array_fill(0, count($chunk), $placeholders)),
+                $params
+            );
+        }
+    }
+
+    private function getConnection(): Connection
+    {
+        return $this->getEntityManager()->getConnection();
+    }
+}

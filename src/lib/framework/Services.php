@@ -525,4 +525,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\WfoNewEmployees
      */
     public const WFO_NEW_EMPLOYEES = 'orangehrm.wfo.new_employees';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\EvaluationService
+     */
+    public const WFO_EVALUATION_SERVICE = 'orangehrm.wfo.evaluation_service';
 }

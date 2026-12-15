@@ -1,0 +1,82 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Wfo\Command;
+
+use OrangeHRM\Framework\Console\Command;
+use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Traits\Service\EvaluationServiceTrait;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * Fork patch (WFO): the nightly evaluation (technical spec §5.3), scheduled at 23:30 India time
+ */
+class WfoEvaluateCommand extends Command
+{
+    use EvaluationServiceTrait;
+
+    public const OPTION_EMP = 'emp';
+
+    private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
+
+    public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
+    {
+        return $this->wfoEmployeeSetupDao ??= new WfoEmployeeSetupDao();
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getCommandName(): string
+    {
+        return 'orangehrm:wfo:evaluate';
+    }
+
+    /**
+     * @inheritDoc
+     */
+    protected function configure(): void
+    {
+        $this->setDescription('Evaluate WFO compliance of every employee with an assignment, or of one employee')
+            ->addOption(self::OPTION_EMP, null, InputOption::VALUE_REQUIRED, 'Only this employee (emp_number)');
+    }
+
+    /**
+     * @inheritDoc
+     */
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        if (!$this->getWfoEmployeeSetupDao()->isWfoModuleEnabled()) {
+            $this->getIO()->note('WFO module is off: nothing evaluated');
+            return self::SUCCESS;
+        }
+        $emp = $input->getOption(self::OPTION_EMP);
+        if ($emp !== null && !ctype_digit((string)$emp)) {
+            $this->getIO()->error('--emp must be an employee number');
+            return self::INVALID;
+        }
+        $count = $emp === null
+            ? $this->getEvaluationService()->evaluateAll()
+            : $this->getEvaluationService()->evaluate([(int)$emp]);
+        $this->getIO()->success(sprintf('Evaluated %d employee(s)', $count));
+        return self::SUCCESS;
+    }
+}

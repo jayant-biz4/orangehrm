@@ -114,6 +114,30 @@ class WfoInputDaoTest extends KernelTestCase
         $this->assertSame(['2027-01-05' => ['in' => '09:00:00', 'out' => null, 'webOnly' => false]], $presence[2]);
     }
 
+    public function testEarlyWebPunchInWithDevicePunchOutBelongsToThePreviousDay(): void
+    {
+        // Employee 2: web punch-in Wed 13 07:00, eSSL punch-out 17:00. The day starts by the punch-out's
+        // source (eSSL, 08:00), so the record belongs to Tue 12; only the punch-out is a presence time
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('ohrm_attendance_record', [
+            'id' => 8,
+            'employee_id' => 2,
+            'punch_in_utc_time' => '2027-01-13 01:30:00',
+            'punch_in_time_offset' => '5.5',
+            'punch_in_user_time' => '2027-01-13 07:00:00',
+            'punch_out_utc_time' => '2027-01-13 11:30:00',
+            'punch_out_time_offset' => '5.5',
+            'punch_out_user_time' => '2027-01-13 17:00:00',
+            'state' => 'PUNCHED OUT',
+        ]);
+        self::insertRecordSources($connection, [7 => ['essl', null], 8 => ['web', 'essl']]);
+
+        $this->assertSame([
+            '2027-01-05' => ['in' => '09:00:00', 'out' => null, 'webOnly' => false],
+            '2027-01-12' => ['in' => '17:00:00', 'out' => null, 'webOnly' => false],
+        ], $this->dao->getPresence([2], '2027-01-04', '2027-01-31', ['essl'])[2]);
+    }
+
     public function testPresenceRangeAndSources(): void
     {
         // Mon 11's 07:30 punch is in the range by its work day, Fri 8 is not

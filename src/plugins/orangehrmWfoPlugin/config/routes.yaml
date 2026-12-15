@@ -144,6 +144,13 @@ apiv2_wfo_employees:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI
 
+apiv2_wfo_evaluations:
+  path: /api/v2/wfo/evaluations
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoEvaluationAPI
+
 # Pages. The path segment after /wfo is the screen action_url seeded in ohrm_screen
 wfo_view_my_wfo:
   path: /wfo/viewMyWfo

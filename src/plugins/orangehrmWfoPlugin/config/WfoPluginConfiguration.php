@@ -22,14 +22,19 @@ use OrangeHRM\Core\Traits\EventDispatcherTrait;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
+use OrangeHRM\Framework\Console\Scheduling\CommandInfo;
+use OrangeHRM\Framework\Console\Scheduling\Schedule;
+use OrangeHRM\Framework\Console\Scheduling\SchedulerConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Wfo\Authorization\WfoRoleResolver;
+use OrangeHRM\Wfo\Command\WfoEvaluateCommand;
 use OrangeHRM\Wfo\Command\WfoSchemaCommand;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\ClientPostingService;
+use OrangeHRM\Wfo\Service\EvaluationService;
 use OrangeHRM\Wfo\Service\PolicyService;
 use OrangeHRM\Wfo\Service\ScheduleService;
 use OrangeHRM\Wfo\Service\WfoClock;
@@ -39,7 +44,10 @@ use OrangeHRM\Wfo\Subscriber\WfoModuleStatusSubscriber;
 use OrangeHRM\Wfo\Subscriber\WfoNewEmployeeSubscriber;
 
 // Fork patch (WFO)
-class WfoPluginConfiguration implements PluginConfigurationInterface, ConsoleConfigurationInterface
+class WfoPluginConfiguration implements
+    PluginConfigurationInterface,
+    ConsoleConfigurationInterface,
+    SchedulerConfigurationInterface
 {
     use ServiceContainerTrait;
     use EventDispatcherTrait;
@@ -54,6 +62,7 @@ class WfoPluginConfiguration implements PluginConfigurationInterface, ConsoleCon
         $this->getContainer()->register(Services::WFO_SCHEDULE_SERVICE, ScheduleService::class);
         $this->getContainer()->register(Services::WFO_CLIENT_POSTING_SERVICE, ClientPostingService::class);
         $this->getContainer()->register(Services::WFO_NEW_EMPLOYEES, WfoNewEmployees::class);
+        $this->getContainer()->register(Services::WFO_EVALUATION_SERVICE, EvaluationService::class);
         $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
         $newEmployeeSubscriber = new WfoNewEmployeeSubscriber();
         $this->getEventDispatcher()->addSubscriber($newEmployeeSubscriber);
@@ -66,5 +75,16 @@ class WfoPluginConfiguration implements PluginConfigurationInterface, ConsoleCon
     public function registerCommands(Console $console): void
     {
         $console->add(new WfoSchemaCommand());
+        $console->add(new WfoEvaluateCommand());
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function schedule(Schedule $schedule): void
+    {
+        $schedule->add(new CommandInfo('orangehrm:wfo:evaluate'))
+            ->cron('30 23 * * *')
+            ->timezone('Asia/Kolkata');
     }
 }

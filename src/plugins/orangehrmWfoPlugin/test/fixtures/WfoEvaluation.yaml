@@ -1,0 +1,74 @@
+# Evaluation end to end. Go-live Mon 2027-01-04. eSSL is the presence source.
+# Employees 1-5 on Standard (Weekly FIXED 2, schedule Tue+Thu, makeup_weeks 2); 6 has no assignment.
+# 1 is S2: misses Tue 5, present Thu 7, Mon 11 (extra) and Tue 12. 2 is present Tue 5 and Thu 7.
+# Record sources are set in the test (all eSSL).
+Config:
+  - {name: 'wfo.go_live_date', value: '2027-01-04'}
+  - {name: 'wfo.presence_sources', value: '["essl"]'}
+
+Country:
+  - {cou_code: 'IN', name: 'INDIA', cou_name: 'India', iso3: 'IND', numcode: 356}
+
+Location:
+  - {id: 1, name: 'Pune', country_code: 'IN'}
+  - {id: 2, name: 'Mumbai', country_code: 'IN'}
+
+Subunit:
+  - {id: 1, name: 'Organization', lft: 1, rgt: 4, level: 0}
+  - {id: 2, name: 'Engineering', lft: 2, rgt: 3, level: 1}
+
+JobTitle:
+  - {id: 1, jobTitleName: 'Engineer', isDeleted: 0}
+  - {id: 2, jobTitleName: 'Lead', isDeleted: 0}
+
+Employee:
+  - {empNumber: 1, firstName: 'Asha', lastName: 'Two', employeeId: 'E001', work_station: 2, job_title_code: 1, joined_date: '2020-05-01'}
+  - {empNumber: 2, firstName: 'Ben', lastName: 'Present', employeeId: 'E002', joined_date: '2020-05-01'}
+  - {empNumber: 3, firstName: 'Cid', lastName: 'Absent', employeeId: 'E003', joined_date: '2020-05-01'}
+  - {empNumber: 4, firstName: 'Dev', lastName: 'Absent', employeeId: 'E004', joined_date: '2020-05-01'}
+  - {empNumber: 5, firstName: 'Esha', lastName: 'Absent', employeeId: 'E005', joined_date: '2020-05-01'}
+  - {empNumber: 6, firstName: 'Fay', lastName: 'Unassigned', employeeId: 'E006', joined_date: '2020-05-01'}
+
+EmpLocations:
+  - {emp_number: 1, location_id: 1}
+  - {emp_number: 2, location_id: 1}
+
+WorkWeek:
+  - {id: 1, mon: 0, tue: 0, wed: 0, thu: 0, fri: 0, sat: 8, sun: 8}
+
+# 09:00 in India
+AttendanceRecord:
+  - {id: 1, employee_id: 1, punch_in_utc_time: '2027-01-07 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-07 09:00:00', state: 'PUNCHED IN'}
+  - {id: 2, employee_id: 1, punch_in_utc_time: '2027-01-11 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-11 09:00:00', state: 'PUNCHED IN'}
+  - {id: 3, employee_id: 1, punch_in_utc_time: '2027-01-12 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-12 09:00:00', state: 'PUNCHED IN'}
+  - {id: 4, employee_id: 2, punch_in_utc_time: '2027-01-05 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-05 09:00:00', state: 'PUNCHED IN'}
+  - {id: 5, employee_id: 2, punch_in_utc_time: '2027-01-07 03:30:00', punch_in_time_offset: '5.5', punch_in_user_time: '2027-01-07 09:00:00', state: 'PUNCHED IN'}
+
+WfoPolicy:
+  - {id: 1, name: 'Standard', is_active: 1, created_at: '2026-12-01 00:00:00'}
+
+WfoPolicyVersion:
+  - {id: 10, policy_id: 1, effective_from: '2027-01-04', period: 'W', schedule_type: 'FIXED', required_days: 2, created_at: '2026-12-01 00:00:00'}
+
+WfoAssignment:
+  - {id: 1, emp_number: 1, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 2, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 3, emp_number: 3, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 4, emp_number: 4, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+  - {id: 5, emp_number: 5, policy_id: 1, effective_from: '2027-01-04', created_at: '2026-12-01 00:00:00'}
+
+# Tue + Thu
+WfoSchedule:
+  - {id: 1, emp_number: 1, effective_from: '2027-01-04', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 2, effective_from: '2027-01-04', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+  - {id: 3, emp_number: 3, effective_from: '2027-01-04', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+  - {id: 4, emp_number: 4, effective_from: '2027-01-04', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+  - {id: 5, emp_number: 5, effective_from: '2027-01-04', weekdays: 10, created_at: '2026-12-01 00:00:00'}
+
+WfoSetting:
+  - {id: 1, effective_from: '1970-01-01', name: 'makeup_weeks', value: '2', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, effective_from: '1970-01-01', name: 'settling_work_days', value: '2', created_at: '2026-12-01 00:00:00'}
+
+# on from local 2027-01-01
+WfoModuleLog:
+  - {id: 1, status: '1', changed_at: '2026-12-31 20:00:00'}
