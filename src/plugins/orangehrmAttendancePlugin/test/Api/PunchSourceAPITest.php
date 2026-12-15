@@ -21,6 +21,7 @@ namespace OrangeHRM\Tests\Attendance\Api;
 
 use OrangeHRM\Attendance\Api\AttendanceRecordAPI;
 use OrangeHRM\Attendance\Api\EmployeeAttendanceRecordAPI;
+use OrangeHRM\Attendance\Api\EmployeeLatestAttendanceRecordAPI;
 use OrangeHRM\Attendance\Api\MyAttendanceRecordAPI;
 use OrangeHRM\Attendance\Dao\AttendanceRecordSourceDao;
 use OrangeHRM\Attendance\Service\AttendanceService;
@@ -36,6 +37,9 @@ use OrangeHRM\Installer\Migration\Fork\AttendanceSources\SchemaUpdate;
 use OrangeHRM\Tests\Util\EndpointIntegrationTestCase;
 use OrangeHRM\Tests\Util\Integration\TestCaseParams;
 use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Time\Dto\AttendanceDetailsReportSearchFilterParams;
+use OrangeHRM\Time\Report\AttendanceDetailsReport;
+use OrangeHRM\Time\Report\AttendanceDetailsReportData;
 use RuntimeException;
 
 /**
@@ -294,5 +298,60 @@ class PunchSourceAPITest extends EndpointIntegrationTestCase
         $this->insertSourceRow(8, 'essl');
         $meta = $api->getAll()->getMeta()->all();
         $this->assertEquals([8 => ['punchIn' => 'essl', 'punchOut' => null]], $meta['sources']);
+    }
+
+    public function testLatestRecordMetaShowsItsSources(): void
+    {
+        $this->populateFixtures('MyAttendanceRecord.yaml', null, true);
+        $params = new TestCaseParams();
+        $params->setUserId(4);
+        $params->setAttributes(['id' => 0]);
+        $this->createKernelWithMockServices([Services::AUTH_USER => $this->getMockAuthUser($params)]);
+        $params->setServices([Services::ATTENDANCE_SERVICE => AttendanceService::class]);
+        $this->registerServices($params);
+        $this->setUpPluginSources();
+
+        // Record 5 is employee 4's open record
+        $api = $this->getApiEndpointMock(EmployeeLatestAttendanceRecordAPI::class, $params);
+        $this->assertEquals(['punchIn' => 'unknown', 'punchOut' => null], $api->getOne()->getMeta()->get('sources'));
+
+        $this->insertSourceRow(5, 'essl');
+        $api = $this->getApiEndpointMock(EmployeeLatestAttendanceRecordAPI::class, $params);
+        $this->assertEquals(['punchIn' => 'essl', 'punchOut' => null], $api->getOne()->getMeta()->get('sources'));
+    }
+
+    public function testPunchInReportShowsSources(): void
+    {
+        $this->populateFixtures('MyAttendanceRecord.yaml', null, true);
+        $params = new TestCaseParams();
+        $params->setServices([
+            Services::ATTENDANCE_SERVICE => AttendanceService::class,
+            Services::DATETIME_HELPER_SERVICE => \OrangeHRM\Core\Service\DateTimeHelperService::class,
+            Services::NUMBER_HELPER_SERVICE => \OrangeHRM\Core\Service\NumberHelperService::class,
+        ]);
+        $i18nHelper = $this->getMockBuilder(\OrangeHRM\I18N\Service\I18NHelper::class)
+            ->onlyMethods(['trans', 'transBySource'])
+            ->getMock();
+        $i18nHelper->method('trans')->willReturnArgument(0);
+        $i18nHelper->method('transBySource')->willReturnArgument(0);
+        $this->createKernelWithMockServices([Services::I18N_HELPER => $i18nHelper]);
+        $this->registerServices($params);
+        $this->setUpPluginSources();
+        $this->insertSourceRow(5, 'essl');
+
+        // Employee 4: record 4 (no source row, punched out) and record 5 (eSSL, open)
+        $filterParams = new AttendanceDetailsReportSearchFilterParams();
+        $filterParams->setEmployeeNumbers([4]);
+        $rows = (new AttendanceDetailsReportData($filterParams))->normalize();
+
+        $sources = array_map(fn (array $row) => [
+            $row[AttendanceDetailsReport::PARAMETER_PUNCHIN_SOURCE],
+            $row[AttendanceDetailsReport::PARAMETER_PUNCHOUT_SOURCE],
+        ], $rows);
+        sort($sources);
+        $this->assertEquals([
+            ['attendance.source_essl', ''],
+            ['attendance.source_unknown', 'attendance.source_unknown'],
+        ], $sources);
     }
 }

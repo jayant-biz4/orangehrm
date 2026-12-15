@@ -68,6 +68,8 @@ through `AttendanceQueryService` (`getRecordsInWorkDay`, returns `AttendanceReco
 
 Display: My Records and Employee Records show Punch In Source and Punch Out Source (`meta.sources`
 of the record list API).
+The PunchIn Report (Time > Reports) has the same two columns. The Punch Out
+form shows Punched In Source (`meta.sources` of `GET /api/v2/attendance/records/latest`).
 
 ## Migration
 

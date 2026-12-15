@@ -23,3 +23,6 @@ langStrings:
   -
     value: 'Punch Out Source'
     unitId: punch_out_source
+  -
+    value: 'Punched In Source'
+    unitId: punched_in_source

@@ -439,6 +439,7 @@ class AttendanceDao extends BaseDao
         $q->select(
             'CONCAT(employee.firstName, \' \', employee.lastName) AS fullName',
             'employee.employeeId AS employeeId',
+            'attendanceRecord.id AS id', // Fork patch (attendance sources)
             'IDENTITY(employee.employeeTerminationRecord) AS terminationId',
             'employee.employeeId',
             'attendanceRecord.punchInUserTime as punchInTime',

@@ -56,6 +56,9 @@ class AttendanceDetailsReport implements EndpointAwareReport
     public const PARAMETER_PUNCHIN_TIME = 'punchInTime';
     public const PARAMETER_PUNCHOUT_TIME = 'punchOutTime';
     public const PARAMETER_WORKHOURS = 'workHours';
+    // Fork patch (attendance sources)
+    public const PARAMETER_PUNCHIN_SOURCE = 'punchInSource';
+    public const PARAMETER_PUNCHOUT_SOURCE = 'punchOutSource';
 
     public const FILTER_EMP_NUMBER = 'empNumber';
     public const FILTER_JOB_TITLE_ID = 'jobTitleId';
@@ -220,6 +223,13 @@ class AttendanceDetailsReport implements EndpointAwareReport
                     ->setCellProperties(['class' => ['col-alt' => true]])
                     ->setSize(self::DEFAULT_COLUMN_SIZE),
                 (new Column(self::PARAMETER_WORKHOURS))->setName($this->getI18NHelper()->transBySource('Work Hours (Hours)'))
+                    ->setCellProperties(['class' => ['col-alt' => true]])
+                    ->setSize(self::DEFAULT_COLUMN_SIZE),
+                // Fork patch (attendance sources)
+                (new Column(self::PARAMETER_PUNCHIN_SOURCE))->setName($this->getI18NHelper()->trans('attendance.punch_in_source'))
+                    ->setCellProperties(['class' => ['col-alt' => true]])
+                    ->setSize(self::DEFAULT_COLUMN_SIZE),
+                (new Column(self::PARAMETER_PUNCHOUT_SOURCE))->setName($this->getI18NHelper()->trans('attendance.punch_out_source'))
                     ->setCellProperties(['class' => ['col-alt' => true]])
                     ->setSize(self::DEFAULT_COLUMN_SIZE),
             ]
