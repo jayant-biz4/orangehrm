@@ -49,7 +49,7 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *     path="/api/v2/wfo/assignment-rule-preview",
      *     tags={"WFO/Assignments"},
      *     summary="What applying the assignment rules from a date would change",
-     *     description="Compares each current employee's assignment in force on effectiveFrom with what the rules (then the default policy) give. Lists only the employees who would change, by name. Employees the rules give nothing are left as they are. Your own record, employees with an assignment after effectiveFrom and rules with an inactive policy are skipped. A policy is {id, name}; Exempt has a null id and name. currentPolicy is null without an assignment; rule is {id, sortOrder}, null for the default policy. 422 when effectiveFrom doesn't start a period of a policy given.",
+     *     description="Compares each current employee's assignment in force on effectiveFrom with what the rules (then the default policy) give. Lists only the employees who would change, by name. Employees the rules give nothing are left as they are. Your own record, employees with an assignment after effectiveFrom, rules with an inactive policy and employees whose new assignment can't start on effectiveFrom (as for one assignment: the first day of a period; a first assignment also on the joined or go-live date; Exempt must not split the current policy's period) are skipped, with the reason. A policy is {id, name}; Exempt has a null id and name. currentPolicy is null without an assignment; rule is {id, sortOrder}, null for the default policy. 422 only for a missing or malformed effectiveFrom.",
      *     operationId="preview-wfo-assignment-rules",
      *     @OA\Parameter(name="effectiveFrom", in="query", required=true, @OA\Schema(type="string", format="date")),
      *     @OA\Response(
@@ -95,7 +95,7 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *             @OA\Property(property="meta", type="object")
      *         )
      *     ),
-     *     @OA\Response(response="422", description="effectiveFrom is not valid")
+     *     @OA\Response(response="422", description="effectiveFrom is missing or not a date")
      * )
      *
      * @inheritDoc
@@ -156,7 +156,7 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *             @OA\Property(property="meta", type="object")
      *         )
      *     ),
-     *     @OA\Response(response="422", description="effectiveFrom is not valid")
+     *     @OA\Response(response="422", description="effectiveFrom is missing or not a date")
      * )
      *
      * @inheritDoc

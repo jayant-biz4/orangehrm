@@ -71,6 +71,8 @@ class AssignmentService
     public const SOURCE_RULE = 'rule';
     public const INACTIVE_POLICY_MESSAGE = 'The policy must exist and be active';
     public const PERIOD_START_MESSAGE = 'The effective date must be the first day of a period';
+    public const EXEMPT_SPLIT_MESSAGE = 'Exempt must start on the first day of a period of the current policy';
+    public const NO_VERSION_MESSAGE = 'The policy has no version in force on this date';
     // The filters of a run that applied the assignment rules
     public const ASSIGNMENT_RULES_FILTERS = ['assignmentRules' => true];
 
@@ -377,13 +379,55 @@ class AssignmentService
     }
 
     /**
-     * @throws InvalidParamException the date doesn't start a period of the policy's version in force on it
+     * Checks assignments starting on the date by the rules of assign(), for many employees at once: each policy's
+     * version and the go-live date are read once, not per employee.
+     *
+     * @return callable(?int $policyId, ?int $previousPolicyId, bool $first, ?string $joinedDate): ?string
+     *     why the assignment can't start on the date, or null when it can. $policyId null = Exempt;
+     *     $previousPolicyId: the policy in force the day before (null for Exempt or none); $first: no assignment is
+     *     in force the day before; $joinedDate: Y-m-d
      */
-    public function assertPeriodStart(WfoPolicy $policy, DateTimeInterface $effectiveFrom): void
+    public function getEffectiveFromCheck(DateTimeInterface $effectiveFrom): callable
     {
-        if (!$this->isPeriodStart($policy, new DateTime($effectiveFrom->format('Y-m-d')))) {
-            throw $this->invalidParam('effectiveFrom', self::PERIOD_START_MESSAGE);
-        }
+        $date = new DateTime($effectiveFrom->format('Y-m-d'));
+        $day = $date->format('Y-m-d');
+        $goLive = $this->getWfoSettingsService()->getGoLiveDate();
+        $goLiveDay = $goLive === null ? null : $goLive->format('Y-m-d');
+        $periods = [];
+        $periodOn = function (int $policyId) use ($date, &$periods): ?string {
+            if (!array_key_exists($policyId, $periods)) {
+                $version = $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersionOn($policyId, $date);
+                $periods[$policyId] = $version === null ? null : $version->getPeriod();
+            }
+            return $periods[$policyId];
+        };
+
+        return function (?int $policyId, ?int $previousPolicyId, bool $first, ?string $joinedDate) use (
+            $date,
+            $day,
+            $goLiveDay,
+            $periodOn
+        ): ?string {
+            if ($policyId === null) {
+                // Exempt has no period of its own: it must not split the period of the policy it replaces
+                $leaving = $previousPolicyId === null ? null : $periodOn($previousPolicyId);
+                return $leaving !== null && !WfoPeriod::isPeriodStart($leaving, $date)
+                    ? self::EXEMPT_SPLIT_MESSAGE
+                    : null;
+            }
+            $period = $periodOn($policyId);
+            if ($period === null) {
+                return self::NO_VERSION_MESSAGE;
+            }
+            if (WfoPeriod::isPeriodStart($period, $date)) {
+                return null;
+            }
+            // An employee's first assignment may also start on their joined date or the go-live date
+            if ($first && ($day === $joinedDate || $day === $goLiveDay)) {
+                return null;
+            }
+            return self::PERIOD_START_MESSAGE;
+        };
     }
 
     /**
@@ -488,52 +532,17 @@ class AssignmentService
 
     private function assertValidEffectiveFrom(Employee $employee, ?WfoPolicy $policy, DateTime $date): void
     {
-        $policyDao = $this->getPolicyService()->getWfoPolicyDao();
         $previous = $this->getWfoEmployeeSetupDao()
             ->getAssignmentOn($employee->getEmpNumber(), (clone $date)->modify('-1 day'));
-
-        if ($policy === null) {
-            // Exempt has no period of its own: it must not split the period of the policy it replaces
-            $leaving = $previous === null || $previous->getPolicy() === null
-                ? null
-                : $policyDao->getPolicyVersionOn($previous->getPolicy()->getId(), $date);
-            if ($leaving !== null && !WfoPeriod::isPeriodStart($leaving->getPeriod(), $date)) {
-                throw $this->invalidParam(
-                    'effectiveFrom',
-                    'Exempt must start on the first day of a period of the current policy'
-                );
-            }
-            return;
+        $error = $this->getEffectiveFromCheck($date)(
+            $policy?->getId(),
+            $previous?->getPolicy()?->getId(),
+            $previous === null,
+            $employee->getJoinedDate()?->format('Y-m-d')
+        );
+        if ($error !== null) {
+            throw $this->invalidParam('effectiveFrom', $error);
         }
-
-        if ($this->isPeriodStart($policy, $date)) {
-            return;
-        }
-        if ($previous === null && $this->isJoinedOrGoLiveDate($employee, $date)) {
-            return;
-        }
-        throw $this->invalidParam('effectiveFrom', self::PERIOD_START_MESSAGE);
-    }
-
-    /**
-     * @throws InvalidParamException the policy has no version in force on the date
-     */
-    private function isPeriodStart(WfoPolicy $policy, DateTime $date): bool
-    {
-        $version = $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersionOn($policy->getId(), $date);
-        if ($version === null) {
-            throw $this->invalidParam('effectiveFrom', 'The policy has no version in force on this date');
-        }
-        return WfoPeriod::isPeriodStart($version->getPeriod(), $date);
-    }
-
-    private function isJoinedOrGoLiveDate(Employee $employee, DateTime $date): bool
-    {
-        $day = $date->format('Y-m-d');
-        $joined = $employee->getJoinedDate();
-        $goLive = $this->getWfoSettingsService()->getGoLiveDate();
-        return ($joined !== null && $joined->format('Y-m-d') === $day)
-            || ($goLive !== null && $goLive->format('Y-m-d') === $day);
     }
 
     private function getSnapshot(WfoAssignment $assignment): array

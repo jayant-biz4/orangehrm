@@ -20,7 +20,6 @@
 namespace OrangeHRM\Tests\Wfo\Service;
 
 use DateTime;
-use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoAssignmentRule;
 use OrangeHRM\Entity\WfoBulkAssignment;
@@ -133,8 +132,25 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
     public function testPreviewShowsExemptAsAPolicyWithoutId(): void
     {
         $this->setDefault('exempt');
-        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        // 2027-02-01 starts a week and a month: Ravi may leave Monthly flex for Exempt
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2027-02-01'));
+        $this->assertEquals([5, 3, 2], array_column($preview['employees'], 'empNumber'));
         $this->assertEquals(['id' => null, 'name' => null], $preview['employees'][2]['newPolicy']);
+    }
+
+    /**
+     * Exempt must not split the period of the policy it replaces (M-1)
+     */
+    public function testExemptThatSplitsAPeriodIsSkipped(): void
+    {
+        $this->setDefault('exempt');
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $this->assertEquals([5, 3], array_column($preview['employees'], 'empNumber'));
+        $this->assertEquals([
+            ['empNumber' => 1, 'name' => 'Hema Ops', 'reason' => AssignmentService::SELF_CHANGE_MESSAGE],
+            ['empNumber' => 2, 'name' => 'Ravi Rao', 'reason' => AssignmentService::EXEMPT_SPLIT_MESSAGE],
+        ], $preview['skipped']);
+        $this->assertEquals(['total' => 6, 'changing' => 2, 'unchanged' => 2, 'skipped' => 2], $preview['counts']);
     }
 
     public function testApplyAssignsInOneRunAndEvaluatesOnce(): void
@@ -227,17 +243,56 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals(['2027-01-04 2'], $dates);
     }
 
-    public function testEffectiveFromMustStartAPeriodOfThePoliciesGiven(): void
+    /**
+     * I-1: each employee's date is checked by the rules of a single assignment. Engineers get Monthly flex, so on
+     * a Monday that isn't the 1st Plain Engineer (who has a policy) is skipped, while the weekly ones are assigned.
+     */
+    public function testWeeklyAndMonthlyPoliciesAreCheckedPerEmployee(): void
     {
-        // a Tuesday; Standard is weekly
-        foreach (['preview', 'apply'] as $operation) {
-            try {
-                (new AssignmentRuleService())->$operation(new DateTime('2026-12-15'));
-                $this->fail('InvalidParamException expected');
-            } catch (InvalidParamException $e) {
-                $this->assertEquals(['effectiveFrom'], array_keys($e->getErrorBag()));
-            }
-        }
-        $this->assertEquals([], $this->getEntityManager()->getRepository(WfoBulkAssignment::class)->findAll());
+        $service = new AssignmentRuleService();
+        $engineers = $service->createRule([
+            'policyId' => 4,
+            'subunitIds' => [],
+            'includeChildren' => true,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
+            'jobTitleIds' => [2],
+            'locationIds' => [],
+            'empStatusIds' => [],
+        ]);
+        $ids = array_map(fn (WfoAssignmentRule $rule) => $rule->getId(), $service->getRules());
+        $service->reorder(array_merge([$engineers->getId()], array_diff($ids, [$engineers->getId()])));
+        $skipped = [['empNumber' => 7, 'name' => 'Plain Engineer', 'reason' => AssignmentService::PERIOD_START_MESSAGE]];
+
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $this->assertEquals([5, 3], array_column($preview['employees'], 'empNumber'));
+        $this->assertEquals($skipped, $preview['skipped']);
+
+        $result = (new AssignmentRuleService())->apply(new DateTime('2026-12-21'));
+        $assigned = array_map(fn (WfoAssignment $a) => $a->getEmployee()->getEmpNumber(), $result['assigned']);
+        sort($assigned);
+        $this->assertEquals([3, 5], $assigned);
+        $this->assertEquals($skipped, $result['skipped']);
+    }
+
+    /**
+     * Not a period start: employees with a policy are skipped; a first assignment may start on the go-live date
+     */
+    public function testEffectiveFromThatIsNotAPeriodStart(): void
+    {
+        // a Tuesday: neither first-timer joined on it
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-15'));
+        $this->assertEquals([], $preview['employees']);
+        $this->assertEquals(
+            [AssignmentService::PERIOD_START_MESSAGE, AssignmentService::PERIOD_START_MESSAGE],
+            array_column($preview['skipped'], 'reason')
+        );
+        $this->assertEquals([5, 3], array_column($preview['skipped'], 'empNumber'));
+
+        // the go-live date, a Wednesday
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-16'));
+        $this->assertEquals([5, 3], array_column($preview['employees'], 'empNumber'));
+        $result = (new AssignmentRuleService())->apply(new DateTime('2026-12-16'));
+        $this->assertCount(2, $result['assigned']);
+        $this->assertEquals([], $result['skipped']);
     }
 }

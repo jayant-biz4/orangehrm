@@ -157,12 +157,24 @@ class WfoAssignmentRuleApplyAPITest extends EndpointIntegrationTestCase
         $this->assertInvalidEffectiveFrom(fn () => $this->call('getAll'));
         $this->assertInvalidEffectiveFrom(fn () => $this->call('getAll', ['effectiveFrom' => 'soon']));
         $this->assertInvalidEffectiveFrom(fn () => $this->call('create', [], []));
-        // not the first day of a week of Standard
-        $this->assertInvalidEffectiveFrom(fn () => $this->call('getAll', ['effectiveFrom' => '2026-12-15']));
-        $this->assertInvalidEffectiveFrom(fn () => $this->call('create', [], ['effectiveFrom' => '2026-12-15']));
         $this->assertEquals(
             0,
             $this->getEntityManager()->getRepository(WfoHistory::class)->count(['entity' => AssignmentService::HISTORY_ENTITY])
         );
+    }
+
+    /**
+     * A date that doesn't start a period is checked per employee: the ones who can't take it are skipped
+     */
+    public function testEffectiveFromThatIsNotAPeriodStartSkipsEmployees(): void
+    {
+        $preview = $this->call('getAll', ['effectiveFrom' => '2026-12-15'])->normalize();
+        $this->assertEquals([], $preview['employees']);
+        $this->assertEquals([5, 3, 4], array_column($preview['skipped'], 'empNumber'));
+        $this->assertEquals([AssignmentService::PERIOD_START_MESSAGE], array_unique(array_column($preview['skipped'], 'reason')));
+
+        $result = $this->call('create', [], ['effectiveFrom' => '2026-12-15'])->normalize();
+        $this->assertEquals([], $result['assigned']);
+        $this->assertCount(3, $result['skipped']);
     }
 }

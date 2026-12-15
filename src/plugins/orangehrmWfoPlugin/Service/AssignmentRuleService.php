@@ -173,7 +173,8 @@ class AssignmentRuleService
      * What applying the rules from the date would change. Each current employee's assignment in force on the date is
      * compared with what the rules give; only the employees who would change are listed (by name). An employee is
      * left as they are when the rules give nothing. The caller's own record, an employee with an assignment after
-     * the date and a rule's inactive policy are skipped, with the reason. Bulk loaded: no query per employee.
+     * the date, a rule's inactive policy and an employee whose new assignment can't start on the date (the rules of
+     * AssignmentService::assign()) are skipped, with the reason. Bulk loaded: no query per employee.
      *
      * @return array{
      *     counts: array{total: int, changing: int, unchanged: int, skipped: int},
@@ -182,7 +183,6 @@ class AssignmentRuleService
      *     skipped: array{empNumber: int, name: string, reason: string}[]
      * } a policy is {id, name}, with a null id and name for Exempt; currentPolicy is null when there is no
      *     assignment; rule is {id, sortOrder}, null for the default policy ("Everyone else")
-     * @throws InvalidParamException the date doesn't start a period of a policy given to a listed employee
      */
     public function preview(DateTimeInterface $from): array
     {
@@ -194,11 +194,11 @@ class AssignmentRuleService
         $assignments = $dao->getCurrentAssignments();
         $default = $this->getPolicyService()->getDefaultPolicy();
         $ownEmpNumber = $this->getAuthUser()->getEmpNumber();
+        $checkEffectiveFrom = $this->getAssignmentService()->getEffectiveFromCheck($from);
 
         $employees = [];
         $skipped = [];
         $unchanged = 0;
-        $policies = [];
         $details = $dao->getCurrentEmployeeDetails();
         foreach ($details as $empNumber => $employee) {
             $rule = $this->getAssignmentRuleMatcher()->match($rules, $facts[$empNumber], $subunits);
@@ -208,9 +208,13 @@ class AssignmentRuleService
             }
             $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
             $policyId = $policy === null ? null : $policy->getId();
+            $previous = null;
             $current = null;
             $later = null;
             foreach ($assignments[$empNumber] ?? [] as $assignment) {
+                if ($assignment['date'] < $date) {
+                    $previous = $assignment;
+                }
                 if ($assignment['date'] <= $date) {
                     $current = $assignment;
                 } elseif ($later === null) {
@@ -229,6 +233,14 @@ class AssignmentRuleService
                 $reason = sprintf(self::LATER_ASSIGNMENT_MESSAGE, $later['date']);
             } elseif ($policy !== null && !$policy->isActive()) {
                 $reason = AssignmentService::INACTIVE_POLICY_MESSAGE;
+            } else {
+                // The assignment starting on the date, if any, is replaced: the one before it is what's left
+                $reason = $checkEffectiveFrom(
+                    $policyId,
+                    $previous === null ? null : $previous['policyId'],
+                    $previous === null,
+                    $employee['joinedDate']
+                );
             }
             if ($reason !== null) {
                 $skipped[] = ['empNumber' => $empNumber, 'name' => $employee['name'], 'reason' => $reason];
@@ -246,14 +258,6 @@ class AssignmentRuleService
                 'newPolicy' => ['id' => $policyId, 'name' => $policy === null ? null : $policy->getName()],
                 'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
             ];
-            if ($policy !== null) {
-                $policies[$policyId] = $policy;
-            }
-        }
-
-        // Exempt has no periods; whether it may start on the date depends on each employee's policy before it
-        foreach ($policies as $policy) {
-            $this->getAssignmentService()->assertPeriodStart($policy, $from);
         }
 
         return [
@@ -273,7 +277,6 @@ class AssignmentRuleService
      * evaluates the assigned employees once, at the end. The employees preview() skips are skipped here too.
      *
      * @return array see AssignmentService::assignBulk()
-     * @throws InvalidParamException see preview()
      */
     public function apply(DateTimeInterface $from): array
     {

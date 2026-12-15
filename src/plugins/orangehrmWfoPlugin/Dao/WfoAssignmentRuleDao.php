@@ -154,8 +154,8 @@ class WfoAssignmentRuleDao extends BaseDao
 
     /**
      * Every current (not terminated) employee, by last then first name
-     * @return array<int, array{employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string}>
-     *     by employee number
+     * @return array<int, array{employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
+     *     joinedDate: ?string}> by employee number; joinedDate is Y-m-d
      */
     public function getCurrentEmployeeDetails(): array
     {
@@ -167,6 +167,7 @@ class WfoAssignmentRuleDao extends BaseDao
                 'employee.employeeId AS employeeId',
                 'employee.firstName AS firstName',
                 'employee.lastName AS lastName',
+                'employee.joinedDate AS joinedDate',
                 'subunit.name AS subunitName',
                 'jobTitle.jobTitleName AS jobTitleName'
             )
@@ -183,6 +184,7 @@ class WfoAssignmentRuleDao extends BaseDao
                 'name' => $row['firstName'] . ' ' . $row['lastName'],
                 'subunit' => $row['subunitName'],
                 'jobTitle' => $row['jobTitleName'],
+                'joinedDate' => $row['joinedDate'] === null ? null : $row['joinedDate']->format('Y-m-d'),
             ];
         }
         return $employees;
