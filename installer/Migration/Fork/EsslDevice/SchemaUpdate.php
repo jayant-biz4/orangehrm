@@ -61,9 +61,11 @@ class SchemaUpdate
         }
         $this->applyApiPermission();
         if (!$this->configExists(self::CONFIG_CLIENT_IDS)) {
+            // By client_id, else by name (a client created in Admin gets a generated client_id)
             $clientId = $this->connection->fetchOne(
-                'SELECT id FROM ohrm_oauth2_client WHERE client_id = ?',
-                [self::DEFAULT_CLIENT_ID]
+                'SELECT id FROM ohrm_oauth2_client WHERE client_id = :key OR name = :key
+                 ORDER BY client_id = :key DESC, id LIMIT 1',
+                ['key' => self::DEFAULT_CLIENT_ID]
             );
             $ids = $clientId === false ? [] : [(int)$clientId];
             if ($clientId === false) {

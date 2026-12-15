@@ -42,7 +42,7 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
         $connection->executeStatement("DELETE FROM ohrm_attendance_source_status_log WHERE source_key = 'essl'");
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
-        $connection->executeStatement("DELETE FROM ohrm_oauth2_client WHERE client_id = 'essl-sync'");
+        $connection->executeStatement("DELETE FROM ohrm_oauth2_client WHERE client_id = 'essl-sync' OR name = 'essl-sync'");
         // Other suites' fixtures may empty ohrm_module; the API permission belongs to the attendance module
         if ($connection->fetchOne("SELECT id FROM ohrm_module WHERE name = 'attendance'") === false) {
             $connection->insert('ohrm_module', ['name' => 'attendance', 'status' => 1, 'display_name' => 'Time']);
@@ -65,7 +65,7 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         $connection->executeStatement("DELETE FROM ohrm_attendance_source WHERE source_key = 'essl'");
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
-        $connection->executeStatement("DELETE FROM ohrm_oauth2_client WHERE client_id = 'essl-sync'");
+        $connection->executeStatement("DELETE FROM ohrm_oauth2_client WHERE client_id = 'essl-sync' OR name = 'essl-sync'");
     }
 
     private function getConnection()
@@ -145,6 +145,21 @@ class EsslDeviceSchemaUpdateTest extends TestCase
             ['module_name' => 'essl_device', 'office_presence' => 1],
             $this->getConnection()->fetchAssociative("SELECT module_name, office_presence FROM ohrm_attendance_source WHERE source_key = 'essl'")
         );
+    }
+
+    public function testClientIdsFromClientNamedEsslSync(): void
+    {
+        // Production's client: named essl-sync, with a generated client_id
+        $this->getConnection()->insert('ohrm_oauth2_client', [
+            'name' => 'essl-sync', 'client_id' => '1c1df1b568ff52ac8a1d23c9f6f215ab', 'client_secret' => 'x',
+            'redirect_uri' => '', 'is_confidential' => 1, 'enabled' => 1,
+        ]);
+        $id = (int)$this->getConnection()->lastInsertId();
+        $this->assertSame([], (new SchemaUpdate($this->getConnection()))->apply());
+
+        $this->assertEquals(json_encode([$id]), $this->getConnection()->fetchOne(
+            "SELECT value FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'"
+        ));
     }
 
     public function testClientIdsFromEsslSync(): void
