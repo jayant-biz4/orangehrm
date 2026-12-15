@@ -1,8 +1,8 @@
 # Teams bot: tag your attendance punches with their source (interim)
 
 For: the hr-automation team (Teams bot).
-From: the OrangeHRM fork team. Status: **draft**: table and column names are final once the
-attendance sources design review closes; we'll confirm before you ship.
+From: the OrangeHRM fork team. Status: **final**. The tables and the `teams` source are on
+production since 15 Dec 2026 (release v5.9.1-biz4.8) and on the test server.
 
 ## What's changing in OrangeHRM
 
@@ -97,8 +97,8 @@ ON DUPLICATE KEY UPDATE punch_out_source_id =
 
 ## Rollout
 
-1. **OrangeHRM release first.** It creates both tables and the `teams` source. We'll tell you when
-   it's on production.
+1. **OrangeHRM release first.** Done: both tables and the `teams` source exist on production and
+   on the test server.
 2. **Ship your change behind a setting** (e.g. `ORANGEHRM_WRITE_PUNCH_SOURCE=false` by default) and
    turn it on only after step 1. Before step 1 the table doesn't exist and the statements would fail,
    rolling back the punch.
@@ -107,6 +107,8 @@ ON DUPLICATE KEY UPDATE punch_out_source_id =
    warning and skip the source statements, rather than failing punches. (The statements above insert
    nothing when the `teams` row is missing; they only fail when the table itself is missing.)
 4. **Past punches** stay `unknown`. No backfill is needed from your side.
+5. **The "Teams Bot Module" switch** (Admin > Configuration > Modules) is off and doesn't affect
+   these statements: it only controls punches made through the OrangeHRM API. Leave it as it is.
 
 ## How to test (on the OrangeHRM test server, before production)
 
@@ -134,4 +136,5 @@ LIMIT 10;
 ## Later
 
 When the bot moves to the OrangeHRM REST API, OrangeHRM sets the source itself and these statements
-are removed. Questions: contact the OrangeHRM fork team.
+are removed. At that point the OrangeHRM admin adds the bot's OAuth client to the Teams bot client
+list and switches the Teams Bot Module on. Questions: contact the OrangeHRM fork team.
