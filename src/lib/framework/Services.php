@@ -531,4 +531,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\EvaluationService
      */
     public const WFO_EVALUATION_SERVICE = 'orangehrm.wfo.evaluation_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\AssignmentRuleService
+     */
+    public const WFO_ASSIGNMENT_RULE_SERVICE = 'orangehrm.wfo.assignment_rule_service';
 }

@@ -27,7 +27,6 @@ use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoHistory;
-use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Wfo\Dao\WfoPolicyDao;
@@ -46,7 +45,6 @@ class PolicyService
 
     public const HISTORY_POLICY = 'policy';
     public const HISTORY_POLICY_VERSION = 'policy_version';
-    public const HISTORY_JOB_TITLE_DEFAULT = 'job_title_default';
     public const HISTORY_DEFAULT_POLICY = 'default_policy';
     public const CONFIG_DEFAULT_POLICY = 'wfo.default_policy';
     public const DEFAULT_EXEMPT = 'exempt';
@@ -216,8 +214,8 @@ class PolicyService
         if ($active && $dao->getPolicyVersionCount($policy->getId()) === 0) {
             throw $this->invalidParam('isActive', 'A policy without a version can not be activated');
         }
-        if (!$active && $dao->isJobTitleDefaultPolicy($policy->getId())) {
-            throw $this->invalidParam('isActive', 'A policy that is a job title default can not be deactivated');
+        if (!$active && $dao->isAssignmentRulePolicy($policy->getId())) {
+            throw $this->invalidParam('isActive', 'A policy that an assignment rule uses can not be deactivated');
         }
     }
 
@@ -230,6 +228,9 @@ class PolicyService
         $dao = $this->getWfoPolicyDao();
         if ($this->isDefaultPolicy($id)) {
             throw $this->invalidParam('id', 'The default policy can not be deleted');
+        }
+        if ($dao->isAssignmentRulePolicy($id)) {
+            throw $this->invalidParam('id', 'A policy that an assignment rule uses can not be deleted');
         }
         if ($dao->isPolicyInUse($id)) {
             throw $this->invalidParam('id', 'A policy in use can not be deleted');
@@ -342,64 +343,6 @@ class PolicyService
         $this->removeVersion($version);
     }
 
-    /**
-     * @param int|null $policyId null removes the default
-     * @throws InvalidParamException
-     */
-    public function setJobTitleDefault(int $jobTitleId, ?int $policyId): void
-    {
-        $dao = $this->getWfoPolicyDao();
-        $jobTitle = $dao->getJobTitle($jobTitleId);
-        if ($jobTitle === null || $jobTitle->isDeleted()) {
-            throw $this->invalidParam('jobTitleId', 'No such job title');
-        }
-        $default = $dao->getJobTitleDefault($jobTitleId);
-
-        if ($policyId === null) {
-            if ($default !== null) {
-                $snapshot = $this->getDefaultSnapshot($default);
-                $this->inTransaction(function () use ($dao, $default, $jobTitleId, $snapshot): void {
-                    $dao->deleteJobTitleDefault($default);
-                    $this->getWfoHistoryService()->record(
-                        self::HISTORY_JOB_TITLE_DEFAULT,
-                        $jobTitleId,
-                        null,
-                        WfoHistory::ACTION_DELETE,
-                        $snapshot,
-                        null
-                    );
-                });
-            }
-            return;
-        }
-
-        $policy = $dao->getPolicyById($policyId);
-        if ($policy === null || !$policy->isActive()) {
-            throw $this->invalidParam('policyId', 'The policy must exist and be active');
-        }
-        $old = null;
-        $action = WfoHistory::ACTION_CREATE;
-        if ($default === null) {
-            $default = new WfoJobTitleDefault();
-            $default->setJobTitle($jobTitle);
-        } else {
-            $old = $this->getDefaultSnapshot($default);
-            $action = WfoHistory::ACTION_UPDATE;
-        }
-        $default->setPolicy($policy);
-        $this->inTransaction(function () use ($dao, $default, $jobTitleId, $action, $old): void {
-            $dao->saveJobTitleDefault($default);
-            $this->getWfoHistoryService()->record(
-                self::HISTORY_JOB_TITLE_DEFAULT,
-                $jobTitleId,
-                null,
-                $action,
-                $old,
-                $this->getDefaultSnapshot($default)
-            );
-        });
-    }
-
     private function inTransaction(callable $fn): void
     {
         $this->beginTransaction();
@@ -508,11 +451,6 @@ class PolicyService
             'scheduleType' => $version->getScheduleType(),
             'requiredDays' => $version->getRequiredDays(),
         ];
-    }
-
-    private function getDefaultSnapshot(WfoJobTitleDefault $default): array
-    {
-        return ['jobTitleId' => $default->getJobTitle()->getId(), 'policyId' => $default->getPolicy()->getId()];
     }
 
     private function getUserReference(): ?User

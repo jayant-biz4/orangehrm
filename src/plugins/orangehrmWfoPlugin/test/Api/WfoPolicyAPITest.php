@@ -31,7 +31,6 @@ use OrangeHRM\Framework\Services;
 use OrangeHRM\Tests\Util\EndpointIntegrationTestCase;
 use OrangeHRM\Tests\Util\Integration\TestCaseParams;
 use OrangeHRM\Tests\Util\TestDataService;
-use OrangeHRM\Wfo\Api\WfoJobTitleDefaultAPI;
 use OrangeHRM\Wfo\Api\WfoPolicyAPI;
 use OrangeHRM\Wfo\Api\WfoPolicyVersionAPI;
 
@@ -136,31 +135,5 @@ class WfoPolicyAPITest extends EndpointIntegrationTestCase
     public function dataProviderForTestVersionCreate(): array
     {
         return $this->getTestCases('WfoPolicyVersionAPITestCases.yaml', 'Create');
-    }
-
-    /**
-     * @dataProvider dataProviderForTestJobTitleDefaultGetAll
-     */
-    public function testJobTitleDefaultGetAll(TestCaseParams $testCaseParams): void
-    {
-        $this->assertTestCase(WfoJobTitleDefaultAPI::class, 'getAll', $testCaseParams);
-    }
-
-    public function dataProviderForTestJobTitleDefaultGetAll(): array
-    {
-        return $this->getTestCases('WfoJobTitleDefaultAPITestCases.yaml', 'GetAll');
-    }
-
-    /**
-     * @dataProvider dataProviderForTestJobTitleDefaultUpdate
-     */
-    public function testJobTitleDefaultUpdate(TestCaseParams $testCaseParams): void
-    {
-        $this->assertTestCase(WfoJobTitleDefaultAPI::class, 'update', $testCaseParams);
-    }
-
-    public function dataProviderForTestJobTitleDefaultUpdate(): array
-    {
-        return $this->getTestCases('WfoJobTitleDefaultAPITestCases.yaml', 'Update');
     }
 }

@@ -217,7 +217,7 @@ class WfoPolicyAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/policies",
      *     tags={"WFO/Policies"},
      *     summary="Delete WFO policies",
-     *     description="All or none. A policy that assignments or job title defaults use can't be deleted (422).",
+     *     description="All or none. A policy that assignments or assignment rules use can't be deleted (422).",
      *     operationId="delete-wfo-policies",
      *     @OA\RequestBody(ref="#/components/requestBodies/DeleteRequestBody"),
      *     @OA\Response(response="200", ref="#/components/responses/DeleteResponse"),

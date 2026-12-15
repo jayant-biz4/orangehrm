@@ -29,8 +29,8 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoAssignmentRule;
 use OrangeHRM\Entity\WfoHistory;
-use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Framework\Services;
@@ -84,7 +84,7 @@ class PolicyServiceTest extends KernelTestCase
     {
         $this->setDefaultConfig('');
         TestDataService::truncateSpecificTables([
-            WfoJobTitleDefault::class,
+            WfoAssignmentRule::class,
             WfoAssignment::class,
             WfoPolicyVersion::class,
             WfoPolicy::class,
@@ -229,48 +229,42 @@ class PolicyServiceTest extends KernelTestCase
         $this->assertEquals(1, $this->historyCount('policy', WfoHistory::ACTION_DELETE));
     }
 
-    public function testJobTitleDefaultSetChangeAndRemove(): void
+    private function addRuleFor(int $policyId): int
     {
-        $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
-        $this->save(2, 'W', 'FIXED', 3, '2027-01-04');
-        $this->service->setActive(1, true);
-        $this->service->setActive(2, true);
-
-        $this->service->setJobTitleDefault(1, 1);
-        $em = $this->getEntityManager();
-        $this->assertEquals(1, $em->getRepository(WfoJobTitleDefault::class)->findOneBy(['jobTitle' => 1])->getPolicy()->getId());
-        $this->assertEquals(1, $this->historyCount('job_title_default', WfoHistory::ACTION_CREATE));
-
-        $this->service->setJobTitleDefault(1, 2);
-        $em->clear();
-        $this->assertEquals(2, $em->getRepository(WfoJobTitleDefault::class)->findOneBy(['jobTitle' => 1])->getPolicy()->getId());
-        $this->assertEquals(1, $this->historyCount('job_title_default', WfoHistory::ACTION_UPDATE));
-
-        $this->service->setJobTitleDefault(1, null);
-        $em->clear();
-        $this->assertCount(0, $em->getRepository(WfoJobTitleDefault::class)->findAll());
-        $this->assertEquals(1, $this->historyCount('job_title_default', WfoHistory::ACTION_DELETE));
-        // removing a default that isn't set is a no-op
-        $this->service->setJobTitleDefault(1, null);
-        $this->assertEquals(1, $this->historyCount('job_title_default', WfoHistory::ACTION_DELETE));
+        $c = $this->getEntityManager()->getConnection();
+        $c->insert('ohrm_wfo_assignment_rule', [
+            'sort_order' => 1,
+            'policy_id' => $policyId,
+            'subunit_ids' => '[]',
+            'include_children' => 1,
+            'job_title_mode' => 'ANY',
+            'job_title_ids' => '[]',
+            'location_ids' => '[]',
+            'emp_status_ids' => '[]',
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        return (int)$c->lastInsertId();
     }
 
-    public function testJobTitleDefaultNeedsActivePolicyAndLiveJobTitle(): void
-    {
-        $this->assertInvalid(fn () => $this->service->setJobTitleDefault(1, 1));
-        $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
-        $this->service->setActive(1, true);
-        $this->assertInvalid(fn () => $this->service->setJobTitleDefault(3, 1));
-        $this->assertInvalid(fn () => $this->service->setJobTitleDefault(99, 1));
-        $this->assertInvalid(fn () => $this->service->setJobTitleDefault(1, 99));
-    }
-
-    public function testPolicyWithJobTitleDefaultIsInUse(): void
+    /**
+     * Review Focus 4: a policy used only by an assignment rule can't be deleted, with a clear message
+     */
+    public function testPolicyUsedByAssignmentRuleCanNotBeDeleted(): void
     {
         $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
         $this->service->setActive(1, true);
-        $this->service->setJobTitleDefault(1, 1);
-        $this->assertInvalid(fn () => $this->service->deletePolicy(1));
+        $this->addRuleFor(1);
+        try {
+            $this->service->deletePolicy(1);
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertEquals(
+                'A policy that an assignment rule uses can not be deleted',
+                $e->getErrorBag()['id']->getMessage()
+            );
+        }
+        $this->assertTrue($this->service->getWfoPolicyDao()->isPolicyInUse(1));
+        $this->assertNotNull($this->getEntityManager()->find(WfoPolicy::class, 1));
     }
 
     public function testUpdatePolicyWithInvalidActivationChangesNothing(): void
@@ -290,15 +284,16 @@ class PolicyServiceTest extends KernelTestCase
         $this->assertEquals(1, $this->historyCount('policy', WfoHistory::ACTION_UPDATE));
     }
 
-    public function testCannotDeactivateJobTitleDefaultPolicy(): void
+    public function testCannotDeactivatePolicyUsedByAssignmentRule(): void
     {
         $this->save(1, 'W', 'FIXED', 2, '2027-01-04');
         $this->service->setActive(1, true);
-        $this->service->setJobTitleDefault(1, 1);
+        $ruleId = $this->addRuleFor(1);
         $this->assertInvalid(fn () => $this->service->setActive(1, false));
         $this->assertInvalid(fn () => $this->service->updatePolicy(1, 'Standard', null, false));
+        $this->getEntityManager()->clear();
         $this->assertTrue($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
-        $this->service->setJobTitleDefault(1, null);
+        $this->getEntityManager()->getConnection()->delete('ohrm_wfo_assignment_rule', ['id' => $ruleId]);
         $this->service->setActive(1, false);
         $this->assertFalse($this->getEntityManager()->find(WfoPolicy::class, 1)->isActive());
     }

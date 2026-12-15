@@ -108,6 +108,11 @@ class SchemaUpdate
         'WFO Settings' => 'viewWfoSettings',
     ];
 
+    /**
+     * Ruling A of the assignment rules: the job-title-defaults API was replaced by the rules
+     */
+    private const REMOVED_DATA_GROUPS = ['apiv2_wfo_job_title_defaults'];
+
     private Connection $connection;
     private SchemaHelper $schemaHelper;
     private DataGroupHelper $dataGroupHelper;
@@ -144,6 +149,7 @@ class SchemaUpdate
         $this->renameChangedLangStrings();
         (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, self::MODULE);
         $this->seedPermissions();
+        $this->removeDataGroups(self::REMOVED_DATA_GROUPS);
         $this->seedMenu();
         $this->seedSettings();
         $this->seedConfig();
@@ -715,6 +721,26 @@ class SchemaUpdate
             $screen = Screen::createFromArray($name, $definition);
             $this->connection->transactional(function () use ($screen) {
                 $this->seedScreen($screen);
+            });
+        }
+    }
+
+    /**
+     * Data groups of APIs that were removed, with their API and role permissions
+     * @param string[] $names
+     */
+    private function removeDataGroups(array $names): void
+    {
+        foreach ($names as $name) {
+            $this->connection->transactional(function () use ($name) {
+                $dataGroupId = $this->connection->fetchOne('SELECT id FROM ohrm_data_group WHERE name = ?', [$name]);
+                if ($dataGroupId === false) {
+                    return;
+                }
+                foreach (['ohrm_user_role_data_group', 'ohrm_api_permission'] as $table) {
+                    $this->connection->delete($table, ['data_group_id' => $dataGroupId]);
+                }
+                $this->connection->delete('ohrm_data_group', ['id' => $dataGroupId]);
             });
         }
     }

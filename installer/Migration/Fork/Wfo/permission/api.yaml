@@ -48,18 +48,6 @@ apiv2_wfo_policy_versions:
   permissions:
     - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
 
-apiv2_wfo_job_title_defaults:
-  description: 'API-v2 WFO - Job Title Defaults'
-  api: OrangeHRM\Wfo\Api\WfoJobTitleDefaultAPI
-  module: wfo
-  allowed:
-    read: true
-    create: true
-    update: true
-    delete: true
-  permissions:
-    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
-
 apiv2_wfo_role_rules:
   description: 'API-v2 WFO - Role Rules'
   api: OrangeHRM\Wfo\Api\WfoRoleRuleAPI

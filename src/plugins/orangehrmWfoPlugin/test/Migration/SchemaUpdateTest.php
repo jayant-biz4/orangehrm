@@ -245,7 +245,7 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            19,
+            18,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
@@ -413,6 +413,56 @@ class SchemaUpdateTest extends KernelTestCase
             $c->executeStatement('DELETE FROM ohrm_wfo_job_title_default');
             $c->executeStatement('DELETE FROM ohrm_job_title WHERE id IN (901, 902, 903)');
         }
+    }
+
+    /**
+     * Ruling A: the job-title-defaults API is gone, and so is its data group on an installed system
+     */
+    public function testJobTitleDefaultsDataGroupIsRemoved(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        // as a system installed before the assignment rules has it
+        $c->insert('ohrm_data_group', [
+            'name' => 'apiv2_wfo_job_title_defaults',
+            'description' => 'API-v2 WFO - Job Title Defaults',
+            'can_read' => 1,
+            'can_create' => 1,
+            'can_update' => 1,
+            'can_delete' => 1,
+        ]);
+        $dataGroupId = (int)$c->lastInsertId();
+        $moduleId = (int)$c->fetchOne("SELECT id FROM ohrm_module WHERE name = 'wfo'");
+        $c->insert('ohrm_api_permission', [
+            'api_name' => 'OrangeHRM\\Wfo\\Api\\WfoJobTitleDefaultAPI',
+            'module_id' => $moduleId,
+            'data_group_id' => $dataGroupId,
+        ]);
+        $c->insert('ohrm_user_role_data_group', [
+            'user_role_id' => (int)$c->fetchOne("SELECT id FROM ohrm_user_role WHERE name = 'Admin'"),
+            'data_group_id' => $dataGroupId,
+            'can_read' => 1,
+            'can_create' => 1,
+            'can_update' => 1,
+            'can_delete' => 1,
+            'self' => 0,
+        ]);
+
+        $this->apply();
+        $this->apply();
+
+        $this->assertEquals(
+            0,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name = 'apiv2_wfo_job_title_defaults'")
+        );
+        $this->assertEquals(
+            0,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_api_permission WHERE api_name LIKE '%WfoJobTitleDefaultAPI'")
+        );
+        $this->assertEquals(
+            0,
+            $this->countRows('SELECT COUNT(*) FROM ohrm_user_role_data_group WHERE data_group_id = ?', [$dataGroupId])
+        );
     }
 
     public function testUserForeignKeysSetNullOnDelete(): void

@@ -32,6 +32,7 @@ use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Wfo\Authorization\WfoRoleResolver;
 use OrangeHRM\Wfo\Command\WfoEvaluateCommand;
 use OrangeHRM\Wfo\Command\WfoSchemaCommand;
+use OrangeHRM\Wfo\Service\AssignmentRuleService;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\ClientPostingService;
 use OrangeHRM\Wfo\Service\EvaluationService;
@@ -64,6 +65,7 @@ class WfoPluginConfiguration implements
         $this->getContainer()->register(Services::WFO_CLIENT_POSTING_SERVICE, ClientPostingService::class);
         $this->getContainer()->register(Services::WFO_NEW_EMPLOYEES, WfoNewEmployees::class);
         $this->getContainer()->register(Services::WFO_EVALUATION_SERVICE, EvaluationService::class);
+        $this->getContainer()->register(Services::WFO_ASSIGNMENT_RULE_SERVICE, AssignmentRuleService::class);
         $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
         $this->getEventDispatcher()->addSubscriber(new WfoEmploymentSubscriber());
         $newEmployeeSubscriber = new WfoNewEmployeeSubscriber();

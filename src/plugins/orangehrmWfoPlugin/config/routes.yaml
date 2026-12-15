@@ -75,12 +75,28 @@ apiv2_wfo_policy_versions:
   requirements:
     policyId: \d+
 
-apiv2_wfo_job_title_defaults:
-  path: /api/v2/wfo/job-title-defaults
+apiv2_wfo_assignment_rules_order:
+  path: /api/v2/wfo/assignment-rules/order
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
-  methods: [ GET, PUT ]
+  methods: [ PUT ]
   defaults:
-    _api: OrangeHRM\Wfo\Api\WfoJobTitleDefaultAPI
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
+
+apiv2_wfo_assignment_rule:
+  path: /api/v2/wfo/assignment-rules/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_assignment_rules:
+  path: /api/v2/wfo/assignment-rules
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
 
 apiv2_wfo_assignments:
   path: /api/v2/wfo/assignments

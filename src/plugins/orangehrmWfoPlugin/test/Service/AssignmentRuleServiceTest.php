@@ -1,0 +1,345 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Tests\Wfo\Service;
+
+use DateTime;
+use DateTimeZone;
+use OrangeHRM\Config\Config;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
+use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
+use OrangeHRM\Core\Service\DateTimeHelperService;
+use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\EmployeeTerminationRecord;
+use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\User;
+use OrangeHRM\Entity\WfoAssignmentRule;
+use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoPolicy;
+use OrangeHRM\Entity\WfoPolicyVersion;
+use OrangeHRM\Framework\Services;
+use OrangeHRM\Tests\Util\KernelTestCase;
+use OrangeHRM\Tests\Util\Mock\MockAuthUser;
+use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Wfo\Service\AssignmentRuleService;
+
+/**
+ * Fork patch (WFO)
+ * WfoAssignmentRules.yaml: current employees 1 (HR, no title), 2 (HR Operations, Delivery Manager),
+ * 3 (Engineering, Engineer), 4 (Platform, Engineer, Intern), 5 (Platform, Delivery Manager); 6 is terminated.
+ * Policies 1 Standard and 2 Managers are active, 3 Retired is not.
+ *
+ * @group Wfo
+ * @group Service
+ */
+class AssignmentRuleServiceTest extends KernelTestCase
+{
+    private AssignmentRuleService $service;
+
+    protected function setUp(): void
+    {
+        TestDataService::populate(
+            Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/test/fixtures/WfoAssignmentRules.yaml'
+        );
+        TestDataService::truncateSpecificTables([WfoAssignmentRule::class, WfoHistory::class]);
+        $authUser = $this->getMockBuilder(MockAuthUser::class)
+            ->onlyMethods(['getUserId'])
+            ->disableOriginalConstructor()
+            ->getMock();
+        $authUser->method('getUserId')->willReturn(1);
+        $helper = $this->getMockBuilder(DateTimeHelperService::class)
+            ->onlyMethods(['getNow'])
+            ->getMock();
+        $helper->method('getNow')->willReturn(new DateTime('2026-12-12 10:00:00', new DateTimeZone('UTC')));
+        $this->createKernelWithMockServices([
+            Services::AUTH_USER => $authUser,
+            Services::DATETIME_HELPER_SERVICE => $helper,
+        ]);
+        $this->service = new AssignmentRuleService();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->setDefaultPolicyConfig('');
+        TestDataService::truncateSpecificTables([
+            WfoAssignmentRule::class,
+            WfoHistory::class,
+            WfoPolicyVersion::class,
+            WfoPolicy::class,
+            User::class,
+            Employee::class,
+            EmployeeTerminationRecord::class,
+            JobTitle::class,
+        ]);
+    }
+
+    private function setDefaultPolicyConfig(string $value): void
+    {
+        $this->getEntityManager()->getConnection()
+            ->update('hs_hr_config', ['value' => $value], ['name' => 'wfo.default_policy']);
+    }
+
+    private function values(array $values = []): array
+    {
+        return array_merge([
+            'policyId' => 1,
+            'subunitIds' => [],
+            'includeChildren' => true,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
+            'jobTitleIds' => [],
+            'locationIds' => [],
+            'empStatusIds' => [],
+        ], $values);
+    }
+
+    /**
+     * Engineering and below -> Standard
+     */
+    private function engineeringRule(): WfoAssignmentRule
+    {
+        return $this->service->createRule($this->values(['policyId' => 1, 'subunitIds' => [3]]));
+    }
+
+    /**
+     * Engineers -> Managers
+     */
+    private function engineerRule(): WfoAssignmentRule
+    {
+        return $this->service->createRule($this->values([
+            'policyId' => 2,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
+            'jobTitleIds' => [2],
+        ]));
+    }
+
+    private function assertInvalid(string $key, callable $fn): void
+    {
+        try {
+            $fn();
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertEquals([$key], array_keys($e->getErrorBag()));
+        }
+    }
+
+    private function historyCount(string $action): int
+    {
+        return count($this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findBy(['entity' => 'assignment_rule', 'action' => $action]));
+    }
+
+    public function testCreateCastsIdsToIntAndAppends(): void
+    {
+        $first = $this->engineeringRule();
+        $second = $this->service->createRule($this->values([
+            'policyId' => null,
+            'subunitIds' => ['2', 2],
+            'includeChildren' => false,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_EXCEPT,
+            'jobTitleIds' => ['1'],
+            'locationIds' => ['2'],
+            'empStatusIds' => ['1'],
+        ]));
+
+        $this->getEntityManager()->clear();
+        $saved = $this->getEntityManager()->find(WfoAssignmentRule::class, $second->getId());
+        $this->assertSame(1, $first->getSortOrder());
+        $this->assertSame(2, $saved->getSortOrder());
+        $this->assertNull($saved->getPolicy());
+        $this->assertSame([2], $saved->getSubunitIds());
+        $this->assertFalse($saved->isIncludeChildren());
+        $this->assertSame(WfoAssignmentRule::JOB_TITLES_EXCEPT, $saved->getJobTitleMode());
+        $this->assertSame([1], $saved->getJobTitleIds());
+        $this->assertSame([2], $saved->getLocationIds());
+        $this->assertSame([1], $saved->getEmpStatusIds());
+        $this->assertEquals(1, $saved->getCreatedBy()->getId());
+        $this->assertEquals(2, $this->historyCount(WfoHistory::ACTION_CREATE));
+    }
+
+    public function testAnyModeKeepsNoJobTitles(): void
+    {
+        $rule = $this->service->createRule($this->values(['jobTitleIds' => [1]]));
+        $this->assertSame([], $rule->getJobTitleIds());
+    }
+
+    public function testValidation(): void
+    {
+        // the policy must be active
+        $this->assertInvalid('policyId', fn () => $this->service->createRule($this->values(['policyId' => 3])));
+        $this->assertInvalid('policyId', fn () => $this->service->createRule($this->values(['policyId' => 99])));
+        // every id must exist
+        $this->assertInvalid('subunitIds', fn () => $this->service->createRule($this->values(['subunitIds' => [99]])));
+        $this->assertInvalid('locationIds', fn () => $this->service->createRule($this->values(['locationIds' => [9]])));
+        $this->assertInvalid(
+            'empStatusIds',
+            fn () => $this->service->createRule($this->values(['empStatusIds' => [9]]))
+        );
+        $this->assertInvalid('jobTitleIds', fn () => $this->service->createRule($this->values([
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
+            'jobTitleIds' => [99],
+        ])));
+        // job titles are needed unless the mode is ANY
+        $this->assertInvalid('jobTitleIds', fn () => $this->service->createRule($this->values([
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_EXCEPT,
+            'jobTitleIds' => [],
+        ])));
+        $this->assertInvalid(
+            'jobTitleMode',
+            fn () => $this->service->createRule($this->values(['jobTitleMode' => 'SOME']))
+        );
+        $this->assertCount(0, $this->service->getRules());
+
+        // a soft-deleted job title is allowed: employees can still have it
+        $rule = $this->service->createRule($this->values([
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
+            'jobTitleIds' => [3],
+        ]));
+        $this->assertSame([3], $rule->getJobTitleIds());
+    }
+
+    public function testUpdateKeepsAnUnchangedInactivePolicyButRefusesChangingToOne(): void
+    {
+        $rule = $this->engineeringRule();
+        $this->getEntityManager()->getConnection()->update('ohrm_wfo_policy', ['is_active' => 0], ['id' => 1]);
+        $this->getEntityManager()->clear();
+
+        $updated = $this->service->updateRule($rule->getId(), $this->values(['policyId' => 1, 'subunitIds' => [4]]));
+        $this->assertSame([4], $updated->getSubunitIds());
+        $this->assertEquals(1, $this->historyCount(WfoHistory::ACTION_UPDATE));
+
+        $this->assertInvalid(
+            'policyId',
+            fn () => $this->service->updateRule($rule->getId(), $this->values(['policyId' => 3]))
+        );
+        $updated = $this->service->updateRule($rule->getId(), $this->values(['policyId' => 2]));
+        $this->assertEquals(2, $updated->getPolicy()->getId());
+        $this->assertEquals(1, $updated->getSortOrder());
+
+        $this->expectException(RecordNotFoundException::class);
+        $this->service->updateRule(99, $this->values());
+    }
+
+    /**
+     * Review Focus 2: employee 4 (Platform, Engineer) is matched by both rules; the order decides
+     */
+    public function testReorderChangesTheOutcome(): void
+    {
+        $engineering = $this->engineeringRule();
+        $engineer = $this->engineerRule();
+
+        $result = $this->service->getPolicyFor(4);
+        $this->assertTrue($result['decided']);
+        $this->assertEquals(1, $result['policy']->getId());
+        $this->assertEquals($engineering->getId(), $result['rule']->getId());
+
+        $this->service->reorder([$engineer->getId(), $engineering->getId()]);
+
+        $this->getEntityManager()->clear();
+        $result = $this->service->getPolicyFor(4);
+        $this->assertEquals(2, $result['policy']->getId());
+        $this->assertEquals($engineer->getId(), $result['rule']->getId());
+        $this->assertSame(
+            [$engineer->getId(), $engineering->getId()],
+            array_map(fn (WfoAssignmentRule $rule) => $rule->getId(), $this->service->getRules())
+        );
+        $this->assertSame([1, 2], array_map(fn (WfoAssignmentRule $rule) => $rule->getSortOrder(), $this->service->getRules()));
+        $this->assertEquals(2, $this->historyCount(WfoHistory::ACTION_UPDATE));
+    }
+
+    public function testReorderNeedsEveryRuleOnce(): void
+    {
+        $engineering = $this->engineeringRule();
+        $engineer = $this->engineerRule();
+        $this->assertInvalid('ids', fn () => $this->service->reorder([$engineer->getId()]));
+        $this->assertInvalid('ids', fn () => $this->service->reorder([$engineer->getId(), $engineer->getId()]));
+        $this->assertInvalid('ids', fn () => $this->service->reorder([$engineer->getId(), $engineering->getId(), 99]));
+    }
+
+    public function testPolicyForFallsBackToTheDefaultSetting(): void
+    {
+        $this->engineeringRule();
+
+        // employee 1 (HR) matches no rule and no default is set
+        $this->assertEquals(['decided' => false, 'policy' => null, 'rule' => null], $this->service->getPolicyFor(1));
+
+        $this->service->getPolicyService()->setDefaultPolicy(null, true);
+        $this->assertEquals(['decided' => true, 'policy' => null, 'rule' => null], $this->service->getPolicyFor(1));
+
+        $this->service->getPolicyService()->setDefaultPolicy(2, false);
+        $result = $this->service->getPolicyFor(1);
+        $this->assertTrue($result['decided']);
+        $this->assertEquals(2, $result['policy']->getId());
+        $this->assertNull($result['rule']);
+    }
+
+    public function testExemptRuleDecides(): void
+    {
+        $this->service->getPolicyService()->setDefaultPolicy(2, false);
+        $rule = $this->service->createRule($this->values(['policyId' => null, 'locationIds' => [2]]));
+        $result = $this->service->getPolicyFor(5);
+        $this->assertTrue($result['decided']);
+        $this->assertNull($result['policy']);
+        $this->assertEquals($rule->getId(), $result['rule']->getId());
+    }
+
+    /**
+     * Each current employee is counted once, for the first rule that matches; employee 6 is terminated
+     */
+    public function testMatchCounts(): void
+    {
+        $engineering = $this->engineeringRule();
+        $engineer = $this->engineerRule();
+        $noDeliveryManager = $this->service->createRule($this->values([
+            'policyId' => null,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_EXCEPT,
+            'jobTitleIds' => [1],
+        ]));
+
+        // 3, 4, 5 by Engineering; no engineer is left; 1 has no job title
+        $this->assertSame(
+            [$engineering->getId() => 3, $engineer->getId() => 0, $noDeliveryManager->getId() => 1],
+            $this->service->getMatchCounts()
+        );
+
+        $this->service->reorder([$engineer->getId(), $engineering->getId(), $noDeliveryManager->getId()]);
+        $this->getEntityManager()->clear();
+        $this->assertSame(
+            [$engineer->getId() => 2, $engineering->getId() => 1, $noDeliveryManager->getId() => 1],
+            $this->service->getMatchCounts()
+        );
+    }
+
+    public function testDeleteAllOrNone(): void
+    {
+        $engineering = $this->engineeringRule();
+        $engineer = $this->engineerRule();
+
+        try {
+            $this->service->deleteRules([$engineering->getId(), 99]);
+            $this->fail('RecordNotFoundException expected');
+        } catch (RecordNotFoundException $e) {
+            $this->assertCount(2, $this->service->getRules());
+        }
+
+        $this->service->deleteRules([$engineering->getId(), $engineer->getId()]);
+        $this->getEntityManager()->clear();
+        $this->assertCount(0, $this->service->getRules());
+        $this->assertEquals(2, $this->historyCount(WfoHistory::ACTION_DELETE));
+    }
+}

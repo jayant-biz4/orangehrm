@@ -223,4 +223,51 @@ class WfoApiGateTest extends KernelTestCase
         $this->expectException(ForbiddenException::class);
         $this->dispatchApiRequest(5, 'POST', '/api/v2/wfo/schedule-uploads');
     }
+
+    /**
+     * Assignment rules are edited by Admin only (FR-2.9, as the job-title defaults were)
+     */
+    public function testAdminManagesAssignmentRules(): void
+    {
+        foreach (
+            [
+                ['GET', '/api/v2/wfo/assignment-rules'],
+                ['POST', '/api/v2/wfo/assignment-rules'],
+                ['DELETE', '/api/v2/wfo/assignment-rules'],
+                ['PUT', '/api/v2/wfo/assignment-rules/{id}'],
+                ['PUT', '/api/v2/wfo/assignment-rules/order'],
+            ] as [$method, $path]
+        ) {
+            $this->dispatchApiRequest(5, $method, $path);
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @dataProvider dataProviderForAssignmentRuleRequests
+     */
+    public function testWfoHrAndEssCanNotTouchAssignmentRules(int $userId, string $method, string $path): void
+    {
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest($userId, $method, $path);
+    }
+
+    public function dataProviderForAssignmentRuleRequests(): array
+    {
+        $cases = [];
+        foreach ([1 => 'WfoHr', 7 => 'ESS'] as $userId => $role) {
+            $cases["$role reads"] = [$userId, 'GET', '/api/v2/wfo/assignment-rules'];
+            $cases["$role creates"] = [$userId, 'POST', '/api/v2/wfo/assignment-rules'];
+            $cases["$role updates"] = [$userId, 'PUT', '/api/v2/wfo/assignment-rules/{id}'];
+            $cases["$role reorders"] = [$userId, 'PUT', '/api/v2/wfo/assignment-rules/order'];
+            $cases["$role deletes"] = [$userId, 'DELETE', '/api/v2/wfo/assignment-rules'];
+        }
+        return $cases;
+    }
+
+    public function testJobTitleDefaultsRouteIsGone(): void
+    {
+        $routes = Yaml::parseFile(Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/config/routes.yaml');
+        $this->assertNotContains('/api/v2/wfo/job-title-defaults', array_column($routes, 'path'));
+    }
 }

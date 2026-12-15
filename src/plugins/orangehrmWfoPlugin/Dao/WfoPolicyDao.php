@@ -22,8 +22,8 @@ namespace OrangeHRM\Wfo\Dao;
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Dao\BaseDao;
-use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoAssignmentRule;
 use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
@@ -60,11 +60,11 @@ class WfoPolicyDao extends BaseDao
     }
 
     /**
-     * Whether any assignment or job title default refers to the policy
+     * Whether any assignment or assignment rule refers to the policy
      */
     public function isPolicyInUse(int $policyId): bool
     {
-        foreach ([WfoAssignment::class, WfoJobTitleDefault::class] as $entityClass) {
+        foreach ([WfoAssignment::class, WfoAssignmentRule::class] as $entityClass) {
             $count = $this->createQueryBuilder($entityClass, 'entity')
                 ->select('COUNT(entity.policy)')
                 ->andWhere('entity.policy = :policyId')
@@ -181,50 +181,16 @@ class WfoPolicyDao extends BaseDao
         return $this->getRepository(WfoJobTitleDefault::class)->findOneBy(['jobTitle' => $jobTitleId]);
     }
 
-    public function saveJobTitleDefault(WfoJobTitleDefault $default): WfoJobTitleDefault
+    /**
+     * Fork patch (WFO assignment rules): whether an assignment rule gives the policy
+     */
+    public function isAssignmentRulePolicy(int $policyId): bool
     {
-        $this->persist($default);
-        return $default;
-    }
-
-    public function deleteJobTitleDefault(WfoJobTitleDefault $default): void
-    {
-        $this->remove($default);
-    }
-
-    public function isJobTitleDefaultPolicy(int $policyId): bool
-    {
-        return $this->createQueryBuilder(WfoJobTitleDefault::class, 'jobTitleDefault')
-            ->select('COUNT(jobTitleDefault.policy)')
-            ->andWhere('jobTitleDefault.policy = :policyId')
+        return $this->createQueryBuilder(WfoAssignmentRule::class, 'rule')
+            ->select('COUNT(rule.id)')
+            ->andWhere('rule.policy = :policyId')
             ->setParameter('policyId', $policyId)
             ->getQuery()
             ->getSingleScalarResult() > 0;
-    }
-
-    public function getJobTitle(int $jobTitleId): ?JobTitle
-    {
-        return $this->getRepository(JobTitle::class)->find($jobTitleId);
-    }
-
-    /**
-     * Every live job title with its default policy
-     * @return array[] each: jobTitleId, jobTitleName, policyId (null when none), policyName
-     */
-    public function getJobTitleDefaultRows(): array
-    {
-        $q = $this->createQueryBuilder(JobTitle::class, 'jobTitle')
-            ->select(
-                'jobTitle.id AS jobTitleId',
-                'jobTitle.jobTitleName AS jobTitleName',
-                'policy.id AS policyId',
-                'policy.name AS policyName'
-            )
-            ->leftJoin(WfoJobTitleDefault::class, 'jobTitleDefault', 'WITH', 'jobTitleDefault.jobTitle = jobTitle')
-            ->leftJoin('jobTitleDefault.policy', 'policy')
-            ->andWhere('jobTitle.isDeleted = :deleted')
-            ->setParameter('deleted', false)
-            ->addOrderBy('jobTitle.jobTitleName', 'ASC');
-        return $q->getQuery()->getArrayResult();
     }
 }

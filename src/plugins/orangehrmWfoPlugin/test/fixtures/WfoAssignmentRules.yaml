@@ -1,0 +1,67 @@
+# Current employees: 1 (HR, no job title), 2 (HR Operations, Delivery Manager), 3 (Engineering, Engineer),
+# 4 (Platform, Engineer, Intern), 5 (Platform, Delivery Manager). 6 is terminated.
+# User 1 is an Admin (employee 1).
+Config:
+  - {name: 'authorize_user_role_manager_class', value: 'BasicUserRoleManager'}
+  - {name: 'wfo.default_policy', value: ''}
+
+UserRole:
+  - {id: 1, name: 'Admin', display_name: 'Admin', is_assignable: 1, is_predefined: 1}
+  - {id: 2, name: 'ESS', display_name: 'ESS', is_assignable: 1, is_predefined: 1}
+
+Subunit:
+  - {id: 1, name: 'Organization', lft: 1, rgt: 10, level: 0}
+  - {id: 2, name: 'HR', lft: 2, rgt: 5, level: 1}
+  - {id: 5, name: 'HR Operations', lft: 3, rgt: 4, level: 2}
+  - {id: 3, name: 'Engineering', lft: 6, rgt: 9, level: 1}
+  - {id: 4, name: 'Platform', lft: 7, rgt: 8, level: 2}
+
+JobTitle:
+  - {id: 1, jobTitleName: 'Delivery Manager', isDeleted: 0}
+  - {id: 2, jobTitleName: 'Engineer', isDeleted: 0}
+  - {id: 3, jobTitleName: 'Retired Title', isDeleted: 1}
+
+EmploymentStatus:
+  - {id: 1, name: 'Full Time'}
+  - {id: 2, name: 'Intern'}
+
+Country:
+  - {cou_code: 'IN', name: 'INDIA', cou_name: 'India', iso3: 'IND', numcode: 356}
+
+Location:
+  - {id: 1, name: 'Pune', country_code: 'IN'}
+  - {id: 2, name: 'Mumbai', country_code: 'IN'}
+
+TerminationReason:
+  - {id: 1, name: 'Resigned'}
+
+EmployeeTerminationRecord:
+  - {id: 1, reason_id: 1, termination_date: '2026-11-30'}
+
+Employee:
+  - {empNumber: 1, firstName: 'Admin', lastName: 'User', employeeId: 'E001', work_station: 2, emp_status: 1}
+  - {empNumber: 2, firstName: 'Hema', lastName: 'Ops', employeeId: 'E002', work_station: 5, job_title_code: 1, emp_status: 1}
+  - {empNumber: 3, firstName: 'Eng', lastName: 'Lead', employeeId: 'E003', work_station: 3, job_title_code: 2, emp_status: 1}
+  - {empNumber: 4, firstName: 'Ina', lastName: 'Intern', employeeId: 'E004', work_station: 4, job_title_code: 2, emp_status: 2}
+  - {empNumber: 5, firstName: 'Dev', lastName: 'Manager', employeeId: 'E005', work_station: 4, job_title_code: 1, emp_status: 1}
+  - {empNumber: 6, firstName: 'Gone', lastName: 'Away', employeeId: 'E006', work_station: 4, job_title_code: 2, emp_status: 1, termination_id: 1}
+
+EmpLocations:
+  - {emp_number: 1, location_id: 1}
+  - {emp_number: 2, location_id: 2}
+  - {emp_number: 3, location_id: 1}
+  - {emp_number: 4, location_id: 1}
+  - {emp_number: 5, location_id: 2}
+  - {emp_number: 6, location_id: 1}
+
+User:
+  - {id: 1, user_role_id: 1, emp_number: 1, user_name: 'admin', user_password: 'x', status: 1, deleted: 0}
+
+WfoPolicy:
+  - {id: 1, name: 'Standard', is_active: 1, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, name: 'Managers', is_active: 1, created_at: '2026-12-01 00:00:00'}
+  - {id: 3, name: 'Retired', is_active: 0, created_at: '2026-12-01 00:00:00'}
+
+WfoPolicyVersion:
+  - {id: 1, policy_id: 1, effective_from: '2026-12-07', period: 'W', schedule_type: 'FIXED', required_days: 2, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, policy_id: 2, effective_from: '2026-12-07', period: 'W', schedule_type: 'FIXED', required_days: 3, created_at: '2026-12-01 00:00:00'}
