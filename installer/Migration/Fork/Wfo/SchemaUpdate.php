@@ -66,6 +66,9 @@ class SchemaUpdate
     public const EMPLOYMENT_GAP_TABLE = 'ohrm_wfo_employment_gap';
     public const DAY_RESULT_TABLE = 'ohrm_wfo_day_result';
     public const PERIOD_RESULT_TABLE = 'ohrm_wfo_period_result';
+    public const ASSIGNMENT_RULE_TABLE = 'ohrm_wfo_assignment_rule';
+    // Set once the job-title defaults were converted into assignment rules
+    public const CONFIG_ASSIGNMENT_RULES_MIGRATED = 'wfo.assignment_rules_migrated';
 
     public const SETTINGS_EFFECTIVE_FROM = '1970-01-01';
     public const DEFAULT_SETTINGS = [
@@ -133,6 +136,7 @@ class SchemaUpdate
         $this->createEmploymentGapTable();
         $this->createDayResultTable();
         $this->createPeriodResultTable();
+        $this->createAssignmentRuleTable();
 
         $this->seedModule();
         $this->seedUserRoles();
@@ -144,6 +148,7 @@ class SchemaUpdate
         $this->seedSettings();
         $this->seedConfig();
         $this->seedPolicies();
+        $this->convertJobTitleDefaultsToRules();
         $this->invalidateCachedMenuItems();
     }
 
@@ -495,6 +500,31 @@ class SchemaUpdate
                 'SET NULL'
             ),
         ]);
+    }
+
+    /**
+     * Id lists are JSON arrays of ints; an empty list means "any"
+     */
+    private function createAssignmentRuleTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::ASSIGNMENT_RULE_TABLE])) {
+            $table = $this->newTable(self::ASSIGNMENT_RULE_TABLE)
+                ->addColumn('sort_order', Types::INTEGER)
+                // NULL = Exempt
+                ->addColumn('policy_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('subunit_ids', Types::JSON)
+                ->addColumn('include_children', Types::BOOLEAN, ['Default' => true])
+                ->addColumn('job_title_mode', Types::STRING, ['Length' => 16])
+                ->addColumn('job_title_ids', Types::JSON)
+                ->addColumn('location_ids', Types::JSON)
+                ->addColumn('emp_status_ids', Types::JSON);
+            $table->addIndex(['sort_order'], 'wfo_assignment_rule_sort_order');
+            $this->createWithAuditColumns($table);
+        }
+        $this->addForeignKeys(self::ASSIGNMENT_RULE_TABLE, array_merge(
+            [$this->foreignKey('wfo_assignment_rule_policy_id', 'policy_id', self::POLICY_TABLE, 'id', null)],
+            $this->auditForeignKeys('wfo_assignment_rule')
+        ));
     }
 
     private function newTable(string $name): Table
@@ -961,6 +991,53 @@ class SchemaUpdate
                 ->setParameter('createdAt', $this->nowUtc())
                 ->executeStatement();
         }
+    }
+
+    /**
+     * Once: each policy's job-title defaults become one rule `ONLY [titles] -> policy`, in policy-name order, after any
+     * existing rules. The defaults table is kept, no longer read, for rollback. Its policy_id is NOT NULL, so there are
+     * no Exempt defaults to convert.
+     */
+    private function convertJobTitleDefaultsToRules(): void
+    {
+        $this->connection->transactional(function () {
+            $migrated = $this->connection->fetchOne(
+                'SELECT name FROM hs_hr_config WHERE name = ? FOR UPDATE',
+                [self::CONFIG_ASSIGNMENT_RULES_MIGRATED]
+            );
+            if ($migrated !== false) {
+                return;
+            }
+            $defaults = $this->connection->fetchAllAssociative(
+                'SELECT jtd.policy_id, jtd.job_title_id FROM ' . self::JOB_TITLE_DEFAULT_TABLE . ' jtd'
+                . ' JOIN ' . self::POLICY_TABLE . ' policy ON policy.id = jtd.policy_id'
+                . ' ORDER BY policy.name, policy.id, jtd.job_title_id'
+            );
+            $jobTitlesByPolicy = [];
+            foreach ($defaults as $default) {
+                $jobTitlesByPolicy[(int)$default['policy_id']][] = (int)$default['job_title_id'];
+            }
+            $sortOrder = (int)$this->connection->fetchOne(
+                'SELECT COALESCE(MAX(sort_order), 0) FROM ' . self::ASSIGNMENT_RULE_TABLE
+            );
+            foreach ($jobTitlesByPolicy as $policyId => $jobTitleIds) {
+                $this->connection->insert(self::ASSIGNMENT_RULE_TABLE, [
+                    'sort_order' => ++$sortOrder,
+                    'policy_id' => $policyId,
+                    'subunit_ids' => '[]',
+                    'include_children' => 1,
+                    'job_title_mode' => 'ONLY',
+                    'job_title_ids' => json_encode($jobTitleIds),
+                    'location_ids' => '[]',
+                    'emp_status_ids' => '[]',
+                    'created_at' => $this->nowUtc(),
+                ]);
+            }
+            $this->connection->insert(
+                'hs_hr_config',
+                ['name' => self::CONFIG_ASSIGNMENT_RULES_MIGRATED, 'value' => '1']
+            );
+        });
     }
 
     /**

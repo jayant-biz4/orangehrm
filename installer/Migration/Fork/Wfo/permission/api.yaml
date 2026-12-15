@@ -210,3 +210,27 @@ apiv2_wfo_evaluations:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: false, create: true, update: false, delete: false } }
+
+apiv2_wfo_assignment_rules:
+  description: 'API-v2 WFO - Assignment Rules'
+  api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: true
+    delete: true
+  permissions:
+    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+
+apiv2_wfo_assignment_rules_apply:
+  description: 'API-v2 WFO - Apply Assignment Rules'
+  api: OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI
+  module: wfo
+  allowed:
+    read: true
+    create: true
+    update: false
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: true, update: false, delete: false } }

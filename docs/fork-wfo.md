@@ -37,6 +37,7 @@ All tables are prefixed `ohrm_wfo_`. Rules:
 | `ohrm_wfo_period_result` | emp, `period_start`, `period_end`, `policy_version_id` (SET NULL), counts (`required`, `achieved`, `excused`, `made_up`, `open_misses`, `violations`, `no_approval_flags`), `coverage`, `pace`, `status`, `is_final`, snapshots (no FK), `evaluated_at`. Unique (emp, `period_start`) |
 | `ohrm_wfo_correction` | emp, `date`, `present`, `reason`, audit. Unique (emp, `date`) |
 | `ohrm_wfo_employment_gap` | emp, `terminated_on`, `reactivated_on` (NULL = still terminated) |
+| `ohrm_wfo_assignment_rule` | `sort_order`, `policy_id` (NULL = Exempt, RESTRICT), `subunit_ids`, `include_children`, `job_title_mode` (`ANY`/`ONLY`/`EXCEPT`), `job_title_ids`, `location_ids`, `emp_status_ids` (JSON int lists; empty = any), audit |
 
 Policy FKs are RESTRICT: a policy in use is deactivated, not deleted (SET NULL on an assignment would
 silently make the employee Exempt).
@@ -54,6 +55,8 @@ silently make the employee Exempt).
 - `hs_hr_config`: `wfo.go_live_date` (empty), `wfo.exception_backdate_days` 7, `wfo.attachment_max_mb` 5,
   `wfo.hometown_visibility` `link`, `wfo.hometown_warn_days` 30, `wfo.block_min_days` 5,
   `wfo.block_plan_deadline_days` 14, `wfo.presence_sources` `["essl"]` (seeded only when missing).
+- Once (guard `wfo.assignment_rules_migrated`): each policy's job-title defaults become one assignment rule
+  `ONLY [titles] → policy`, in policy-name order. `ohrm_wfo_job_title_default` is kept but no longer used.
 - Policies `Standard`, `Managers`, `Remote – quarterly block`: inactive, no versions.
 
 ## Deploy
@@ -144,7 +147,7 @@ The last HR rule cannot be removed. Roles are computed per request, never assign
 Restore the code first, then (FK-safe order):
 
 ```sql
-DROP TABLE IF EXISTS ohrm_wfo_day_result, ohrm_wfo_period_result, ohrm_wfo_correction,
+DROP TABLE IF EXISTS ohrm_wfo_assignment_rule, ohrm_wfo_day_result, ohrm_wfo_period_result, ohrm_wfo_correction,
   ohrm_wfo_employment_gap, ohrm_wfo_history, ohrm_wfo_bulk_assignment_skip, ohrm_wfo_bulk_assignment,
   ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
   ohrm_wfo_assignment, ohrm_wfo_job_title_default, ohrm_wfo_policy_version, ohrm_wfo_policy,
@@ -195,6 +198,23 @@ Added since that rehearsal: the bulk-run tables `ohrm_wfo_bulk_assignment` and `
 (dropped above, after `ohrm_wfo_history`, whose `bulk_assignment_id` points at them), the
 `WFO Bulk Assignments` screen, the `apiv2_wfo_bulk_assignments` data group and the `wfo.default_policy` config
 (all removed by the module-wide statements above).
+Added later: `ohrm_wfo_assignment_rule` (dropped above, before `ohrm_wfo_policy`), the data groups
+`apiv2_wfo_assignment_rules` and `apiv2_wfo_assignment_rules_apply`, and the `wfo.assignment_rules_migrated` config
+(removed by the `apiv2\_wfo\_%` and `wfo.%` statements above).
+
+To roll back only the assignment rules (keeping the rest of WFO), restore the code first, then:
+
+```sql
+DROP TABLE IF EXISTS ohrm_wfo_assignment_rule;
+DELETE urdg FROM ohrm_user_role_data_group urdg JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id
+  WHERE dg.name IN ('apiv2_wfo_assignment_rules', 'apiv2_wfo_assignment_rules_apply');
+DELETE ap FROM ohrm_api_permission ap JOIN ohrm_data_group dg ON dg.id = ap.data_group_id
+  WHERE dg.name IN ('apiv2_wfo_assignment_rules', 'apiv2_wfo_assignment_rules_apply');
+DELETE FROM ohrm_data_group WHERE name IN ('apiv2_wfo_assignment_rules', 'apiv2_wfo_assignment_rules_apply');
+DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated';
+```
+
+`ohrm_wfo_job_title_default` still holds the job-title defaults, so the older code finds them unchanged.
 
 ## Files
 

@@ -245,7 +245,7 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            17,
+            19,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
@@ -312,6 +312,106 @@ class SchemaUpdateTest extends KernelTestCase
                 ),
                 $dataGroup
             );
+        }
+    }
+
+    public function testAssignmentRuleTableAndDataGroups(): void
+    {
+        $this->apply();
+        $schemaManager = $this->connection()->createSchemaManager();
+        $this->assertTrue($schemaManager->tablesExist(['ohrm_wfo_assignment_rule']));
+        $columns = $schemaManager->listTableColumns('ohrm_wfo_assignment_rule');
+        foreach (['sort_order', 'policy_id', 'subunit_ids', 'include_children', 'job_title_mode', 'job_title_ids',
+                     'location_ids', 'emp_status_ids', 'created_by', 'created_at', 'updated_by', 'updated_at'] as $column) {
+            $this->assertArrayHasKey($column, $columns);
+        }
+        $this->assertFalse($columns['policy_id']->getNotnull());
+        $policyKey = null;
+        foreach ($schemaManager->listTableForeignKeys('ohrm_wfo_assignment_rule') as $foreignKey) {
+            if ($foreignKey->getLocalColumns() === ['policy_id']) {
+                $policyKey = $foreignKey;
+            }
+        }
+        $this->assertNotNull($policyKey, 'policy_id has no foreign key');
+        $this->assertEquals('ohrm_wfo_policy', $policyKey->getForeignTableName());
+        $this->assertContains($policyKey->getOption('onDelete'), [null, 'RESTRICT', 'NO ACTION']);
+
+        $permissions = fn (string $dataGroup) => $this->connection()->fetchAllAssociative(
+            'SELECT ur.name, urdg.can_read, urdg.can_create, urdg.can_update, urdg.can_delete'
+            . ' FROM ohrm_user_role_data_group urdg'
+            . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+            . ' JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
+            . ' WHERE dg.name = :name',
+            ['name' => $dataGroup]
+        );
+        $this->assertEquals(
+            [['name' => 'Admin', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1]],
+            $permissions('apiv2_wfo_assignment_rules')
+        );
+        $this->assertEquals(
+            [['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 0]],
+            $permissions('apiv2_wfo_assignment_rules_apply')
+        );
+    }
+
+    /**
+     * Review Focus 5: each policy's job-title defaults become one ONLY rule, in policy-name order, once
+     */
+    public function testJobTitleDefaultsAreConvertedToRulesOnce(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        $c->executeStatement('DELETE FROM ohrm_wfo_assignment_rule');
+        $c->executeStatement('DELETE FROM ohrm_wfo_job_title_default');
+        $c->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated'");
+        $c->executeStatement('DELETE FROM ohrm_job_title WHERE id IN (901, 902, 903)');
+        foreach ([901 => 'Engineer', 902 => 'Designer', 903 => 'Team Lead'] as $id => $title) {
+            $c->insert('ohrm_job_title', ['id' => $id, 'job_title' => $title, 'is_deleted' => 0]);
+        }
+        $policyId = fn (string $name) => (int)$c->fetchOne('SELECT id FROM ohrm_wfo_policy WHERE name = ?', [$name]);
+        $standard = $policyId('Standard');
+        $managers = $policyId('Managers');
+        $c->insert('ohrm_wfo_job_title_default', ['job_title_id' => 902, 'policy_id' => $standard]);
+        $c->insert('ohrm_wfo_job_title_default', ['job_title_id' => 901, 'policy_id' => $standard]);
+        $c->insert('ohrm_wfo_job_title_default', ['job_title_id' => 903, 'policy_id' => $managers]);
+
+        try {
+            $this->apply();
+            $this->apply();
+
+            $rules = $c->fetchAllAssociative(
+                'SELECT sort_order, policy_id, subunit_ids, include_children, job_title_mode, job_title_ids,'
+                . ' location_ids, emp_status_ids FROM ohrm_wfo_assignment_rule ORDER BY sort_order'
+            );
+            $this->assertCount(2, $rules);
+            // "Managers" sorts before "Standard"
+            $this->assertEquals($managers, $rules[0]['policy_id']);
+            $this->assertSame([903], json_decode($rules[0]['job_title_ids'], true));
+            $this->assertEquals($standard, $rules[1]['policy_id']);
+            $this->assertSame([901, 902], json_decode($rules[1]['job_title_ids'], true));
+            $this->assertEquals([1, 2], array_map('intval', array_column($rules, 'sort_order')));
+            foreach ($rules as $rule) {
+                $this->assertSame('ONLY', $rule['job_title_mode']);
+                $this->assertSame([], json_decode($rule['subunit_ids'], true));
+                $this->assertSame([], json_decode($rule['location_ids'], true));
+                $this->assertSame([], json_decode($rule['emp_status_ids'], true));
+                $this->assertEquals(1, $rule['include_children']);
+            }
+            // The defaults are kept for rollback
+            $this->assertEquals(3, $this->countRows('SELECT COUNT(*) FROM ohrm_wfo_job_title_default'));
+            $this->assertEquals(
+                1,
+                $this->countRows("SELECT COUNT(*) FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated'")
+            );
+
+            // Rules an Admin deleted afterwards are not converted again
+            $c->executeStatement('DELETE FROM ohrm_wfo_assignment_rule');
+            $this->apply();
+            $this->assertEquals(0, $this->countRows('SELECT COUNT(*) FROM ohrm_wfo_assignment_rule'));
+        } finally {
+            $c->executeStatement('DELETE FROM ohrm_wfo_assignment_rule');
+            $c->executeStatement('DELETE FROM ohrm_wfo_job_title_default');
+            $c->executeStatement('DELETE FROM ohrm_job_title WHERE id IN (901, 902, 903)');
         }
     }
 
