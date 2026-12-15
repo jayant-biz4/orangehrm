@@ -25,15 +25,15 @@ use OrangeHRM\Entity\WfoAssignmentRule;
  * Fork patch (WFO)
  *
  * Picks the assignment rule that decides an employee's policy: the first rule, by sort order, whose criteria all
- * match. Same semantics as WfoLookupDao::getCurrentEmpNumbersMatching(): an empty criterion means "any", and a
- * sub-unit includes its descendants (lft/rgt) when the rule includes children. An employee with no job title matches
- * EXCEPT but not ONLY.
+ * match. Same semantics as WfoLookupDao::getCurrentEmpNumbersMatching(): an empty criterion means "any", a
+ * sub-unit includes its descendants (lft/rgt) when the rule includes children, and the location criterion matches
+ * when any of the employee's locations is listed. An employee with no job title matches EXCEPT but not ONLY.
  */
 final class AssignmentRuleMatcher
 {
     /**
      * @param WfoAssignmentRule[] $rules sorted by sortOrder
-     * @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationId: ?int, empStatusId: ?int} $employee
+     * @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[], empStatusId: ?int} $employee
      * @param array<int, array{lft:int, rgt:int}> $subunits by id
      */
     public function match(array $rules, array $employee, array $subunits): ?WfoAssignmentRule
@@ -41,7 +41,7 @@ final class AssignmentRuleMatcher
         foreach ($rules as $rule) {
             if ($this->matchesSubunit($rule, $employee, $subunits)
                 && $this->matchesJobTitle($rule, $employee['jobTitleId'])
-                && $this->inList($rule->getLocationIds(), $employee['locationId'])
+                && $this->intersects($rule->getLocationIds(), $employee['locationIds'])
                 && $this->inList($rule->getEmpStatusIds(), $employee['empStatusId'])
             ) {
                 return $rule;
@@ -87,6 +87,15 @@ final class AssignmentRuleMatcher
             default:
                 return true;
         }
+    }
+
+    /**
+     * @param int[] $ids
+     * @param int[] $employeeIds
+     */
+    private function intersects(array $ids, array $employeeIds): bool
+    {
+        return $ids === [] || array_intersect($employeeIds, $ids) !== [];
     }
 
     /**

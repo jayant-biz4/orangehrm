@@ -290,7 +290,8 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
             'jobTitleMode' => $params->getString($body, self::PARAMETER_JOB_TITLE_MODE),
         ];
         foreach (self::ID_LIST_PARAMETERS as $key) {
-            $values[$key] = $params->getArray($body, $key, []);
+            // null (or no value) is no list
+            $values[$key] = $params->getArrayOrNull($body, $key) ?? [];
         }
         return $values;
     }
@@ -315,7 +316,8 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
             ),
         ];
         foreach (self::ID_LIST_PARAMETERS as $key) {
-            $rules[] = $decorator->notRequiredParamRule(new ParamRule($key, new Rule(Rules::INT_ARRAY)));
+            // an empty string is validated (and refused), not read as null
+            $rules[] = $decorator->notRequiredParamRule(new ParamRule($key, new Rule(Rules::INT_ARRAY)), true);
         }
         return $rules;
     }

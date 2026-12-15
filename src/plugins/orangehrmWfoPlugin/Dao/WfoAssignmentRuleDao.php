@@ -102,9 +102,9 @@ class WfoAssignmentRuleDao extends BaseDao
 
     /**
      * What the rules match on, for one employee, or for every current (not terminated) employee when null.
-     * An employee with several locations is matched on the lowest location id.
+     * locationIds holds all of the employee's locations.
      *
-     * @return array<int, array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationId: ?int, empStatusId: ?int}>
+     * @return array<int, array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[], empStatusId: ?int}>
      *     by employee number
      */
     public function getEmployeeFacts(?int $empNumber = null): array
@@ -130,7 +130,7 @@ class WfoAssignmentRuleDao extends BaseDao
                 'subunitLft' => $toInt($row['subunitLft']),
                 'subunitRgt' => $toInt($row['subunitRgt']),
                 'jobTitleId' => $toInt($row['jobTitleId']),
-                'locationId' => null,
+                'locationIds' => [],
                 'empStatusId' => $toInt($row['empStatusId']),
             ];
         }
@@ -139,15 +139,13 @@ class WfoAssignmentRuleDao extends BaseDao
         }
 
         $q = $this->createQueryBuilder(EmpLocations::class, 'empLocation')
-            ->innerJoin('empLocation.location', 'location')
-            ->select('IDENTITY(empLocation.employee) AS empNumber', 'MIN(location.id) AS locationId')
-            ->groupBy('empLocation.employee');
+            ->select('IDENTITY(empLocation.employee) AS empNumber', 'IDENTITY(empLocation.location) AS locationId');
         if ($empNumber !== null) {
             $q->andWhere('empLocation.employee = :empNumber')->setParameter('empNumber', $empNumber);
         }
         foreach ($q->getQuery()->getArrayResult() as $row) {
             if (isset($facts[(int)$row['empNumber']])) {
-                $facts[(int)$row['empNumber']]['locationId'] = (int)$row['locationId'];
+                $facts[(int)$row['empNumber']]['locationIds'][] = (int)$row['locationId'];
             }
         }
         return $facts;

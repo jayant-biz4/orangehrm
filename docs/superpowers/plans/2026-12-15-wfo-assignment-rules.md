@@ -54,7 +54,7 @@
 ```php
 final class AssignmentRuleMatcher {
   /** @param WfoAssignmentRule[] $rules sorted by sortOrder
-   *  @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationId: ?int, empStatusId: ?int} $employee
+   *  @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[], empStatusId: ?int} $employee (Ruling D: any listed location matches)
    *  @param array<int, array{lft:int, rgt:int}> $subunits by id */
   public function match(array $rules, array $employee, array $subunits): ?WfoAssignmentRule;
 }

@@ -299,6 +299,18 @@ class AssignmentRuleServiceTest extends KernelTestCase
     }
 
     /**
+     * Ruling D: employee 5 works in Pune (1) and Mumbai (2); a rule for Mumbai, not the lowest id, matches
+     */
+    public function testRuleMatchesASecondLocation(): void
+    {
+        $this->getEntityManager()->getConnection()->insert('hs_hr_emp_locations', ['emp_number' => 5, 'location_id' => 1]);
+        $rule = $this->service->createRule($this->values(['policyId' => 2, 'locationIds' => [2]]));
+        $this->assertEquals($rule->getId(), $this->service->getPolicyFor(5)['rule']->getId());
+        // employees 2 and 5 are in Mumbai
+        $this->assertSame([$rule->getId() => 2], $this->service->getMatchCounts());
+    }
+
+    /**
      * Each current employee is counted once, for the first rule that matches; employee 6 is terminated
      */
     public function testMatchCounts(): void

@@ -59,7 +59,7 @@ class AssignmentRuleMatcherTest extends TestCase
             'subunitLft' => $subunit['lft'] ?? null,
             'subunitRgt' => $subunit['rgt'] ?? null,
             'jobTitleId' => $values['jobTitleId'] ?? null,
-            'locationId' => $values['locationId'] ?? null,
+            'locationIds' => $values['locationIds'] ?? [],
             'empStatusId' => $values['empStatusId'] ?? null,
         ];
     }
@@ -141,9 +141,20 @@ class AssignmentRuleMatcherTest extends TestCase
     public function testLocation(): void
     {
         $rule = $this->rule(1, ['locationIds' => [2, 3]]);
-        $this->assertTrue($this->decides($rule, $this->employee(['locationId' => 3])));
-        $this->assertFalse($this->decides($rule, $this->employee(['locationId' => 1])));
+        $this->assertTrue($this->decides($rule, $this->employee(['locationIds' => [3]])));
+        $this->assertFalse($this->decides($rule, $this->employee(['locationIds' => [1]])));
         $this->assertFalse($this->decides($rule, $this->employee()));
+    }
+
+    /**
+     * Ruling D: any of the employee's locations, as in Bulk Assign
+     */
+    public function testLocationMatchesAnyOfTheEmployeesLocations(): void
+    {
+        $rule = $this->rule(1, ['locationIds' => [3]]);
+        $this->assertTrue($this->decides($rule, $this->employee(['locationIds' => [1, 3]])));
+        $this->assertFalse($this->decides($rule, $this->employee(['locationIds' => [1, 2]])));
+        $this->assertTrue($this->decides($this->rule(1), $this->employee(['locationIds' => [1, 2]])));
     }
 
     public function testEmploymentStatus(): void
@@ -157,9 +168,9 @@ class AssignmentRuleMatcherTest extends TestCase
     public function testAllCriteriaMustMatch(): void
     {
         $rule = $this->rule(1, ['subunitIds' => [2], 'locationIds' => [3]]);
-        $this->assertTrue($this->decides($rule, $this->employee(['subunitId' => 3, 'locationId' => 3])));
-        $this->assertFalse($this->decides($rule, $this->employee(['subunitId' => 3, 'locationId' => 1])));
-        $this->assertFalse($this->decides($rule, $this->employee(['subunitId' => 4, 'locationId' => 3])));
+        $this->assertTrue($this->decides($rule, $this->employee(['subunitId' => 3, 'locationIds' => [3]])));
+        $this->assertFalse($this->decides($rule, $this->employee(['subunitId' => 3, 'locationIds' => [1]])));
+        $this->assertFalse($this->decides($rule, $this->employee(['subunitId' => 4, 'locationIds' => [3]])));
     }
 
     public function testFirstMatchingRuleWins(): void

@@ -186,7 +186,29 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
         $body = $this->body();
         unset($body['policyId']);
         $this->assertInvalidKeys(['policyId'], fn () => $this->call(WfoAssignmentRuleAPI::class, 'create', [], $body));
+        // an empty string is refused, not read as no list
+        $this->assertInvalidKeys(['locationIds'], fn () => $this->call(
+            WfoAssignmentRuleAPI::class,
+            'create',
+            [],
+            $this->body(['locationIds' => ''])
+        ));
         $this->assertInvalidKeys(['ids'], fn () => $this->call(WfoAssignmentRuleAPI::class, 'update', [], ['ids' => 'x']));
+    }
+
+    public function testNullIdListMeansAny(): void
+    {
+        $rule = $this->call(WfoAssignmentRuleAPI::class, 'create', [], $this->body([
+            'subunitIds' => null,
+            'jobTitleIds' => null,
+            'locationIds' => null,
+            'empStatusIds' => null,
+        ]))->normalize();
+        $this->assertSame([], $rule['subunitIds']);
+        $this->assertSame([], $rule['jobTitleIds']);
+        $this->assertSame([], $rule['locationIds']);
+        $this->assertSame([], $rule['empStatusIds']);
+        $this->assertEquals(5, $rule['matches']);
     }
 
     /**
