@@ -200,7 +200,7 @@ stale client can't silently switch eSSL off.
 
 ## 6. Teams Bot plugin (`orangehrmTeamsBotPlugin`)
 
-- Registers source `teams` (not office presence) and module `teams_bot`, enabled by its migration.
+- Registers source `teams` (not office presence) and module `teams_bot`, added switched off by its migration.
 - **No endpoint in this branch.** When the bot moves to the API it calls the existing proxy punch
   API with its client-credentials token; `teams_bot.oauth_client_ids` maps that client to `teams`
   (§4.4). That reuses the upstream workflow and overlap rules with no new endpoint.
@@ -223,7 +223,7 @@ step stays last). Each idempotent piece by piece, each with a console command. O
 4. Setting `essl_device.oauth_client_ids` = the existing `essl-sync` client id, looked up by name.
    Per-location clients are added afterwards by an admin (client-credentials console command, then
    added to the setting); the PC at each location gets its own client id and secret.
-5. **Last:** insert modules `essl_device` (enabled if any `essl` record exists) and `teams_bot`.
+5. **Last:** insert modules `essl_device` and `teams_bot`, both switched off (an admin switches them on).
    Until this row exists the import answers 403 and the PC retries; it can't misclassify anything.
 
 Runbook:

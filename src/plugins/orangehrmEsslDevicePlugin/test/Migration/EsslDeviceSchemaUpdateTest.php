@@ -179,34 +179,26 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         ));
     }
 
-    public function testModuleEnabledWhenDeviceRecordsExistAndLogged(): void
+    public function testModuleAddedSwitchedOffAndLogged(): void
     {
+        // Device records exist, but imports stay off until an admin switches the module on
         (new SchemaUpdate($this->getConnection()))->apply();
 
         $this->assertEquals(
-            ['status' => 1, 'display_name' => 'eSSL Device'],
+            ['status' => 0, 'display_name' => 'eSSL Device'],
             $this->getConnection()->fetchAssociative("SELECT status, display_name FROM ohrm_module WHERE name = 'essl_device'")
         );
-        $this->assertEquals(1, $this->getConnection()->fetchOne(
+        $this->assertEquals(0, $this->getConnection()->fetchOne(
             "SELECT enabled FROM ohrm_attendance_source_status_log WHERE source_key = 'essl'"
         ));
     }
 
-    public function testModuleDisabledWithoutDeviceRecords(): void
-    {
-        $this->getConnection()->executeStatement('DELETE FROM ohrm_attendance_record_source');
-        $this->getConnection()->executeStatement("UPDATE ohrm_attendance_record SET punch_in_note = NULL, punch_out_note = NULL");
-        (new SchemaUpdate($this->getConnection()))->apply();
-
-        $this->assertEquals(0, $this->getConnection()->fetchOne("SELECT status FROM ohrm_module WHERE name = 'essl_device'"));
-    }
-
     public function testExistingModuleUntouched(): void
     {
-        $this->getConnection()->insert('ohrm_module', ['name' => 'essl_device', 'status' => 0, 'display_name' => 'eSSL Device']);
+        $this->getConnection()->insert('ohrm_module', ['name' => 'essl_device', 'status' => 1, 'display_name' => 'eSSL Device']);
         (new SchemaUpdate($this->getConnection()))->apply();
 
-        $this->assertEquals(0, $this->getConnection()->fetchOne("SELECT status FROM ohrm_module WHERE name = 'essl_device'"));
+        $this->assertEquals(1, $this->getConnection()->fetchOne("SELECT status FROM ohrm_module WHERE name = 'essl_device'"));
         $this->assertFalse($this->getConnection()->fetchOne(
             "SELECT 1 FROM ohrm_attendance_source_status_log WHERE source_key = 'essl'"
         ));

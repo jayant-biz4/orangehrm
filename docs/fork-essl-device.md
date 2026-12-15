@@ -122,8 +122,8 @@ those answer 403, since an `essl` punch must come from the device.
    new class (permissions are keyed by class name), or adds the data group on a fresh database.
 4. Setting `essl_device.oauth_client_ids` = the id of the client `essl-sync`, if the setting is
    missing. No such client: `[]` and a warning; no client may import until one is added.
-5. **Last**, module `essl_device`: on if any `essl` punch exists, else off, with a first row in the
-   source status log. Until it exists the import answers 403, so a sync during the deploy can't
+5. **Last**, module `essl_device`, added **off**, with a first row in the source status log. An
+   admin switches it on (Admin > Configuration > Modules) when the PC's sync task is to run. Until it exists the import answers 403, so a sync during the deploy can't
    write an unsourced punch.
 
 Console: `php bin/console orangehrm:essl-device:schema` runs the same step (old name

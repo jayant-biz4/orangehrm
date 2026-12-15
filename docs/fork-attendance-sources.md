@@ -79,7 +79,7 @@ Fork steps under `'5.9.1'` in `AppSetupUtility::MIGRATIONS_MAP`, after `JobTitle
    `attendance.sources_recorded_since` (`orangehrm:attendance:sources-schema`).
 2. `Fork/EsslDevice`: source, backfill from notes, API permission rename, client list, module last
    (`orangehrm:essl-device:schema`).
-3. `Fork/TeamsBot`: source, empty client list, module on (`orangehrm:teams-bot:schema`).
+3. `Fork/TeamsBot`: source, empty client list, module off (`orangehrm:teams-bot:schema`).
 
 `php bin/console orangehrm:attendance:sources-setup` runs the three in order and prints warnings.
 Every part is skipped when already done.
@@ -98,8 +98,10 @@ Every part is skipped when already done.
    `orm:generate-proxies`. A warning about `essl-sync` means no client may import yet:
    `orangehrm:essl-device:clients --add <client_id>`.
 5. Leave maintenance mode. Smoke tests: login page 200; one web punch shows source `Web` on My
-   Records; re-enable the PC task, trigger it once, expect HTTP 200 and new punches showing
-   `eSSL Device`.
+   Records. The eSSL Device and Teams Bot modules are added **off**. When the PC's sync is to run:
+   switch on eSSL Device Module, re-enable the PC task, trigger it once, expect HTTP 200 and new
+   punches showing `eSSL Device` (while off, the import answers 403). Switch on Teams Bot Module
+   when the bot calls the API.
 
 ## Rollback
 

@@ -153,19 +153,15 @@ class SchemaUpdate
         if ($this->moduleExists()) {
             return;
         }
-        $esslId = $this->getSourceId(self::SOURCE_KEY);
-        $enabled = $this->connection->fetchOne(
-            'SELECT 1 FROM ohrm_attendance_record_source WHERE punch_in_source_id = :id OR punch_out_source_id = :id LIMIT 1',
-            ['id' => $esslId]
-        ) !== false;
+        // Added switched off: imports start when an admin switches the module on
         $this->connection->insert('ohrm_module', [
             'name' => self::MODULE_NAME,
-            'status' => $enabled ? 1 : 0,
+            'status' => 0,
             'display_name' => self::MODULE_DISPLAY_NAME,
         ]);
         $this->connection->executeStatement(
-            'INSERT INTO ohrm_attendance_source_status_log (source_key, enabled, changed_at) VALUES (?, ?, UTC_TIMESTAMP())',
-            [self::SOURCE_KEY, $enabled ? 1 : 0]
+            'INSERT INTO ohrm_attendance_source_status_log (source_key, enabled, changed_at) VALUES (?, 0, UTC_TIMESTAMP())',
+            [self::SOURCE_KEY]
         );
     }
 

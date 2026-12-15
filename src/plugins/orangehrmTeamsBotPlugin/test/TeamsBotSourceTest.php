@@ -55,12 +55,15 @@ class TeamsBotSourceTest extends TestCase
         (new SchemaUpdate($this->getEntityManager()->getConnection()))->apply();
     }
 
-    public function testTeamsIsActiveAfterTheStep(): void
+    public function testTeamsIsAddedSwitchedOff(): void
     {
         $service = new AttendanceSourceService();
         $this->assertFalse($service->isActive('teams'));
         $this->apply();
 
+        // The module is created off: an admin switches it on when the bot starts calling the API
+        $this->assertFalse((new AttendanceSourceService())->isActive('teams'));
+        $this->getEntityManager()->getConnection()->update('ohrm_module', ['status' => 1], ['name' => 'teams_bot']);
         $this->assertTrue((new AttendanceSourceService())->isActive('teams'));
         $this->assertEquals('00:00', (new AttendanceSourceService())->getDayStart('teams'));
     }
@@ -96,15 +99,15 @@ class TeamsBotSourceTest extends TestCase
     public function testApplyIsIdempotent(): void
     {
         $this->apply();
-        $this->getEntityManager()->getConnection()->update('ohrm_module', ['status' => 0], ['name' => 'teams_bot']);
+        $this->getEntityManager()->getConnection()->update('ohrm_module', ['status' => 1], ['name' => 'teams_bot']);
         $this->getEntityManager()->getConnection()->update('hs_hr_config', ['value' => '[55]'], ['name' => 'teams_bot.oauth_client_ids']);
         $this->apply();
 
         $connection = $this->getEntityManager()->getConnection();
         $this->assertEquals(1, $connection->fetchOne("SELECT COUNT(*) FROM ohrm_attendance_source WHERE source_key = 'teams'"));
-        $this->assertEquals(0, $connection->fetchOne("SELECT status FROM ohrm_module WHERE name = 'teams_bot'"));
+        $this->assertEquals(1, $connection->fetchOne("SELECT status FROM ohrm_module WHERE name = 'teams_bot'"));
         $this->assertEquals('[55]', $connection->fetchOne("SELECT value FROM hs_hr_config WHERE name = 'teams_bot.oauth_client_ids'"));
         $this->assertEquals(1, $connection->fetchOne("SELECT COUNT(*) FROM ohrm_attendance_source_status_log WHERE source_key = 'teams'"));
-        $this->assertEquals(1, $connection->fetchOne("SELECT enabled FROM ohrm_attendance_source_status_log WHERE source_key = 'teams'"));
+        $this->assertEquals(0, $connection->fetchOne("SELECT enabled FROM ohrm_attendance_source_status_log WHERE source_key = 'teams'"));
     }
 }

@@ -46,13 +46,14 @@ class SchemaUpdate
             $this->connection->insert('hs_hr_config', ['name' => self::CONFIG_CLIENT_IDS, 'value' => '[]']);
         }
         if ($this->connection->fetchOne('SELECT id FROM ohrm_module WHERE name = ?', [self::MODULE_NAME]) === false) {
+            // Added switched off: an admin switches it on when the bot starts calling the API
             $this->connection->insert('ohrm_module', [
                 'name' => self::MODULE_NAME,
-                'status' => 1,
+                'status' => 0,
                 'display_name' => self::MODULE_DISPLAY_NAME,
             ]);
             $this->connection->executeStatement(
-                'INSERT INTO ohrm_attendance_source_status_log (source_key, enabled, changed_at) VALUES (?, 1, UTC_TIMESTAMP())',
+                'INSERT INTO ohrm_attendance_source_status_log (source_key, enabled, changed_at) VALUES (?, 0, UTC_TIMESTAMP())',
                 [self::SOURCE_KEY]
             );
         }
