@@ -45,6 +45,11 @@ class WfoEvaluateCommand extends Command
         return $this->wfoEmploymentGapService ??= new WfoEmploymentGapService();
     }
 
+    public function setWfoEmploymentGapService(WfoEmploymentGapService $service): void
+    {
+        $this->wfoEmploymentGapService = $service;
+    }
+
     public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
     {
         return $this->wfoEmployeeSetupDao ??= new WfoEmployeeSetupDao();

@@ -21,8 +21,10 @@ namespace OrangeHRM\Wfo\Service;
 
 use Doctrine\DBAL\Connection;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
+use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use Throwable;
 
 /**
  * Fork patch (WFO)
@@ -42,6 +44,11 @@ class WfoEmploymentGapService
     public function getWfoEmployeeLock(): WfoEmployeeLock
     {
         return $this->wfoEmployeeLock ??= new WfoEmployeeLock();
+    }
+
+    public function setWfoEmployeeLock(WfoEmployeeLock $wfoEmployeeLock): void
+    {
+        $this->wfoEmployeeLock = $wfoEmployeeLock;
     }
 
     /**
@@ -66,8 +73,18 @@ class WfoEmploymentGapService
     {
         $changed = [];
         foreach ($this->changedEmployees(null) as $empNumber) {
-            if ($this->getWfoEmployeeLock()->run($empNumber, fn () => $this->reconcile($empNumber))) {
-                $changed[] = $empNumber;
+            try {
+                if ($this->getWfoEmployeeLock()->run($empNumber, fn () => $this->reconcile($empNumber))) {
+                    $changed[] = $empNumber;
+                }
+            } catch (WfoEmployeeLockedException $e) {
+                // The next night retries
+                $this->getLogger()->warning('WFO gap sync skipped a locked employee', ['empNumber' => $empNumber]);
+            } catch (Throwable $e) {
+                $this->getLogger()->error(
+                    'WFO gap sync failed for an employee',
+                    ['empNumber' => $empNumber, 'exception' => $e->getMessage()]
+                );
             }
         }
         $this->evaluateAfterWrite($changed);

@@ -20,11 +20,13 @@
 namespace OrangeHRM\Tests\Wfo\Service;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use OrangeHRM\Entity\WfoEmploymentGap;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Wfo\Command\WfoEvaluateCommand;
 use OrangeHRM\Wfo\Service\EvaluationService;
+use OrangeHRM\Wfo\Service\WfoEmployeeLock;
 use OrangeHRM\Wfo\Service\WfoEmploymentGapService;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -202,5 +204,51 @@ class WfoEmploymentGapServiceTest extends KernelTestCase
 
         $this->assertSame([['2027-01-07', null]], $this->gaps(1));
         $this->assertSame(0, $this->dayRows(1, '2027-01-07'));
+    }
+
+    private function gapServiceWithoutWaiting(): WfoEmploymentGapService
+    {
+        $lock = $this->getMockBuilder(WfoEmployeeLock::class)->onlyMethods(['getTimeoutSeconds'])->getMock();
+        $lock->method('getTimeoutSeconds')->willReturn(0);
+        $service = new WfoEmploymentGapService();
+        $service->setWfoEmployeeLock($lock);
+        return $service;
+    }
+
+    public function testSyncGoesOnPastALockedEmployee(): void
+    {
+        $this->terminate(1, '2027-01-07');
+        $this->terminate(2, '2027-01-05');
+        $other = DriverManager::getConnection($this->connection()->getParams());
+        try {
+            $this->assertSame(1, (int)$other->fetchOne("SELECT GET_LOCK('wfo_emp_1', 0)"));
+            $this->assertSame([2], $this->gapServiceWithoutWaiting()->sync());
+        } finally {
+            $other->fetchOne("SELECT RELEASE_LOCK('wfo_emp_1')");
+            $other->close();
+        }
+        $this->assertSame([], $this->gaps(1));
+        $this->assertSame([['2027-01-05', null]], $this->gaps(2));
+    }
+
+    public function testTheNightlyCommandStillEvaluatesWhenTheSyncHitALockedEmployee(): void
+    {
+        $this->connection()->executeStatement("UPDATE ohrm_module SET status = 1 WHERE name = 'wfo'");
+        // employee 6 has no assignment: only the gap sync touches them
+        $this->terminate(6, '2027-01-07');
+        $command = new WfoEvaluateCommand();
+        $command->setWfoEmploymentGapService($this->gapServiceWithoutWaiting());
+        $other = DriverManager::getConnection($this->connection()->getParams());
+        try {
+            $this->assertSame(1, (int)$other->fetchOne("SELECT GET_LOCK('wfo_emp_6', 0)"));
+            $tester = new CommandTester($command);
+            $this->assertSame(0, $tester->execute([]));
+        } finally {
+            $other->fetchOne("SELECT RELEASE_LOCK('wfo_emp_6')");
+            $other->close();
+            $this->connection()->executeStatement("UPDATE ohrm_module SET status = 0 WHERE name = 'wfo'");
+        }
+        $this->assertStringContainsString('Evaluated 5 employee(s)', $tester->getDisplay());
+        $this->assertSame([], $this->gaps(6));
     }
 }
