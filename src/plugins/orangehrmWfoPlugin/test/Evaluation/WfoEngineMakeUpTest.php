@@ -118,6 +118,29 @@ class WfoEngineMakeUpTest extends TestCase
         $this->assertSame(WfoDayResult::STATUS_VIOLATION, $result->days['2027-01-05']->status);
     }
 
+    public function testLaterMissWithTheEarlierWindowEndIsMatchedFirst(): void
+    {
+        // The holiday on Wed 6 lies only in Tue 5's window: Tue 5 → Mon 25, Thu 7 → Sun 24.
+        $b = $this->standard('2027-01-12', ['2027-01-05', '2027-01-07'])
+            ->holiday('2027-01-06')
+            ->present('2027-01-11');
+        $result = $this->evaluate($b, '2027-01-12');
+        $this->assertSame('2027-01-25', $result->days['2027-01-05']->windowEnd);
+        $this->assertSame('2027-01-24', $result->days['2027-01-07']->windowEnd);
+        $this->assertSame('2027-01-07', $result->days['2027-01-11']->makeupFor);
+        $this->assertSame(WfoDayResult::STATUS_MADE_UP, $result->days['2027-01-07']->status);
+        $this->assertSame(WfoDayResult::STATUS_MISSED_OPEN, $result->days['2027-01-05']->status);
+    }
+
+    public function testNoViolationWhileNoPresenceSourceCanRecordInsideTheWindow(): void
+    {
+        // Ruling 6: days from Thu 14 are never final, so Tue 5's window (to 24 Jan) can't close.
+        $b = $this->standard('2027-01-12', ['2027-01-05'])->noPresenceSourceSince('2027-01-14');
+        $miss = $this->evaluate($b, '2027-01-27')->days['2027-01-05'];
+        $this->assertSame('2027-01-24', $miss->windowEnd);
+        $this->assertSame(WfoDayResult::STATUS_MISSED_OPEN, $miss->status);
+    }
+
     public function testWindowBeyondThirtyFiveDays(): void
     {
         // Ruling B: 24 Jan + 14 module-off days = 7 Feb, then + 5 work days for the holidays 25–29 Jan = Fri 12 Feb

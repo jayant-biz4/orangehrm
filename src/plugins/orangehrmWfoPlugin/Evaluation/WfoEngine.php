@@ -61,7 +61,10 @@ final class WfoEngine
             $result->days[$date] = $row;
         }
         $isFinal = fn (string $date) => $this->isFinal($in, $date, $asOf, $workDaysUpTo);
-        $this->getMakeUpMatcher()->apply($in, $calendar, $result->days, $today, $isFinal);
+        // A window can't close while no presence source can record a make-up day in it (ruling 6).
+        $isWindowDayFinal = fn (string $date) => ($in->noPresenceSourceSince === null || $date < $in->noPresenceSourceSince)
+            && $isFinal($date);
+        $this->getMakeUpMatcher()->apply($in, $calendar, $result->days, $today, $isWindowDayFinal);
         $result->periods = $this->getPeriodBuilder()->build($calendar, $result->days, $asOf, $isFinal);
         return $result;
     }
