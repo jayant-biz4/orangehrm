@@ -68,6 +68,19 @@ describe('orangehrmWfoPlugin/util/bulkRun', () => {
     });
   });
 
+  it('names a run of the assignment rules', () => {
+    expect(
+      describeRun(
+        {...run, policy: null, filters: {assignmentRules: true}},
+        $t,
+        formatApiDate,
+      ),
+    ).toMatchObject({
+      policy: 'wfo.assignment_rules',
+      filters: 'wfo.assignment_rules',
+    });
+  });
+
   it('falls back to the user name', () => {
     expect(
       describeRun(

@@ -24,6 +24,7 @@ import NeedsSetup from './pages/NeedsSetup.vue';
 import HrTeam from './pages/HrTeam.vue';
 import Policies from './pages/Policies.vue';
 import Settings from './pages/Settings.vue';
+import ApplyAssignmentRules from './pages/ApplyAssignmentRules.vue';
 
 export default {
   'wfo-my-wfo': MyWfo,
@@ -34,4 +35,5 @@ export default {
   'wfo-hr-team': HrTeam,
   'wfo-policies': Policies,
   'wfo-settings': Settings,
+  'wfo-apply-assignment-rules': ApplyAssignmentRules,
 };

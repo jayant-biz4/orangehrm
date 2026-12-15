@@ -20,69 +20,47 @@
 <!-- Fork patch (WFO) -->
 <template>
   <div class="orangehrm-background-container">
-    <div class="orangehrm-card-container">
-      <oxd-text tag="h6" class="orangehrm-main-title">
-        {{ $t('wfo.default_policy') }}
-      </oxd-text>
-      <oxd-divider />
-      <div v-if="!isEditingDefault" class="wfo-default-view">
-        <div>
-          <oxd-text tag="p" class="wfo-default-label">
-            {{ $t('wfo.current_default_policy') }}
-          </oxd-text>
-          <oxd-text tag="p" class="wfo-default-value">
-            {{ defaultLabel }}
-          </oxd-text>
-          <oxd-text tag="p" class="wfo-hint">
-            {{
-              $t(
-                defaultPolicy
-                  ? 'wfo.default_policy_hint'
-                  : 'wfo.default_policy_none_hint',
-              )
-            }}
-          </oxd-text>
-        </div>
-        <oxd-button
-          :label="$t('general.edit')"
-          display-type="ghost"
-          icon-name="pencil-fill"
-          @click="onEditDefault"
-        />
-      </div>
-      <oxd-form v-else :loading="isSavingDefault" @submit-valid="onSaveDefault">
-        <oxd-form-row>
-          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
-            <oxd-grid-item>
-              <oxd-input-field
-                v-model="defaultChoice"
-                type="select"
-                :label="$t('wfo.default_policy')"
-                :options="defaultOptions"
-              />
-            </oxd-grid-item>
-          </oxd-grid>
-          <oxd-text tag="p" class="wfo-hint">
-            {{
-              $t(
-                defaultChoice
-                  ? 'wfo.default_policy_hint'
-                  : 'wfo.default_policy_none_hint',
-              )
-            }}
-          </oxd-text>
-        </oxd-form-row>
+    <assignment-rule-list
+      :policy-options="activePolicyOptions"
+      :default-label="defaultLabel"
+      @edit-default="onEditDefault"
+    >
+      <template v-if="isEditingDefault">
         <oxd-divider />
-        <oxd-form-actions>
-          <oxd-button
-            display-type="ghost"
-            :label="$t('general.cancel')"
-            @click="isEditingDefault = false"
-          />
-          <submit-button />
-        </oxd-form-actions>
-      </oxd-form>
-    </div>
+        <oxd-form :loading="isSavingDefault" @submit-valid="onSaveDefault">
+          <oxd-form-row>
+            <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+              <oxd-grid-item>
+                <oxd-input-field
+                  v-model="defaultChoice"
+                  type="select"
+                  :label="$t('wfo.everyone_else')"
+                  :options="defaultOptions"
+                />
+              </oxd-grid-item>
+            </oxd-grid>
+            <oxd-text tag="p" class="wfo-hint">
+              {{
+                $t(
+                  defaultChoice
+                    ? 'wfo.default_policy_hint'
+                    : 'wfo.default_policy_none_hint',
+                )
+              }}
+            </oxd-text>
+          </oxd-form-row>
+          <oxd-divider />
+          <oxd-form-actions>
+            <oxd-button
+              display-type="ghost"
+              :label="$t('general.cancel')"
+              @click="isEditingDefault = false"
+            />
+            <submit-button />
+          </oxd-form-actions>
+        </oxd-form>
+      </template>
+    </assignment-rule-list>
     <br />
     <div class="orangehrm-paper-container">
       <div class="orangehrm-header-container">
@@ -258,6 +236,7 @@
 <script>
 import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
 import {APIService} from '@/core/util/services/api.service';
+import AssignmentRuleList from '@/orangehrmWfoPlugin/components/AssignmentRuleList';
 import {
   digitsOnly,
   required,
@@ -297,6 +276,7 @@ export default {
   name: 'WfoPolicies',
   components: {
     'delete-confirmation': DeleteConfirmationDialog,
+    'assignment-rule-list': AssignmentRuleList,
   },
 
   setup() {
@@ -451,13 +431,13 @@ export default {
             : item.status,
       }));
     },
+    activePolicyOptions() {
+      return this.items
+        .filter((item) => item.isActive)
+        .map((item) => ({id: item.id, label: item.name}));
+    },
     defaultOptions() {
-      return withExempt(
-        this.items
-          .filter((item) => item.isActive)
-          .map((item) => ({id: item.id, label: item.name})),
-        this.$t('wfo.exempt'),
-      );
+      return withExempt(this.activePolicyOptions, this.$t('wfo.exempt'));
     },
     periodOptions() {
       return PERIODS.map((id) => ({
@@ -592,7 +572,7 @@ export default {
                   ? 'wfo.policy_needs_a_version_to_activate'
                   : this.panel?.id === this.savedDefaultPolicyId
                   ? 'wfo.default_policy_locked'
-                  : 'wfo.policy_is_a_job_title_default',
+                  : 'wfo.policy_is_used_by_a_rule',
               ),
             );
           } else if (keys.includes('name')) {

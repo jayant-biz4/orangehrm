@@ -249,9 +249,35 @@ class SchemaUpdateTest extends KernelTestCase
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
-            8,
+            9,
             $this->countRows(
                 "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
+            )
+        );
+    }
+
+    public function testApplyAssignmentRulesScreenForWfoHrWithoutMenuItem(): void
+    {
+        $this->apply();
+        $this->apply();
+
+        $this->assertEquals(
+            1,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_screen WHERE action_url = 'applyAssignmentRules'")
+        );
+        $this->assertSame(
+            ['WfoHr'],
+            $this->connection()->fetchFirstColumn(
+                'SELECT r.name FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
+                . ' JOIN ohrm_user_role r ON r.id = urs.user_role_id'
+                . " WHERE s.action_url = 'applyAssignmentRules' AND urs.can_read = 1"
+            )
+        );
+        $this->assertEquals(
+            0,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_menu_item mi JOIN ohrm_screen s ON s.id = mi.screen_id'
+                . " WHERE s.action_url = 'applyAssignmentRules'"
             )
         );
     }

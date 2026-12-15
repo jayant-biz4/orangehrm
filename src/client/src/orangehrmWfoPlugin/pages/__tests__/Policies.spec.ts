@@ -28,6 +28,12 @@ jest.mock('@/core/components/dialogs/DeleteConfirmationDialog', () => ({
   default: {template: '<div />'},
 }));
 
+// The rules section has its own spec
+jest.mock('@/orangehrmWfoPlugin/components/AssignmentRuleList', () => ({
+  __esModule: true,
+  default: {template: '<div><slot /></div>'},
+}));
+
 // The real rules load the translator, which loads oxd
 jest.mock('@/core/util/validation/rules', () => ({
   digitsOnly: () => true,

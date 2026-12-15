@@ -21,9 +21,16 @@
 <template>
   <div class="orangehrm-background-container">
     <div class="orangehrm-card-container">
-      <oxd-text tag="h6" class="orangehrm-main-title">
-        {{ $t('wfo.bulk_assignments') }}
-      </oxd-text>
+      <div class="orangehrm-header-container">
+        <oxd-text tag="h6" class="orangehrm-main-title">
+          {{ $t('wfo.bulk_assignments') }}
+        </oxd-text>
+        <oxd-button
+          :label="$t('wfo.apply_rules')"
+          display-type="secondary"
+          @click="onClickApplyRules"
+        />
+      </div>
       <oxd-divider />
       <oxd-text tag="p" class="wfo-note">
         {{ $t('wfo.bulk_one_time_note') }}
@@ -43,6 +50,7 @@
 
 <script>
 import {APIService} from '@/core/util/services/api.service';
+import {navigate} from '@/core/util/helper/navigation';
 import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import BulkRunDetail from '@/orangehrmWfoPlugin/components/BulkRunDetail';
 import BulkRunList from '@/orangehrmWfoPlugin/components/BulkRunList';
@@ -73,6 +81,12 @@ export default {
           .filter((policy) => policy.isActive)
           .map((policy) => ({id: policy.id, label: policy.name}));
       });
+  },
+
+  methods: {
+    onClickApplyRules() {
+      navigate('/wfo/applyAssignmentRules');
+    },
   },
 };
 </script>

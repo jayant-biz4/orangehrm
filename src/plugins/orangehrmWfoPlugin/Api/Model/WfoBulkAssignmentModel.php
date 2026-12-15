@@ -32,7 +32,7 @@ use OrangeHRM\Entity\WfoBulkAssignment;
  *         property="policy",
  *         type="object",
  *         nullable=true,
- *         description="null means Exempt",
+ *         description="null means Exempt, or a run of the assignment rules (see filters)",
  *         @OA\Property(property="id", type="integer"),
  *         @OA\Property(property="name", type="string")
  *     ),
@@ -40,7 +40,7 @@ use OrangeHRM\Entity\WfoBulkAssignment;
  *     @OA\Property(
  *         property="filters",
  *         type="object",
- *         description="Filter key (subunitIds, jobTitleIds, empStatusIds, locationIds) => [{id, name}] with the names they had when the run was made; no key means not filtered"
+ *         description="Filter key (subunitIds, jobTitleIds, empStatusIds, locationIds) => [{id, name}] with the names they had when the run was made; no key means not filtered. {assignmentRules: true} for a run of the assignment rules (POST /api/v2/wfo/assignment-rule-runs): each employee got the policy of their own rule, so policy is null"
  *     ),
  *     @OA\Property(property="assignedCount", type="integer"),
  *     @OA\Property(property="skippedCount", type="integer"),

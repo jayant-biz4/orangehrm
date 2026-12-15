@@ -235,7 +235,7 @@ langStrings:
     value: 'Default'
     unitId: default
   -
-    value: 'New employees get no policy and appear in Needs Setup, unless their job title has a default.'
+    value: 'New employees no assignment rule matches get no policy and appear in Needs Setup.'
     unitId: default_policy_none_hint
   -
     value: 'Upload Schedules'
@@ -280,7 +280,7 @@ langStrings:
     value: 'Each row is saved completely or not at all. At most 2,000 rows in a .xlsx or .csv file of up to 2 MB.'
     unitId: upload_note_rows
   -
-    value: 'New employees get this policy automatically, unless their job title has its own default.'
+    value: 'New employees no assignment rule matches get this policy automatically.'
     unitId: default_policy_hint
   -
     value: 'The default policy cannot be deactivated or deleted'
@@ -429,3 +429,96 @@ langStrings:
   -
     value: 'Not yet'
     unitId: status_not_yet
+  -
+    value: 'This policy is used by an assignment rule'
+    unitId: policy_is_used_by_a_rule
+  -
+    value: 'Assignment Rules'
+    unitId: assignment_rules
+  -
+    value: 'Checked from top to bottom: the first rule that matches an employee decides their policy. New employees get it automatically. Existing employees change only when the rules are applied (WFO > Bulk Assignments > Apply Rules).'
+    unitId: assignment_rules_hint
+  -
+    value: 'Add Rule'
+    unitId: add_rule
+  -
+    value: 'Edit Rule {n}'
+    unitId: edit_rule_n
+  -
+    value: 'Rule {n}'
+    unitId: rule_n
+  -
+    value: 'Matches'
+    unitId: matches
+  -
+    value: 'Move up'
+    unitId: move_up
+  -
+    value: 'Move down'
+    unitId: move_down
+  -
+    value: 'Everyone else'
+    unitId: everyone_else
+  -
+    value: 'Fallback, always last'
+    unitId: fallback_always_last
+  -
+    value: 'Any'
+    unitId: any
+  -
+    value: '(+ sub-units)'
+    unitId: plus_sub_units
+  -
+    value: 'Only these'
+    unitId: only_these
+  -
+    value: 'All except these'
+    unitId: all_except_these
+  -
+    value: 'Include sub-units under it'
+    unitId: include_sub_units
+  -
+    value: 'New job titles are covered automatically: they are not in this list.'
+    unitId: new_job_titles_are_covered
+  -
+    value: 'Employment Statuses'
+    unitId: employment_statuses
+  -
+    value: 'Matches {count} current employees'
+    unitId: rule_matches_count
+  -
+    value: 'Saving changes the rule only. Existing employees change when you click Apply Rules.'
+    unitId: rule_save_note
+  -
+    value: 'Choose at least one job title'
+    unitId: choose_job_titles
+  -
+    value: 'Apply Rules…'
+    unitId: apply_rules
+  -
+    value: 'Apply the Rules to Current Employees'
+    unitId: apply_rules_title
+  -
+    value: 'Runs as one bulk assignment, listed under Bulk Assignments. Employees who already have a later dated change, and your own record, are skipped and shown.'
+    unitId: apply_rules_note
+  -
+    value: 'current employees'
+    unitId: current_employees
+  -
+    value: 'will change policy'
+    unitId: will_change_policy
+  -
+    value: 'already on the right policy'
+    unitId: already_on_the_right_policy
+  -
+    value: 'Now'
+    unitId: now
+  -
+    value: 'Will Be'
+    unitId: will_be
+  -
+    value: 'Because Of'
+    unitId: because_of
+  -
+    value: 'Assign {count} employees'
+    unitId: assign_n_employees

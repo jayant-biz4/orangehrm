@@ -204,6 +204,11 @@ wfo_view_bulk_assignments:
   controller: OrangeHRM\Wfo\Controller\BulkAssignmentsController::handle
   methods: [ GET ]
 
+wfo_apply_assignment_rules:
+  path: /wfo/applyAssignmentRules
+  controller: OrangeHRM\Wfo\Controller\ApplyAssignmentRulesController::handle
+  methods: [ GET ]
+
 wfo_view_schedules:
   path: /wfo/viewSchedules
   controller: OrangeHRM\Wfo\Controller\SchedulesController::handle

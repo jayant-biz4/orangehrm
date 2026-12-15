@@ -1,0 +1,232 @@
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+// Fork patch (WFO)
+import {flushPromises, shallowMount} from '@vue/test-utils';
+import AssignmentRuleList from '../AssignmentRuleList.vue';
+
+const mockGetAll = jest.fn();
+const mockRequest = jest.fn();
+const mockDeleteAll = jest.fn();
+
+jest.mock('@/core/components/dialogs/DeleteConfirmationDialog', () => ({
+  __esModule: true,
+  default: {
+    template: '<div />',
+    methods: {showDialog: () => Promise.resolve('ok')},
+  },
+}));
+jest.mock('@/orangehrmWfoPlugin/components/AssignmentRuleDialog', () => ({
+  __esModule: true,
+  default: {template: '<div />'},
+}));
+jest.mock('@/orangehrmWfoPlugin/util/useWfoError', () => ({
+  __esModule: true,
+  default: () => ({showError: jest.fn(), handleError: jest.fn()}),
+}));
+jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
+  loadWfoLookups: () =>
+    Promise.resolve({
+      subunits: [{id: 3, name: 'Delivery', level: 0}],
+      jobTitles: [
+        {id: 7, name: 'CTO'},
+        {id: 8, name: 'Architect'},
+      ],
+      employmentStatuses: [{id: 1, name: 'Full-Time'}],
+      locations: [{id: 2, name: 'Pune'}],
+    }),
+}));
+jest.mock('@/core/util/services/api.service', () => ({
+  APIService: class {
+    private path: string;
+    constructor(baseUrl: string, path: string) {
+      this.path = path;
+    }
+    setIgnorePath() {
+      return undefined;
+    }
+    getAll() {
+      return mockGetAll(this.path);
+    }
+    deleteAll(data: object) {
+      return mockDeleteAll(this.path, data);
+    }
+    request(options: object) {
+      return mockRequest(this.path, options);
+    }
+  },
+}));
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(window as any).appGlobal = {baseUrl: ''};
+
+const rule = (id: number, sortOrder: number, overrides: object = {}) => ({
+  id,
+  sortOrder,
+  policy: {id: 1, name: 'Standard', isActive: true},
+  subunitIds: [],
+  includeChildren: true,
+  jobTitleMode: 'ANY',
+  jobTitleIds: [],
+  locationIds: [],
+  empStatusIds: [],
+  matches: 0,
+  ...overrides,
+});
+
+const RULES = [
+  rule(11, 1, {
+    subunitIds: [3],
+    jobTitleMode: 'ONLY',
+    jobTitleIds: [7, 8],
+    matches: 9,
+  }),
+  rule(12, 2, {
+    subunitIds: [3],
+    includeChildren: false,
+    jobTitleMode: 'EXCEPT',
+    jobTitleIds: [7],
+    locationIds: [2],
+    policy: null,
+  }),
+  rule(13, 3),
+];
+
+const mountList = async () => {
+  mockGetAll.mockResolvedValue({data: {data: RULES, meta: {total: 3}}});
+  const wrapper = shallowMount(AssignmentRuleList, {
+    props: {policies: [], defaultLabel: 'Exempt'},
+    global: {
+      mocks: {
+        $t: (key: string) => key,
+        $toast: {saveSuccess: jest.fn(), deleteSuccess: jest.fn()},
+      },
+      stubs: {'delete-confirmation': false},
+    },
+  });
+  await flushPromises();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return {wrapper, vm: wrapper.vm as any};
+};
+
+const reordered = (ids: number[]) => ({
+  data: {
+    data: ids.map((id, index) => ({
+      ...RULES.find((item) => item.id === id),
+      sortOrder: index + 1,
+    })),
+  },
+});
+
+describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
+  beforeEach(() => {
+    mockGetAll.mockReset();
+    mockRequest.mockReset();
+    mockDeleteAll.mockReset();
+  });
+
+  it('lists the rules in order with their criteria in words', async () => {
+    const {vm} = await mountList();
+    expect(mockGetAll).toHaveBeenCalledWith('/api/v2/wfo/assignment-rules');
+    expect(vm.rows).toEqual([
+      {
+        id: 11,
+        number: 1,
+        subunit: 'Delivery wfo.plus_sub_units',
+        jobTitles: 'wfo.only_these: CTO, Architect',
+        location: 'wfo.any',
+        policy: 'Standard',
+        matches: 9,
+      },
+      {
+        id: 12,
+        number: 2,
+        subunit: 'Delivery',
+        jobTitles: 'wfo.all_except_these: CTO',
+        location: 'Pune',
+        policy: 'wfo.exempt',
+        matches: 0,
+      },
+      {
+        id: 13,
+        number: 3,
+        subunit: 'wfo.any',
+        jobTitles: 'wfo.any',
+        location: 'wfo.any',
+        policy: 'Standard',
+        matches: 0,
+      },
+    ]);
+  });
+
+  it('moves a rule down and up with the arrows', async () => {
+    const {vm} = await mountList();
+    mockRequest.mockResolvedValue(reordered([12, 11, 13]));
+
+    vm.moveDown(0);
+    await flushPromises();
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      '/api/v2/wfo/assignment-rules/order',
+      {method: 'PUT', data: {ids: [12, 11, 13]}},
+    );
+    expect(vm.rows.map((row: {id: number}) => row.id)).toEqual([12, 11, 13]);
+
+    mockRequest.mockResolvedValue(reordered([12, 13, 11]));
+    vm.moveUp(2);
+    await flushPromises();
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      '/api/v2/wfo/assignment-rules/order',
+      {method: 'PUT', data: {ids: [12, 13, 11]}},
+    );
+  });
+
+  it('does not move the first rule up or the last rule down', async () => {
+    const {vm} = await mountList();
+    vm.moveUp(0);
+    vm.moveDown(2);
+    await flushPromises();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('moves a dragged rule to where it is dropped', async () => {
+    const {vm} = await mountList();
+    mockRequest.mockResolvedValue(reordered([13, 11, 12]));
+
+    vm.onDragStart(2);
+    vm.onDrop(0);
+    await flushPromises();
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/api/v2/wfo/assignment-rules/order',
+      {method: 'PUT', data: {ids: [13, 11, 12]}},
+    );
+  });
+
+  it('renumbers the rules left after a delete', async () => {
+    const {vm} = await mountList();
+    mockDeleteAll.mockResolvedValue({data: {data: [11]}});
+    mockRequest.mockResolvedValue(reordered([12, 13]));
+
+    vm.onClickDelete({id: 11});
+    await flushPromises();
+    expect(mockDeleteAll).toHaveBeenCalledWith('/api/v2/wfo/assignment-rules', {
+      ids: [11],
+    });
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/api/v2/wfo/assignment-rules/order',
+      {method: 'PUT', data: {ids: [12, 13]}},
+    );
+  });
+});

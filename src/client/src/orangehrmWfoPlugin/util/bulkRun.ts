@@ -29,7 +29,8 @@ export interface BulkRun {
   id: number;
   policy: {id: number; name: string} | null;
   effectiveFrom: string;
-  filters: {[key: string]: NamedFilter[]};
+  // {assignmentRules: true} for a run of the assignment rules
+  filters: {[key: string]: NamedFilter[] | boolean | undefined};
   assignedCount: number;
   skippedCount: number;
   createdBy: {userName: string; employeeName: string | null} | null;
@@ -51,11 +52,13 @@ export const describeRun = (
   $t: Translate,
   formatApiDate: FormatDate,
 ) => {
+  const byRules = run.filters.assignmentRules === true;
   const filters = Object.keys(FILTER_LABELS)
-    .filter((key) => run.filters[key]?.length)
+    .map((key) => [key, run.filters[key]] as [string, NamedFilter[]])
+    .filter(([, list]) => Array.isArray(list) && list.length > 0)
     .map(
-      (key) =>
-        `${$t(FILTER_LABELS[key])}: ${run.filters[key]
+      ([key, list]) =>
+        `${$t(FILTER_LABELS[key])}: ${list
           .map((filter) => filter.name)
           .join(', ')}`,
     )
@@ -73,9 +76,16 @@ export const describeRun = (
     runBy: run.createdBy
       ? run.createdBy.employeeName || run.createdBy.userName
       : '',
-    policy: run.policy ? run.policy.name : $t('wfo.exempt'),
+    // Each employee of a rules run gets the policy of their own rule
+    policy: byRules
+      ? $t('wfo.assignment_rules')
+      : run.policy
+      ? run.policy.name
+      : $t('wfo.exempt'),
     effectiveFrom: formatApiDate(run.effectiveFrom),
-    filters: filters || $t('admin.all_employees'),
+    filters: byRules
+      ? $t('wfo.assignment_rules')
+      : filters || $t('admin.all_employees'),
     assigned: run.assignedCount,
     skipped: run.skippedCount,
   };
