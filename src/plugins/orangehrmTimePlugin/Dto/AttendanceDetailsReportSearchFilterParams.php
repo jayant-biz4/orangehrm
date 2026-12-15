@@ -19,6 +19,7 @@
 namespace OrangeHRM\Time\Dto;
 
 use OrangeHRM\Attendance\Dto\AttendanceRecordSearchFilterParams;
+use OrangeHRM\ORM\ListSorter;
 
 
 class AttendanceDetailsReportSearchFilterParams extends AttendanceReportSearchFilterParams
@@ -30,5 +31,7 @@ class AttendanceDetailsReportSearchFilterParams extends AttendanceReportSearchFi
     {
         parent::__construct();
         $this->setSortField('attendanceRecord.punchInUserTime');
+        // Fork patch: latest punch in first
+        $this->setSortOrder(ListSorter::DESCENDING);
     }
 }

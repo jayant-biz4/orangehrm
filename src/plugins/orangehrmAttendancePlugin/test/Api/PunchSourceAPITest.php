@@ -344,6 +344,12 @@ class PunchSourceAPITest extends EndpointIntegrationTestCase
         $filterParams->setEmployeeNumbers([4]);
         $rows = (new AttendanceDetailsReportData($filterParams))->normalize();
 
+        // Latest punch in first
+        $this->assertEquals(
+            ['2022-01-24', '2011-04-02'],
+            array_column($rows, AttendanceDetailsReport::PARAMETER_PUNCHIN_DATE)
+        );
+
         $sources = array_map(fn (array $row) => [
             $row[AttendanceDetailsReport::PARAMETER_PUNCHIN_SOURCE],
             $row[AttendanceDetailsReport::PARAMETER_PUNCHOUT_SOURCE],
