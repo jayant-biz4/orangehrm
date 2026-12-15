@@ -93,7 +93,8 @@ Every part is skipped when already done.
    git (no-dev regeneration): reset those two, pull and regenerate in **one command with nothing in
    between** (`composer --working-dir=<root>/src dump-autoload -o --no-dev --no-scripts` as
    `www-data`); until regenerated every request fails. Then `chown -R www-data:www-data src web`.
-3. Check the eSSL client exists: `SELECT id FROM ohrm_oauth2_client WHERE client_id = 'essl-sync'`.
+3. Check the eSSL client exists: `SELECT id, client_id FROM ohrm_oauth2_client WHERE client_id = 'essl-sync' OR name = 'essl-sync'`
+   (on production it is the client's name; its `client_id` is generated).
 4. As `www-data`: `php bin/console orangehrm:attendance:sources-setup`, then `cache:clear`,
    `orm:generate-proxies`. A warning about `essl-sync` means no client may import yet:
    `orangehrm:essl-device:clients --add <client_id>`.
