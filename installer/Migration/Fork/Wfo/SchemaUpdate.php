@@ -129,6 +129,7 @@ class SchemaUpdate
         $this->seedModule();
         $this->seedUserRoles();
         $this->seedI18nGroup();
+        $this->renameChangedLangStrings();
         (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, self::MODULE);
         $this->seedPermissions();
         $this->seedMenu();
@@ -488,6 +489,35 @@ class SchemaUpdate
     /**
      * Must run before the lang strings, which reference the group
      */
+    /**
+     * LangStringHelper finds a string by its value, so a changed label would be added as a second row with the same
+     * unit id. Update the existing row's value instead; its translations stay linked. Also removes such duplicates
+     * left by an earlier run.
+     */
+    private function renameChangedLangStrings(): void
+    {
+        $groupId = $this->connection->fetchOne('SELECT id FROM ohrm_i18n_group WHERE name = ?', [self::MODULE]);
+        if ($groupId === false) {
+            return;
+        }
+        // Rows added by such a rename before this fix: keep the oldest row of each unit (its translations cascade)
+        $this->connection->executeStatement(
+            'DELETE newer FROM ohrm_i18n_lang_string newer
+             JOIN ohrm_i18n_lang_string older
+               ON older.group_id = newer.group_id AND older.unit_id = newer.unit_id AND older.id < newer.id
+             WHERE newer.group_id = :groupId',
+            ['groupId' => $groupId]
+        );
+        $langStrings = Yaml::parseFile(__DIR__ . '/lang-string/' . self::MODULE . '.yaml')['langStrings'];
+        foreach ($langStrings as $langString) {
+            $this->connection->executeStatement(
+                'UPDATE ohrm_i18n_lang_string SET value = :value
+                 WHERE group_id = :groupId AND unit_id = :unitId AND value <> :value',
+                ['value' => $langString['value'], 'groupId' => $groupId, 'unitId' => $langString['unitId']]
+            );
+        }
+    }
+
     private function seedI18nGroup(): void
     {
         $exists = $this->connection->createQueryBuilder()

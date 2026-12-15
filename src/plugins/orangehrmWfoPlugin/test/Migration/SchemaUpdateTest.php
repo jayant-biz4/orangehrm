@@ -120,6 +120,41 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertSame('["teams"]', $value());
     }
 
+    public function testRenamedLangStringIsUpdatedNotAddedAgain(): void
+    {
+        $this->apply();
+        $unit = "unit_id = 'reason_not_seen_on_device'
+            AND group_id = (SELECT id FROM ohrm_i18n_group WHERE name = 'wfo')";
+        // As an instance upgraded from the old label has it
+        $this->connection()->executeStatement("UPDATE ohrm_i18n_lang_string SET value = 'Not seen on device' WHERE $unit");
+        $this->apply();
+
+        $this->assertSame(
+            ['Not seen by an office presence source'],
+            $this->connection()->fetchFirstColumn("SELECT value FROM ohrm_i18n_lang_string WHERE $unit")
+        );
+    }
+
+    public function testDuplicateLangStringFromAnEarlierRenameIsRemoved(): void
+    {
+        $this->apply();
+        $group = "(SELECT id FROM ohrm_i18n_group WHERE name = 'wfo')";
+        $unit = "unit_id = 'reason_not_seen_on_device' AND group_id = $group";
+        // As an instance upgraded before the fix has it: the old row plus a new one for the same unit
+        $this->connection()->executeStatement("UPDATE ohrm_i18n_lang_string SET value = 'Not seen on device' WHERE $unit");
+        $this->connection()->executeStatement(
+            "INSERT INTO ohrm_i18n_lang_string (unit_id, group_id, value)
+             SELECT 'reason_not_seen_on_device', id, 'Not seen by an office presence source'
+             FROM ohrm_i18n_group WHERE name = 'wfo'"
+        );
+        $this->apply();
+
+        $this->assertSame(
+            ['Not seen by an office presence source'],
+            $this->connection()->fetchFirstColumn("SELECT value FROM ohrm_i18n_lang_string WHERE $unit")
+        );
+    }
+
     public function testModuleStartsDisabled(): void
     {
         $this->apply();
