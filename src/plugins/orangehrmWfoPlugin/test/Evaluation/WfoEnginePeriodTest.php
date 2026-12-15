@@ -154,6 +154,38 @@ class WfoEnginePeriodTest extends TestCase
         $this->assertSame(['2027-01-04', '2027-01-11'], array_keys($this->evaluate($flex, '2027-01-27')->periods));
     }
 
+    public function testPendingLeaveKeepsTheWeekInProgress(): void
+    {
+        // Ruling N: pending leave can still be rejected.
+        $b = $this->standard('2027-01-12', ['2027-01-07'])->leave('2027-01-07', 'PENDING');
+        $period = $this->period($b, '2027-01-12', '2027-01-04');
+        $this->assertSame(1, $period->excused);
+        $this->assertSame(1, $period->required);
+        $this->assertTrue($period->isFinal);
+        $this->assertSame(WfoPeriodResult::STATUS_IN_PROGRESS, $period->status);
+    }
+
+    public function testTerminationInsideAWindowMakesTheEndedWeekNotEvaluated(): void
+    {
+        // Ruling O; ruling Q: the TERMINATED miss's flag isn't counted.
+        $b = $this->standard('2027-01-15', ['2027-01-05'])->terminated('2027-01-15');
+        $period = $this->period($b, '2027-01-27', '2027-01-04');
+        $this->assertTrue($period->isFinal);
+        $this->assertSame(WfoPeriodResult::STATUS_NOT_EVALUATED, $period->status);
+        $this->assertSame(0, $period->violations);
+        $this->assertSame(0, $period->noApprovalFlags);
+    }
+
+    public function testWeekWithEveryScheduledDayPostedIsCompliantWithNothingRequired(): void
+    {
+        // Ruling P: Mon 11 and Fri 15 are still obliged work days.
+        $b = $this->standard('2027-01-19')->posting('2027-01-12', '2027-01-14');
+        $period = $this->period($b, '2027-01-19', '2027-01-11');
+        $this->assertSame(0, $period->required);
+        $this->assertSame(0, $period->achieved);
+        $this->assertSame(WfoPeriodResult::STATUS_COMPLIANT, $period->status);
+    }
+
     private function standard(string $presentUntil, array $misses = []): EmployeeInputsBuilder
     {
         return (new EmployeeInputsBuilder())->presentOn('2027-01-04', $presentUntil, self::TUE_THU, $misses);

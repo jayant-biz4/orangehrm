@@ -75,6 +75,7 @@ final class PeriodBuilder
 
         $allFinal = $period->periodEnd <= $asOf && $isFinal($period->periodEnd);
         $settled = true;
+        $terminated = 0;
         $expected = 0;
         foreach ($week as $date => $day) {
             $row = $days[$date] ?? null;
@@ -83,7 +84,6 @@ final class PeriodBuilder
             }
             $allFinal = $allFinal && $row->isFinal;
             $expected += $row->expected !== WfoDayResult::EXPECTED_NONE ? 1 : 0;
-            $period->noApprovalFlags += $row->flagNoApproval ? 1 : 0;
             switch ($row->status) {
                 case WfoDayResult::STATUS_ATTENDED:
                 case WfoDayResult::STATUS_ATTENDED_MANUAL:
@@ -92,20 +92,30 @@ final class PeriodBuilder
                 case WfoDayResult::STATUS_MADE_UP:
                     $period->achieved++;
                     $period->madeUp++;
+                    $period->noApprovalFlags += $row->flagNoApproval ? 1 : 0;
                     break;
                 case WfoDayResult::STATUS_EXCUSED:
-                case WfoDayResult::STATUS_EXCUSED_PENDING:
                     $period->excused++;
+                    break;
+                case WfoDayResult::STATUS_EXCUSED_PENDING:
+                    // Ruling N: the leave can still be rejected.
+                    $period->excused++;
+                    $settled = false;
                     break;
                 case WfoDayResult::STATUS_VIOLATION:
                     $period->violations++;
+                    $period->noApprovalFlags += $row->flagNoApproval ? 1 : 0;
                     break;
                 case WfoDayResult::STATUS_MISSED_OPEN:
                     $period->openMisses++;
+                    $period->noApprovalFlags += $row->flagNoApproval ? 1 : 0;
+                    $settled = false;
+                    break;
+                case WfoDayResult::STATUS_NOT_EVALUATED:
+                    $terminated += $row->reason === WfoDayResult::REASON_TERMINATED ? 1 : 0;
                     $settled = false;
                     break;
                 case WfoDayResult::STATUS_NOT_YET:
-                case WfoDayResult::STATUS_NOT_EVALUATED:
                     $settled = false;
                     break;
             }
@@ -118,6 +128,9 @@ final class PeriodBuilder
             $period->status = WfoPeriodResult::STATUS_NOT_EVALUATED;
         } elseif ($period->violations > 0) {
             $period->status = WfoPeriodResult::STATUS_VIOLATION;
+        } elseif ($allFinal && $terminated > 0) {
+            // Ruling O: a make-up window cut short by termination.
+            $period->status = WfoPeriodResult::STATUS_NOT_EVALUATED;
         } elseif ($allFinal && $settled) {
             $period->status = WfoPeriodResult::STATUS_COMPLIANT;
         } else {
