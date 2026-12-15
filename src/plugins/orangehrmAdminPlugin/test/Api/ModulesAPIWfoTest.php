@@ -85,7 +85,7 @@ class ModulesAPIWfoTest extends EndpointIntegrationTestCase
     {
         $this->populateFixtures('ModulesAPI.yaml');
         $this->getEntityManager()->getConnection()->executeStatement(
-            "INSERT INTO ohrm_module (id, name, status, display_name) VALUES (11, 'wfo', ?, 'WFO')",
+            "INSERT INTO ohrm_module (id, name, status, display_name) VALUES (13, 'wfo', ?, 'WFO')",
             [(int)$wfoStatus]
         );
         $authUser = $this->getMockBuilder(MockAuthUser::class)

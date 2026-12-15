@@ -290,6 +290,7 @@ Update:
       directory: true,
       claim: true,
       buzz: true,
+      wfo: false,
       esslDevice: false,
       teamsBot: true
     }
@@ -312,6 +313,7 @@ Update:
       directory: true,
       claim: true,
       buzz: true,
+      wfo: false,
       esslDevice: true,
       teamsBot: false
     }
