@@ -58,4 +58,17 @@ class WfoSettingsServiceTest extends KernelTestCase
     {
         TestDataService::truncateSpecificTables([WfoSetting::class]);
     }
+
+    public function testNormalisePresenceSources(): void
+    {
+        $service = new WfoSettingsService();
+        $this->assertSame('["essl","teams"]', $service->normalisePresenceSources(['teams', 'essl', 'teams']));
+    }
+
+    public function testInvalidStoredPresenceSourcesReadAsNone(): void
+    {
+        $service = $this->getMockBuilder(WfoSettingsService::class)->onlyMethods(['getConfig'])->getMock();
+        $service->method('getConfig')->willReturn('not json');
+        $this->assertSame([], $service->getPresenceSources());
+    }
 }

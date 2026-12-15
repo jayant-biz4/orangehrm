@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Api;
 
 use DateTime;
+use OrangeHRM\Attendance\Source\AttendanceSourceView;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
@@ -55,6 +56,7 @@ class WfoSettingsAPI extends Endpoint implements ResourceEndpoint
     public const PARAMETER_HOMETOWN_WARN_DAYS = 'hometownWarnDays';
     public const PARAMETER_BLOCK_MIN_DAYS = 'blockMinDays';
     public const PARAMETER_BLOCK_PLAN_DEADLINE_DAYS = 'blockPlanDeadlineDays';
+    public const PARAMETER_PRESENCE_SOURCES = 'presenceSources';
 
     /**
      * @OA\Get(
@@ -76,10 +78,23 @@ class WfoSettingsAPI extends Endpoint implements ResourceEndpoint
      */
     public function getOne(): EndpointResourceResult
     {
+        $service = $this->getWfoSettingsService();
+        $availableSources = array_map(
+            fn (AttendanceSourceView $source) => ['key' => $source->getKey(), 'active' => $source->isActive()],
+            $this->getOfficePresenceSources()
+        );
         return new EndpointResourceResult(
             WfoSettingsModel::class,
-            [$this->getWfoSettingsService()->getSettings($this->getWfoClock()->today())]
+            [$service->getSettings($this->getWfoClock()->today()), $availableSources, $service->hasActivePresenceSource()]
         );
+    }
+
+    /**
+     * @return AttendanceSourceView[] active or not
+     */
+    private function getOfficePresenceSources(): array
+    {
+        return $this->getWfoSettingsService()->getAttendanceSourceService()->getSources(false, true);
     }
 
     public function getValidationRuleForGetOne(): ParamRuleCollection
@@ -113,7 +128,13 @@ class WfoSettingsAPI extends Endpoint implements ResourceEndpoint
      *             @OA\Property(property="hometownVisibility", type="string", enum={"link", "approvers_only"}),
      *             @OA\Property(property="hometownWarnDays", type="integer"),
      *             @OA\Property(property="blockMinDays", type="integer"),
-     *             @OA\Property(property="blockPlanDeadlineDays", type="integer")
+     *             @OA\Property(property="blockPlanDeadlineDays", type="integer"),
+     *             @OA\Property(
+     *                 property="presenceSources",
+     *                 description="Office presence sources; omit to keep the current ones",
+     *                 type="array",
+     *                 @OA\Items(type="string")
+     *             )
      *         )
      *     ),
      *     @OA\Response(
@@ -133,6 +154,7 @@ class WfoSettingsAPI extends Endpoint implements ResourceEndpoint
         $body = RequestParams::PARAM_TYPE_BODY;
         $params = $this->getRequestParams();
         $goLiveDate = $params->getDateTimeOrNull($body, self::PARAMETER_GO_LIVE_DATE);
+        $presenceSources = $params->getArrayOrNull($body, self::PARAMETER_PRESENCE_SOURCES);
 
         $this->getWfoSettingsService()->saveSettings(
             [
@@ -168,7 +190,10 @@ class WfoSettingsAPI extends Endpoint implements ResourceEndpoint
                     $body,
                     self::PARAMETER_BLOCK_PLAN_DEADLINE_DAYS
                 ),
-            ],
+            ] + ($presenceSources === null ? [] : [
+                WfoSettingsService::CONFIG_PRESENCE_SOURCES => $this->getWfoSettingsService()
+                    ->normalisePresenceSources($presenceSources),
+            ]),
             $params->getDateTime($body, self::PARAMETER_EFFECTIVE_FROM)
         );
         return $this->getOne();
@@ -218,7 +243,34 @@ class WfoSettingsAPI extends Endpoint implements ResourceEndpoint
             $this->getIntRule(self::PARAMETER_HOMETOWN_WARN_DAYS, 1, 365),
             $this->getIntRule(self::PARAMETER_BLOCK_MIN_DAYS, 1, 20),
             $this->getIntRule(self::PARAMETER_BLOCK_PLAN_DEADLINE_DAYS, 0, 60),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_PRESENCE_SOURCES,
+                    new Rule(Rules::ARRAY_TYPE),
+                    new Rule(Rules::CALLBACK, [fn (array $keys) => $this->isValidPresenceSources($keys)])
+                )
+            ),
         );
+    }
+
+    /**
+     * A non-empty list of office presence source keys
+     */
+    private function isValidPresenceSources(array $keys): bool
+    {
+        $available = array_map(
+            fn (AttendanceSourceView $source) => $source->getKey(),
+            $this->getOfficePresenceSources()
+        );
+        if ($keys === []) {
+            return false;
+        }
+        foreach ($keys as $key) {
+            if (!is_string($key) || !in_array($key, $available, true)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private function getIntRule(string $key, int $min, int $max): ParamRule

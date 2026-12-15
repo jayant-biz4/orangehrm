@@ -80,6 +80,8 @@ class SchemaUpdate
         'wfo.hometown_warn_days' => '30',
         'wfo.block_min_days' => '5',
         'wfo.block_plan_deadline_days' => '14',
+        // Attendance sources whose punches prove office presence (JSON list of source keys)
+        'wfo.presence_sources' => '["essl"]',
     ];
     public const DEFAULT_POLICIES = ['Standard', 'Managers', 'Remote – quarterly block'];
 

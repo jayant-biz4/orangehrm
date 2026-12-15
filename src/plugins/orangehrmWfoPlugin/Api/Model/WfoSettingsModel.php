@@ -39,7 +39,19 @@ use OrangeHRM\Wfo\Service\WfoSettingsService;
  *     @OA\Property(property="hometownVisibility", type="string", enum={"link", "approvers_only"}),
  *     @OA\Property(property="hometownWarnDays", type="integer"),
  *     @OA\Property(property="blockMinDays", type="integer"),
- *     @OA\Property(property="blockPlanDeadlineDays", type="integer")
+ *     @OA\Property(property="blockPlanDeadlineDays", type="integer"),
+ *     @OA\Property(property="presenceSources", type="array", @OA\Items(type="string")),
+ *     @OA\Property(
+ *         property="availableSources",
+ *         description="Office presence sources, active or not",
+ *         type="array",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="key", type="string"),
+ *             @OA\Property(property="active", type="boolean")
+ *         )
+ *     ),
+ *     @OA\Property(property="presenceSourceActive", type="boolean")
  * )
  */
 class WfoSettingsModel implements Normalizable, ModelConstructorArgsAwareInterface
@@ -50,11 +62,21 @@ class WfoSettingsModel implements Normalizable, ModelConstructorArgsAwareInterfa
     private array $settings;
 
     /**
-     * @param array<string, string> $settings
+     * @var array{key: string, active: bool}[]
      */
-    public function __construct(array $settings)
+    private array $availableSources;
+
+    private bool $presenceSourceActive;
+
+    /**
+     * @param array<string, string> $settings
+     * @param array{key: string, active: bool}[] $availableSources
+     */
+    public function __construct(array $settings, array $availableSources, bool $presenceSourceActive)
     {
         $this->settings = $settings;
+        $this->availableSources = $availableSources;
+        $this->presenceSourceActive = $presenceSourceActive;
     }
 
     public function toArray(): array
@@ -73,6 +95,18 @@ class WfoSettingsModel implements Normalizable, ModelConstructorArgsAwareInterfa
             'hometownWarnDays' => (int)$s[WfoSettingsService::CONFIG_HOMETOWN_WARN_DAYS],
             'blockMinDays' => (int)$s[WfoSettingsService::CONFIG_BLOCK_MIN_DAYS],
             'blockPlanDeadlineDays' => (int)$s[WfoSettingsService::CONFIG_BLOCK_PLAN_DEADLINE_DAYS],
+            'presenceSources' => $this->decodeKeys($s[WfoSettingsService::CONFIG_PRESENCE_SOURCES]),
+            'availableSources' => $this->availableSources,
+            'presenceSourceActive' => $this->presenceSourceActive,
         ];
+    }
+
+    /**
+     * @return string[]
+     */
+    private function decodeKeys(string $value): array
+    {
+        $keys = json_decode($value, true);
+        return is_array($keys) ? array_values(array_filter($keys, 'is_string')) : [];
     }
 }

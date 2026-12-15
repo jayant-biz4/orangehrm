@@ -8,7 +8,7 @@ GetOne:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
     body: [ ]
-    data: {"goLiveDate": null, "makeupWeeks": 2, "allowMakeupBefore": false, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    data: {"goLiveDate": null, "makeupWeeks": 2, "allowMakeupBefore": false, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl"], "availableSources": [{"key": "essl", "active": true}], "presenceSourceActive": true}
     meta: [ ]
 
 Update:
@@ -21,7 +21,7 @@ Update:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
     body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
-    data: {"goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    data: {"goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl"], "availableSources": [{"key": "essl", "active": true}], "presenceSourceActive": true}
     meta: [ ]
 
   'Update with empty goLiveDate':
@@ -33,7 +33,7 @@ Update:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
     body: {"effectiveFrom": "2026-12-12", "goLiveDate": null, "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
-    data: {"goLiveDate": null, "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14}
+    data: {"goLiveDate": null, "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl"], "availableSources": [{"key": "essl", "active": true}], "presenceSourceActive": true}
     meta: [ ]
 
   'Past effectiveFrom is invalid':
@@ -80,3 +80,70 @@ Update:
     body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 9, "allowMakeupBefore": true, "settlingWorkDays": 11, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 11, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 0, "blockPlanDeadlineDays": 61}
     invalidOnly: ["makeupWeeks", "settlingWorkDays", "blockMinDays", "blockPlanDeadlineDays", "attachmentMaxMb"]
 
+  'Update presenceSources to essl':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl"]}
+    data: {"goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl"], "availableSources": [{"key": "essl", "active": true}], "presenceSourceActive": true}
+    meta: [ ]
+
+  'Duplicate presenceSources are stored once':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl", "essl"]}
+    data: {"goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["essl"], "availableSources": [{"key": "essl", "active": true}], "presenceSourceActive": true}
+    meta: [ ]
+
+  'Web is not an office presence source':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["web"]}
+    invalidOnly: ["presenceSources"]
+
+  'Unknown is not an office presence source':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": ["unknown"]}
+    invalidOnly: ["presenceSources"]
+
+  'Empty presenceSources is invalid':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": []}
+    invalidOnly: ["presenceSources"]
+
+  'Non-string presenceSources is invalid':
+    userId: 1
+    services: { }
+    attributes: [ ]
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2026-12-12", "goLiveDate": "2026-12-14", "makeupWeeks": 3, "allowMakeupBefore": true, "settlingWorkDays": 2, "halfDayExcuses": false, "exceptionBackdateDays": 7, "attachmentMaxMb": 5, "hometownVisibility": "link", "hometownWarnDays": 30, "blockMinDays": 5, "blockPlanDeadlineDays": 14, "presenceSources": [1]}
+    invalidOnly: ["presenceSources"]

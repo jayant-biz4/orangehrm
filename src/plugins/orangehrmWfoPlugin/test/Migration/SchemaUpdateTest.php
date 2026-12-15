@@ -106,6 +106,20 @@ class SchemaUpdateTest extends KernelTestCase
         );
     }
 
+    public function testPresenceSourcesSeededAsEsslAndKept(): void
+    {
+        $this->connection()->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.presence_sources'");
+        $this->apply();
+        $value = fn () => $this->connection()->fetchOne(
+            "SELECT value FROM hs_hr_config WHERE name = 'wfo.presence_sources'"
+        );
+        $this->assertSame('["essl"]', $value());
+
+        $this->connection()->update('hs_hr_config', ['value' => '["teams"]'], ['name' => 'wfo.presence_sources']);
+        $this->apply();
+        $this->assertSame('["teams"]', $value());
+    }
+
     public function testModuleStartsDisabled(): void
     {
         $this->apply();

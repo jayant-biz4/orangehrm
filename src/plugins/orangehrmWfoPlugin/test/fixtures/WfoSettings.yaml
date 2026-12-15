@@ -7,6 +7,7 @@ Config:
   - { name: 'wfo.hometown_warn_days', value: '30' }
   - { name: 'wfo.block_min_days', value: '5' }
   - { name: 'wfo.block_plan_deadline_days', value: '14' }
+  - { name: 'wfo.presence_sources', value: '["essl"]' }
 
 Employee:
   - { empNumber: 1, firstName: 'Admin', lastName: 'User', middleName: '', employeeId: 'E001' }

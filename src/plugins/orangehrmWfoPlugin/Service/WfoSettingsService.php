@@ -21,6 +21,7 @@ namespace OrangeHRM\Wfo\Service;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use OrangeHRM\Attendance\Service\AttendanceSourceService;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Dao\ConfigDao;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
@@ -57,6 +58,7 @@ class WfoSettingsService
     public const CONFIG_HOMETOWN_WARN_DAYS = 'wfo.hometown_warn_days';
     public const CONFIG_BLOCK_MIN_DAYS = 'wfo.block_min_days';
     public const CONFIG_BLOCK_PLAN_DEADLINE_DAYS = 'wfo.block_plan_deadline_days';
+    public const CONFIG_PRESENCE_SOURCES = 'wfo.presence_sources';
 
     public const CONFIG_KEYS = [
         self::CONFIG_GO_LIVE_DATE,
@@ -66,6 +68,7 @@ class WfoSettingsService
         self::CONFIG_HOMETOWN_WARN_DAYS,
         self::CONFIG_BLOCK_MIN_DAYS,
         self::CONFIG_BLOCK_PLAN_DEADLINE_DAYS,
+        self::CONFIG_PRESENCE_SOURCES,
     ];
 
     public const HOMETOWN_VISIBILITY_LINK = 'link';
@@ -74,6 +77,7 @@ class WfoSettingsService
     private ?WfoSettingDao $wfoSettingDao = null;
     private ?ConfigDao $configDao = null;
     private ?WfoHistoryService $wfoHistoryService = null;
+    private ?AttendanceSourceService $attendanceSourceService = null;
 
     public function getWfoSettingDao(): WfoSettingDao
     {
@@ -88,6 +92,50 @@ class WfoSettingsService
     public function getWfoHistoryService(): WfoHistoryService
     {
         return $this->wfoHistoryService ??= new WfoHistoryService();
+    }
+
+    public function getAttendanceSourceService(): AttendanceSourceService
+    {
+        return $this->attendanceSourceService ??= new AttendanceSourceService();
+    }
+
+    public function setAttendanceSourceService(AttendanceSourceService $attendanceSourceService): void
+    {
+        $this->attendanceSourceService = $attendanceSourceService;
+    }
+
+    /**
+     * Keys of the attendance sources whose punches prove office presence; none if the stored value is invalid
+     * @return string[]
+     */
+    public function getPresenceSources(): array
+    {
+        $keys = json_decode($this->getConfig(self::CONFIG_PRESENCE_SOURCES), true);
+        return is_array($keys) ? array_values(array_filter($keys, 'is_string')) : [];
+    }
+
+    /**
+     * Whether any configured presence source is active, i.e. can record punches now
+     */
+    public function hasActivePresenceSource(): bool
+    {
+        foreach ($this->getPresenceSources() as $key) {
+            if ($this->getAttendanceSourceService()->isActive($key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param string[] $keys
+     * @return string stored form: unique, sorted JSON list
+     */
+    public function normalisePresenceSources(array $keys): string
+    {
+        $keys = array_unique($keys);
+        sort($keys);
+        return json_encode(array_values($keys));
     }
 
     /**
