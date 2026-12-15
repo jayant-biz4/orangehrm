@@ -24,7 +24,6 @@ use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoAssignmentRule;
-use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 
@@ -174,11 +173,6 @@ class WfoPolicyDao extends BaseDao
             ->setParameter('policyId', $policyId)
             ->getQuery()
             ->getSingleScalarResult();
-    }
-
-    public function getJobTitleDefault(int $jobTitleId): ?WfoJobTitleDefault
-    {
-        return $this->getRepository(WfoJobTitleDefault::class)->findOneBy(['jobTitle' => $jobTitleId]);
     }
 
     /**

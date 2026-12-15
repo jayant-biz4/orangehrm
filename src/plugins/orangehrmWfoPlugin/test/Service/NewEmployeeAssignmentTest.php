@@ -22,9 +22,12 @@ namespace OrangeHRM\Tests\Wfo\Service;
 use Doctrine\ORM\Events;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoAssignmentRule;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Pim\Service\EmployeeService;
+use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Wfo\Service\AssignmentRuleService;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\WfoNewEmployees;
 use OrangeHRM\Wfo\Subscriber\WfoNewEmployeeSubscriber;
@@ -54,7 +57,7 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
         }
         $this->setModuleEnabled(false);
         $this->setDefault('');
-        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_wfo_job_title_default');
+        TestDataService::truncateSpecificTables([WfoAssignmentRule::class]);
         parent::tearDown();
     }
 
@@ -156,17 +159,63 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals(['policyId' => 2, 'effectiveFrom' => '2027-01-04'], $this->assignmentOf(3));
     }
 
-    public function testJobTitleDefaultWinsOverTheDefault(): void
+    /**
+     * Rule 1: Delivery Managers -> Managers; rule 2: Engineering and below -> Monthly flex
+     * @return WfoAssignmentRule[]
+     */
+    private function createRules(): array
+    {
+        $values = [
+            'subunitIds' => [],
+            'includeChildren' => true,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
+            'jobTitleIds' => [],
+            'locationIds' => [],
+            'empStatusIds' => [],
+        ];
+        $service = new AssignmentRuleService();
+        return [
+            $service->createRule(array_merge($values, [
+                'policyId' => 2,
+                'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
+                'jobTitleIds' => [1],
+            ])),
+            $service->createRule(array_merge($values, ['policyId' => 4, 'subunitIds' => [3]])),
+        ];
+    }
+
+    public function testTheFirstMatchingRuleWinsOverTheDefault(): void
     {
         $this->setDefault('exempt');
+        [, $engineering] = $this->createRules();
+        // Employee 5 is in Engineering with a job title no rule names
         $this->getEntityManager()->getConnection()->executeStatement(
-            'UPDATE hs_hr_employee SET job_title_code = 2 WHERE emp_number = 5'
+            "INSERT INTO ohrm_job_title (id, job_title, is_deleted) VALUES (9, 'Scrum Master', 0)"
         );
         $this->getEntityManager()->getConnection()->executeStatement(
-            'INSERT INTO ohrm_wfo_job_title_default (job_title_id, policy_id) VALUES (2, 2)'
+            'UPDATE hs_hr_employee SET job_title_code = 9 WHERE emp_number = 5'
         );
         (new AssignmentService())->assignNewEmployee(5);
-        $this->assertEquals(['policyId' => 2, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf(5));
+        $this->assertEquals(['policyId' => 4, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf(5));
+
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findOneBy(['entity' => AssignmentService::HISTORY_ENTITY]);
+        $this->assertEquals([
+            'policyId' => 4,
+            'effectiveFrom' => '2026-12-16',
+            'source' => AssignmentService::SOURCE_RULE,
+            'ruleId' => $engineering->getId(),
+        ], $history->getNewValue());
+    }
+
+    public function testTheChoiceOnAddEmployeeWinsOverTheRules(): void
+    {
+        $this->createRules();
+        (new AssignmentService())->assignNewEmployee(3, true, 1);
+        $this->assertEquals(['policyId' => 1, 'effectiveFrom' => '2026-12-16'], $this->assignmentOf(3));
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findOneBy(['entity' => AssignmentService::HISTORY_ENTITY]);
+        $this->assertEquals(AssignmentService::SOURCE_CHOSEN_ON_CREATE, $history->getNewValue()['source']);
     }
 
     public function testPolicyChosenOnAddEmployee(): void

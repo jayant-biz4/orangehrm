@@ -38,6 +38,7 @@ use OrangeHRM\Wfo\Dao\WfoBulkAssignmentDao;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoLookupDao;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
+use OrangeHRM\Wfo\Traits\Service\AssignmentRuleServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
@@ -52,6 +53,7 @@ use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
  */
 class AssignmentService
 {
+    use AssignmentRuleServiceTrait;
     use AuthUserTrait;
     use EntityManagerHelperTrait;
     use EvaluateAfterWriteTrait;
@@ -66,6 +68,11 @@ class AssignmentService
     // History "source" of an assignment not made on the WFO pages
     public const SOURCE_DEFAULT = 'default';
     public const SOURCE_CHOSEN_ON_CREATE = 'add_employee';
+    public const SOURCE_RULE = 'rule';
+    public const INACTIVE_POLICY_MESSAGE = 'The policy must exist and be active';
+    public const PERIOD_START_MESSAGE = 'The effective date must be the first day of a period';
+    // The filters of a run that applied the assignment rules
+    public const ASSIGNMENT_RULES_FILTERS = ['assignmentRules' => true];
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
     private ?WfoLookupDao $wfoLookupDao = null;
@@ -138,13 +145,15 @@ class AssignmentService
 
     /**
      * assign() for a caller that evaluates afterwards (bulk assignment: once, at the end)
+     * @param array $origin added to the history's new value (see saveAssignment())
      * @throws ForbiddenException|InvalidParamException
      */
     private function assignWithoutEvaluating(
         int $empNumber,
         ?int $policyId,
         DateTimeInterface $effectiveFrom,
-        ?int $bulkAssignmentId
+        ?int $bulkAssignmentId,
+        array $origin = []
     ): WfoAssignment {
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(self::SELF_CHANGE_MESSAGE);
@@ -160,20 +169,21 @@ class AssignmentService
             $employee,
             $policy,
             $date,
-            $bulkAssignmentId
+            $bulkAssignmentId,
+            $origin
         ) {
             $this->assertValidEffectiveFrom($employee, $policy, $date);
-            return $this->saveAssignment($employee, $policy, $date, $bulkAssignmentId, null);
+            return $this->saveAssignment($employee, $policy, $date, $bulkAssignmentId, $origin);
         });
     }
 
     /**
-     * Gives a newly created employee their first assignment: the policy WfoHr chose on Add Employee, else their
-     * job title's default, else the default policy. Nothing happens while the module is off, when the employee
+     * Gives a newly created employee their first assignment: the policy WfoHr chose on Add Employee, else what the
+     * assignment rules give, else the default policy. Nothing happens while the module is off, when the employee
      * already has an assignment, or when there is nothing to give. Starts on the joined date (else today), or the
      * go-live date if later, or the policy's first version if that is later still.
      *
-     * @param bool $chosen $policyId was picked by WfoHr (null = Exempt); otherwise the defaults apply
+     * @param bool $chosen $policyId was picked by WfoHr (null = Exempt); otherwise the rules and the default apply
      * @return WfoAssignment|null the assignment made
      */
     public function assignNewEmployee(int $empNumber, bool $chosen = false, ?int $policyId = null): ?WfoAssignment
@@ -187,30 +197,23 @@ class AssignmentService
         }
 
         if ($chosen) {
-            $source = self::SOURCE_CHOSEN_ON_CREATE;
+            $origin = ['source' => self::SOURCE_CHOSEN_ON_CREATE];
             $policy = $policyId === null ? null : $this->getActivePolicy($policyId);
         } else {
-            $source = self::SOURCE_DEFAULT;
-            $jobTitleDefault = $employee->getJobTitle() === null
-                ? null
-                : $this->getPolicyService()->getWfoPolicyDao()->getJobTitleDefault($employee->getJobTitle()->getId());
-            if ($jobTitleDefault !== null) {
-                $policy = $jobTitleDefault->getPolicy();
-            } else {
-                $default = $this->getPolicyService()->getDefaultPolicy();
-                if (!$default['set']) {
-                    return null;
-                }
-                $policy = $default['policy'];
+            $decision = $this->getAssignmentRuleService()->getPolicyFor($empNumber);
+            if (!$decision['decided']) {
+                return null;
             }
+            $policy = $decision['policy'];
+            $origin = $this->getRuleOrigin($decision['rule'] === null ? null : $decision['rule']->getId());
         }
 
         $date = $this->getNewEmployeeStartDate($employee, $policy);
-        $assignment = $this->getWfoEmployeeLock()->run($empNumber, function () use ($employee, $policy, $date, $source) {
+        $assignment = $this->getWfoEmployeeLock()->run($empNumber, function () use ($employee, $policy, $date, $origin) {
             if ($this->getWfoEmployeeSetupDao()->getAssignments($employee->getEmpNumber()) !== []) {
                 return null;
             }
-            return $this->saveAssignment($employee, $policy, $date, null, $source);
+            return $this->saveAssignment($employee, $policy, $date, null, $origin);
         });
         if ($assignment !== null) {
             $this->evaluateAfterWrite([$empNumber]);
@@ -295,14 +298,14 @@ class AssignmentService
 
     /**
      * Adds the assignment, or replaces the one starting on the same date, and records it
-     * @param string|null $source how it was made, when not by hand (see SOURCE_*)
+     * @param array $origin how it was made, when not by hand: ['source' => SOURCE_*] plus the rule's 'ruleId'
      */
     private function saveAssignment(
         Employee $employee,
         ?WfoPolicy $policy,
         DateTime $date,
         ?int $bulkAssignmentId,
-        ?string $source
+        array $origin
     ): WfoAssignment {
         $dao = $this->getWfoEmployeeSetupDao();
         $assignment = $dao->getAssignmentFrom($employee->getEmpNumber(), $date);
@@ -322,10 +325,7 @@ class AssignmentService
         }
         $assignment->setPolicy($policy);
         $dao->saveAssignment($assignment);
-        $new = $this->getSnapshot($assignment);
-        if ($source !== null) {
-            $new['source'] = $source;
-        }
+        $new = array_merge($this->getSnapshot($assignment), $origin);
         $this->getWfoHistoryService()->record(
             self::HISTORY_ENTITY,
             $assignment->getId(),
@@ -355,20 +355,78 @@ class AssignmentService
         $policy = $policyId === null ? null : $this->getActivePolicy($policyId);
         // The same matching as the WFO employee lookup, so its count is what gets assigned
         $empNumbers = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching($filters);
+        $choices = array_fill_keys($empNumbers, ['policyId' => $policyId, 'origin' => []]);
+        return $this->runBulk($policy, $this->getNamedFilters($filters), $choices, $effectiveFrom, []);
+    }
 
+    /**
+     * Gives each employee the policy the assignment rules chose for them, as one bulk run (filters
+     * ASSIGNMENT_RULES_FILTERS), the way assignBulk() does
+     * @param array<int, array{policyId: ?int, ruleId: ?int}> $choices by employee number; a null ruleId means the
+     *     default policy
+     * @param array{empNumber: int, name: string, reason: string}[] $skipped employees the caller skipped
+     * @return array see assignBulk()
+     */
+    public function assignByRules(array $choices, DateTimeInterface $effectiveFrom, array $skipped): array
+    {
+        $choices = array_map(
+            fn (array $choice) => ['policyId' => $choice['policyId'], 'origin' => $this->getRuleOrigin($choice['ruleId'])],
+            $choices
+        );
+        return $this->runBulk(null, self::ASSIGNMENT_RULES_FILTERS, $choices, $effectiveFrom, $skipped);
+    }
+
+    /**
+     * @throws InvalidParamException the date doesn't start a period of the policy's version in force on it
+     */
+    public function assertPeriodStart(WfoPolicy $policy, DateTimeInterface $effectiveFrom): void
+    {
+        if (!$this->isPeriodStart($policy, new DateTime($effectiveFrom->format('Y-m-d')))) {
+            throw $this->invalidParam('effectiveFrom', self::PERIOD_START_MESSAGE);
+        }
+    }
+
+    /**
+     * @param int|null $ruleId the rule that chose the policy; null for the default policy
+     */
+    private function getRuleOrigin(?int $ruleId): array
+    {
+        return $ruleId === null
+            ? ['source' => self::SOURCE_DEFAULT]
+            : ['source' => self::SOURCE_RULE, 'ruleId' => $ruleId];
+    }
+
+    /**
+     * Records a run and assigns each employee their policy (see assignBulk())
+     * @param WfoPolicy|null $policy the run's policy
+     * @param array<int, array{policyId: ?int, origin: array}> $choices by employee number
+     * @param array{empNumber: int, name: string, reason: string}[] $skipped employees skipped already
+     */
+    private function runBulk(
+        ?WfoPolicy $policy,
+        array $filters,
+        array $choices,
+        DateTimeInterface $effectiveFrom,
+        array $skipped
+    ): array {
         $run = new WfoBulkAssignment();
         $run->setPolicy($policy);
         $run->setEffectiveFrom(new DateTime($effectiveFrom->format('Y-m-d')));
-        $run->setFilters($this->getNamedFilters($filters));
+        $run->setFilters($filters);
         $run->setCreatedBy($this->getUserReference());
         $run->setCreatedAt($this->getWfoClock()->nowUtc());
         $this->getWfoBulkAssignmentDao()->saveBulkAssignment($run);
 
         $assigned = [];
-        $skipped = [];
-        foreach ($empNumbers as $empNumber) {
+        foreach ($choices as $empNumber => $choice) {
             try {
-                $assigned[] = $this->assignWithoutEvaluating($empNumber, $policyId, $effectiveFrom, $run->getId());
+                $assigned[] = $this->assignWithoutEvaluating(
+                    $empNumber,
+                    $choice['policyId'],
+                    $effectiveFrom,
+                    $run->getId(),
+                    $choice['origin']
+                );
             } catch (ForbiddenException | WfoEmployeeLockedException $e) {
                 $skipped[] = [
                     'empNumber' => $empNumber,
@@ -423,7 +481,7 @@ class AssignmentService
     {
         $policy = $this->getPolicyService()->getWfoPolicyDao()->getPolicyById($policyId);
         if ($policy === null || !$policy->isActive()) {
-            throw $this->invalidParam($paramName, 'The policy must exist and be active');
+            throw $this->invalidParam($paramName, self::INACTIVE_POLICY_MESSAGE);
         }
         return $policy;
     }
@@ -448,17 +506,25 @@ class AssignmentService
             return;
         }
 
-        $version = $policyDao->getPolicyVersionOn($policy->getId(), $date);
-        if ($version === null) {
-            throw $this->invalidParam('effectiveFrom', 'The policy has no version in force on this date');
-        }
-        if (WfoPeriod::isPeriodStart($version->getPeriod(), $date)) {
+        if ($this->isPeriodStart($policy, $date)) {
             return;
         }
         if ($previous === null && $this->isJoinedOrGoLiveDate($employee, $date)) {
             return;
         }
-        throw $this->invalidParam('effectiveFrom', 'The effective date must be the first day of a period');
+        throw $this->invalidParam('effectiveFrom', self::PERIOD_START_MESSAGE);
+    }
+
+    /**
+     * @throws InvalidParamException the policy has no version in force on the date
+     */
+    private function isPeriodStart(WfoPolicy $policy, DateTime $date): bool
+    {
+        $version = $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersionOn($policy->getId(), $date);
+        if ($version === null) {
+            throw $this->invalidParam('effectiveFrom', 'The policy has no version in force on this date');
+        }
+        return WfoPeriod::isPeriodStart($version->getPeriod(), $date);
     }
 
     private function isJoinedOrGoLiveDate(Employee $employee, DateTime $date): bool

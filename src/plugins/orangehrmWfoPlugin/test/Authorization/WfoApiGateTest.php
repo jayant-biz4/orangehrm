@@ -265,6 +265,35 @@ class WfoApiGateTest extends KernelTestCase
         return $cases;
     }
 
+    /**
+     * Preview and apply are WfoHr only, as assignments are
+     */
+    public function testWfoHrAppliesAssignmentRules(): void
+    {
+        $this->dispatchApiRequest(1, 'GET', '/api/v2/wfo/assignment-rule-preview');
+        $this->dispatchApiRequest(1, 'POST', '/api/v2/wfo/assignment-rule-runs');
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @dataProvider dataProviderForApplyRequests
+     */
+    public function testOthersCanNotApplyAssignmentRules(int $userId, string $method, string $path): void
+    {
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest($userId, $method, $path);
+    }
+
+    public function dataProviderForApplyRequests(): array
+    {
+        $cases = [];
+        foreach ([5 => 'Admin', 7 => 'ESS'] as $userId => $role) {
+            $cases["$role previews"] = [$userId, 'GET', '/api/v2/wfo/assignment-rule-preview'];
+            $cases["$role applies"] = [$userId, 'POST', '/api/v2/wfo/assignment-rule-runs'];
+        }
+        return $cases;
+    }
+
     public function testJobTitleDefaultsRouteIsGone(): void
     {
         $routes = Yaml::parseFile(Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/config/routes.yaml');

@@ -98,6 +98,20 @@ apiv2_wfo_assignment_rules:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
 
+apiv2_wfo_assignment_rule_preview:
+  path: /api/v2/wfo/assignment-rule-preview
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI
+
+apiv2_wfo_assignment_rule_runs:
+  path: /api/v2/wfo/assignment-rule-runs
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI
+
 apiv2_wfo_assignments:
   path: /api/v2/wfo/assignments
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

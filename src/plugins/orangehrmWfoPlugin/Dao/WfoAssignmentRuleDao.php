@@ -23,6 +23,7 @@ use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\EmpLocations;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\Subunit;
+use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoAssignmentRule;
 
 /**
@@ -149,5 +150,72 @@ class WfoAssignmentRuleDao extends BaseDao
             }
         }
         return $facts;
+    }
+
+    /**
+     * Every current (not terminated) employee, by last then first name
+     * @return array<int, array{employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string}>
+     *     by employee number
+     */
+    public function getCurrentEmployeeDetails(): array
+    {
+        $rows = $this->createQueryBuilder(Employee::class, 'employee')
+            ->leftJoin('employee.subDivision', 'subunit')
+            ->leftJoin('employee.jobTitle', 'jobTitle')
+            ->select(
+                'employee.empNumber AS empNumber',
+                'employee.employeeId AS employeeId',
+                'employee.firstName AS firstName',
+                'employee.lastName AS lastName',
+                'subunit.name AS subunitName',
+                'jobTitle.jobTitleName AS jobTitleName'
+            )
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->addOrderBy('employee.lastName', 'ASC')
+            ->addOrderBy('employee.firstName', 'ASC')
+            ->addOrderBy('employee.empNumber', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+        $employees = [];
+        foreach ($rows as $row) {
+            $employees[(int)$row['empNumber']] = [
+                'employeeId' => $row['employeeId'],
+                'name' => $row['firstName'] . ' ' . $row['lastName'],
+                'subunit' => $row['subunitName'],
+                'jobTitle' => $row['jobTitleName'],
+            ];
+        }
+        return $employees;
+    }
+
+    /**
+     * Every assignment of the current employees, ascending by date
+     * @return array<int, array{date: string, policyId: ?int, policyName: ?string}[]> by employee number; date is
+     *     Y-m-d, a null policy is Exempt
+     */
+    public function getCurrentAssignments(): array
+    {
+        $rows = $this->createQueryBuilder(WfoAssignment::class, 'assignment')
+            ->innerJoin('assignment.employee', 'employee')
+            ->leftJoin('assignment.policy', 'policy')
+            ->select(
+                'employee.empNumber AS empNumber',
+                'assignment.effectiveFrom AS effectiveFrom',
+                'policy.id AS policyId',
+                'policy.name AS policyName'
+            )
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->addOrderBy('assignment.effectiveFrom', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+        $assignments = [];
+        foreach ($rows as $row) {
+            $assignments[(int)$row['empNumber']][] = [
+                'date' => $row['effectiveFrom']->format('Y-m-d'),
+                'policyId' => $row['policyId'] === null ? null : (int)$row['policyId'],
+                'policyName' => $row['policyName'],
+            ];
+        }
+        return $assignments;
     }
 }

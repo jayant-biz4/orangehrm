@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use DateTimeInterface;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
@@ -34,6 +35,7 @@ use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Wfo\Dao\WfoAssignmentRuleDao;
 use OrangeHRM\Wfo\Evaluation\AssignmentRuleMatcher;
+use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use Throwable;
@@ -42,16 +44,19 @@ use Throwable;
  * Fork patch (WFO)
  *
  * Assignment rules: the first rule by sort order that matches an employee gives their policy; when none matches,
- * the default policy setting ("Everyone else") does. Edited by Admin.
+ * the default policy setting ("Everyone else") does. Edited by Admin; previewed and applied to current employees
+ * by WfoHr.
  */
 class AssignmentRuleService
 {
+    use AssignmentServiceTrait;
     use AuthUserTrait;
     use EntityManagerHelperTrait;
     use PolicyServiceTrait;
     use WfoClockTrait;
 
     public const HISTORY_ENTITY = 'assignment_rule';
+    public const LATER_ASSIGNMENT_MESSAGE = 'Has a later assignment, from %s';
     public const JOB_TITLE_MODES = [
         WfoAssignmentRule::JOB_TITLES_ANY,
         WfoAssignmentRule::JOB_TITLES_ONLY,
@@ -140,6 +145,125 @@ class AssignmentRuleService
     }
 
     /**
+     * What applying the rules from the date would change. Each current employee's assignment in force on the date is
+     * compared with what the rules give; only the employees who would change are listed (by name). An employee is
+     * left as they are when the rules give nothing. The caller's own record, an employee with an assignment after
+     * the date and a rule's inactive policy are skipped, with the reason. Bulk loaded: no query per employee.
+     *
+     * @return array{
+     *     counts: array{total: int, changing: int, unchanged: int, skipped: int},
+     *     employees: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
+     *         currentPolicy: ?array, newPolicy: array, rule: ?array}[],
+     *     skipped: array{empNumber: int, name: string, reason: string}[]
+     * } a policy is {id, name}, with a null id and name for Exempt; currentPolicy is null when there is no
+     *     assignment; rule is {id, sortOrder}, null for the default policy ("Everyone else")
+     * @throws InvalidParamException the date doesn't start a period of a policy given to a listed employee
+     */
+    public function preview(DateTimeInterface $from): array
+    {
+        $date = $from->format('Y-m-d');
+        $dao = $this->getWfoAssignmentRuleDao();
+        $rules = $dao->getRules();
+        $subunits = $dao->getSubunitBounds();
+        $facts = $dao->getEmployeeFacts();
+        $assignments = $dao->getCurrentAssignments();
+        $default = $this->getPolicyService()->getDefaultPolicy();
+        $ownEmpNumber = $this->getAuthUser()->getEmpNumber();
+
+        $employees = [];
+        $skipped = [];
+        $unchanged = 0;
+        $policies = [];
+        $details = $dao->getCurrentEmployeeDetails();
+        foreach ($details as $empNumber => $employee) {
+            $rule = $this->getAssignmentRuleMatcher()->match($rules, $facts[$empNumber], $subunits);
+            if ($rule === null && !$default['set']) {
+                $unchanged++;
+                continue;
+            }
+            $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
+            $policyId = $policy === null ? null : $policy->getId();
+            $current = null;
+            $later = null;
+            foreach ($assignments[$empNumber] ?? [] as $assignment) {
+                if ($assignment['date'] <= $date) {
+                    $current = $assignment;
+                } elseif ($later === null) {
+                    $later = $assignment;
+                }
+            }
+            if ($current !== null && $current['policyId'] === $policyId) {
+                $unchanged++;
+                continue;
+            }
+
+            $reason = null;
+            if ($empNumber === $ownEmpNumber) {
+                $reason = AssignmentService::SELF_CHANGE_MESSAGE;
+            } elseif ($later !== null) {
+                $reason = sprintf(self::LATER_ASSIGNMENT_MESSAGE, $later['date']);
+            } elseif ($policy !== null && !$policy->isActive()) {
+                $reason = AssignmentService::INACTIVE_POLICY_MESSAGE;
+            }
+            if ($reason !== null) {
+                $skipped[] = ['empNumber' => $empNumber, 'name' => $employee['name'], 'reason' => $reason];
+                continue;
+            }
+            $employees[] = [
+                'empNumber' => $empNumber,
+                'employeeId' => $employee['employeeId'],
+                'name' => $employee['name'],
+                'subunit' => $employee['subunit'],
+                'jobTitle' => $employee['jobTitle'],
+                'currentPolicy' => $current === null
+                    ? null
+                    : ['id' => $current['policyId'], 'name' => $current['policyName']],
+                'newPolicy' => ['id' => $policyId, 'name' => $policy === null ? null : $policy->getName()],
+                'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
+            ];
+            if ($policy !== null) {
+                $policies[$policyId] = $policy;
+            }
+        }
+
+        // Exempt has no periods; whether it may start on the date depends on each employee's policy before it
+        foreach ($policies as $policy) {
+            $this->getAssignmentService()->assertPeriodStart($policy, $from);
+        }
+
+        return [
+            'counts' => [
+                'total' => count($details),
+                'changing' => count($employees),
+                'unchanged' => $unchanged,
+                'skipped' => count($skipped),
+            ],
+            'employees' => $employees,
+            'skipped' => $skipped,
+        ];
+    }
+
+    /**
+     * Assigns what preview() lists, as one bulk run through AssignmentService (validation, lock, history), and
+     * evaluates the assigned employees once, at the end. The employees preview() skips are skipped here too.
+     *
+     * @return array see AssignmentService::assignBulk()
+     * @throws InvalidParamException see preview()
+     */
+    public function apply(DateTimeInterface $from): array
+    {
+        $preview = $this->preview($from);
+        $choices = [];
+        foreach ($preview['employees'] as $employee) {
+            $choices[$employee['empNumber']] = [
+                'policyId' => $employee['newPolicy']['id'],
+                'ruleId' => $employee['rule'] === null ? null : $employee['rule']['id'],
+            ];
+        }
+        return $this->getAssignmentService()->assignByRules($choices, $from, $preview['skipped']);
+    }
+
+    /**
      * Adds the rule last
      * @param array{policyId: ?int, subunitIds: int[], includeChildren: bool, jobTitleMode: string,
      *     jobTitleIds: int[], locationIds: int[], empStatusIds: int[]} $values
@@ -148,7 +272,7 @@ class AssignmentRuleService
     public function createRule(array $values): WfoAssignmentRule
     {
         $rule = new WfoAssignmentRule();
-        $this->apply($rule, $values, $this->getChosenPolicy($values['policyId'], null));
+        $this->setValues($rule, $values, $this->getChosenPolicy($values['policyId'], null));
         $rule->setCreatedAt($this->getWfoClock()->nowUtc());
         $rule->setCreatedBy($this->getUserReference());
         $this->inTransaction(function () use ($rule): void {
@@ -170,7 +294,7 @@ class AssignmentRuleService
         $rule = $this->getWfoAssignmentRuleDao()->getRuleById($id) ?? throw new RecordNotFoundException();
         $policy = $this->getChosenPolicy($values['policyId'], $rule->getPolicy());
         $old = $this->getSnapshot($rule);
-        $this->apply($rule, $values, $policy);
+        $this->setValues($rule, $values, $policy);
         $rule->setUpdatedAt($this->getWfoClock()->nowUtc());
         $rule->setUpdatedBy($this->getUserReference());
         $this->inTransaction(function () use ($rule, $old): void {
@@ -268,7 +392,7 @@ class AssignmentRuleService
      * Validates the values, then sets them. Ids are stored as unique ints: the matcher compares them strictly.
      * @throws InvalidParamException
      */
-    private function apply(WfoAssignmentRule $rule, array $values, ?WfoPolicy $policy): void
+    private function setValues(WfoAssignmentRule $rule, array $values, ?WfoPolicy $policy): void
     {
         $mode = $values['jobTitleMode'];
         if (!in_array($mode, self::JOB_TITLE_MODES, true)) {
