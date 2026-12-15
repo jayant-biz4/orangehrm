@@ -28,7 +28,9 @@ class ParamRuleCollection
         '_route',
         '_route_params',
         '_i18nEnabled',
-        '_dateFormattingEnabled'
+        '_dateFormattingEnabled',
+        // Fork patch (attendance sources): the bearer token's client, set by OAuthSubscriber
+        '_oauth_client_id',
     ];
 
     /**

@@ -56,9 +56,14 @@ class AttendanceDetailsReportData implements ReportData
             ->getAttendanceDetailsReportCriteriaList($this->filterParams);
 
 
+        // Fork patch (attendance sources): source key of each punch, one query per page
+        $sources = $this->getAttendanceService()->getAttendanceRecordSourceDao()
+            ->getSourceKeys(array_column($employeeAttendanceRecords, 'id'));
+
         $result = [];
         foreach ($employeeAttendanceRecords as $employeeAttendanceRecord) {
             $termination = $employeeAttendanceRecord['terminationId'];
+            $source = $sources[(int)$employeeAttendanceRecord['id']] ?? null;
             $result[] = [
                 AttendanceDetailsReport::PARAMETER_EMPLOYEE_NO => $employeeAttendanceRecord['employeeId'],
                 AttendanceDetailsReport::PARAMETER_EMPLOYEE_NAME => $termination === null ? $employeeAttendanceRecord['fullName'] : $employeeAttendanceRecord['fullName'] . ' ' . $this->getI18NHelper()->transBySource('(Past Employee)'),
@@ -69,11 +74,19 @@ class AttendanceDetailsReportData implements ReportData
                 AttendanceDetailsReport::PARAMETER_PUNCHOUT_TIME => $this->getDateTimeHelper()
                     ->formatDateTimeToTimeString($employeeAttendanceRecord['punchOutTime']),
                 AttendanceDetailsReport::PARAMETER_WORKHOURS => $this->getNumberHelper()
-                    ->numberFormat((float)$employeeAttendanceRecord['workHours'] / 3600, 2)
+                    ->numberFormat((float)$employeeAttendanceRecord['workHours'] / 3600, 2),
+                AttendanceDetailsReport::PARAMETER_PUNCHIN_SOURCE => $this->getSourceLabel($source['punchIn'] ?? null),
+                AttendanceDetailsReport::PARAMETER_PUNCHOUT_SOURCE => $this->getSourceLabel($source['punchOut'] ?? null),
             ];
         }
 
         return $result;
+    }
+
+    // Fork patch (attendance sources)
+    private function getSourceLabel(?string $key): string
+    {
+        return $key === null ? '' : $this->getI18NHelper()->trans('attendance.source_' . $key);
     }
 
     /**

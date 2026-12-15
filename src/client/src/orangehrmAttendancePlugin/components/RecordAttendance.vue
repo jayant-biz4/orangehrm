@@ -56,6 +56,14 @@
               </oxd-text>
             </oxd-input-group>
           </oxd-grid-item>
+          <!-- Fork patch (attendance sources) -->
+          <oxd-grid-item v-if="previousRecordSource">
+            <oxd-input-group :label="$t('attendance.punched_in_source')">
+              <oxd-text type="subtitle-2">
+                {{ previousRecordSource }}
+              </oxd-text>
+            </oxd-input-group>
+          </oxd-grid-item>
         </template>
 
         <!-- Date Selector -->
@@ -139,6 +147,7 @@ import {APIService} from '@ohrm/core/util/services/api.service';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import {reloadPage, navigate} from '@/core/util/helper/navigation';
 import TimezoneDropdown from '@/orangehrmAttendancePlugin/components/TimezoneDropdown.vue';
+import {sourceLabelKey} from '@/orangehrmAttendancePlugin/util/attendanceSource';
 
 const attendanceRecordModal = {
   date: null,
@@ -206,6 +215,7 @@ export default {
         note: [shouldNotExceedCharLength(250)],
       },
       previousRecordTimezone: null,
+      previousRecordSource: null,
       // Fork patch: decided once on load. Uses the physical screen and input type, which a
       // phone browser's "Desktop site" mode does not change (it only widens the layout viewport).
       isPhoneBlocked:
@@ -268,8 +278,11 @@ export default {
 
       .then((response) => {
         if (response) {
-          const {data} = response.data;
+          const {data, meta} = response.data;
           this.attendanceRecord.previousRecord = data.punchIn;
+          // Fork patch (attendance sources)
+          const sourceKey = sourceLabelKey(meta?.sources?.punchIn);
+          this.previousRecordSource = sourceKey ? this.$t(sourceKey) : null;
         }
       })
       .then(() => {

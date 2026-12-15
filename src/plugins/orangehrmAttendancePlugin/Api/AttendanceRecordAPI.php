@@ -21,9 +21,11 @@ namespace OrangeHRM\Attendance\Api;
 
 use DateTime;
 use DateTimeZone;
+use Exception;
 use OrangeHRM\Attendance\Api\Model\AttendanceRecordModel;
 use OrangeHRM\Attendance\Api\Model\DetailedAttendanceRecordModel;
 use OrangeHRM\Attendance\Exception\AttendanceServiceException;
+use OrangeHRM\Attendance\Source\SourceChange;
 use OrangeHRM\Attendance\Traits\Service\AttendanceServiceTrait;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\Endpoint;
@@ -38,6 +40,7 @@ use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
+use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Core\Traits\Service\DateTimeHelperTrait;
 use OrangeHRM\Core\Traits\UserRoleManagerTrait;
 use OrangeHRM\Entity\AttendanceRecord;
@@ -50,6 +53,7 @@ class AttendanceRecordAPI extends Endpoint implements ResourceEndpoint
     use AuthUserTrait;
     use UserRoleManagerTrait;
     use DateTimeHelperTrait;
+    use EntityManagerHelperTrait;
 
     public const PARAMETER_PUNCH_IN_DATE = 'punchInDate';
     public const PARAMETER_PUNCH_IN_TIME = 'punchInTime';
@@ -196,9 +200,36 @@ class AttendanceRecordAPI extends Endpoint implements ResourceEndpoint
         if (!$this->isAuthUserAllowedToPerformTheActions($attendanceRecord)) {
             throw $this->getForbiddenException();
         }
-        $attendanceRecord = $this->setAttendanceRecord($attendanceRecord);
-        $attendanceRecord = $this->getAttendanceService()->getAttendanceDao()->savePunchRecord($attendanceRecord);
+        // Fork patch (attendance sources): an edit keeps the sources and marks the punches whose time changed;
+        // read the times before setAttendanceRecord() changes the record
+        $punchInBefore = $this->formatUserTime($attendanceRecord->getPunchInUserTime());
+        $punchOutBefore = $this->formatUserTime($attendanceRecord->getPunchOutUserTime());
+        $this->beginTransaction();
+        try {
+            $attendanceRecord = $this->setAttendanceRecord($attendanceRecord);
+            $attendanceRecord = $this->getAttendanceService()->savePunchRecord(
+                $attendanceRecord,
+                new SourceChange(
+                    null,
+                    null,
+                    $punchInBefore !== $this->formatUserTime($attendanceRecord->getPunchInUserTime()),
+                    $punchOutBefore !== $this->formatUserTime($attendanceRecord->getPunchOutUserTime())
+                )
+            );
+            $this->commitTransaction();
+        } catch (Exception $e) {
+            $this->rollBackTransaction();
+            throw $e;
+        }
         return new EndpointResourceResult(AttendanceRecordModel::class, $attendanceRecord);
+    }
+
+    /**
+     * Fork patch (attendance sources)
+     */
+    private function formatUserTime(?DateTime $userTime): ?string
+    {
+        return $userTime === null ? null : $userTime->format('Y-m-d H:i');
     }
 
     /**

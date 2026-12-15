@@ -9,6 +9,9 @@ Module:
   - { id: 8, name: 'maintenance', status: 0, displayName: 'Maintenance' }
   - { id: 9, name: 'claim', status: 1, displayName: 'Claim' }
   - { id: 10, name: 'buzz', status: 1, displayName: 'Buzz' }
+  # Fork patch (attendance sources)
+  - { id: 11, name: 'essl_device', status: 1, displayName: 'eSSL Device' }
+  - { id: 12, name: 'teams_bot', status: 1, displayName: 'Teams Bot' }
 
 Employee:
   - { empNumber: 1, emp_firstname: 'Lynda', emp_lastname: 'Jane', employee_id: '0001' }

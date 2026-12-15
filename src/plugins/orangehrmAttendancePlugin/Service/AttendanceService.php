@@ -20,6 +20,9 @@
 namespace OrangeHRM\Attendance\Service;
 
 use OrangeHRM\Attendance\Dao\AttendanceDao;
+use OrangeHRM\Attendance\Dao\AttendanceRecordSourceDao;
+use OrangeHRM\Attendance\Exception\AttendanceSourceInactiveException;
+use OrangeHRM\Attendance\Source\SourceChange;
 use OrangeHRM\Core\Service\AccessFlowStateMachineService;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\UserRoleManagerTrait;
@@ -46,6 +49,34 @@ class AttendanceService
      * @var AccessFlowStateMachineService|null
      */
     private ?AccessFlowStateMachineService $accessFlowStateMachineService = null;
+
+    // Fork patch (attendance sources)
+    private ?AttendanceSourceService $attendanceSourceService = null;
+    private ?AttendanceRecordSourceDao $attendanceRecordSourceDao = null;
+
+    /**
+     * Fork patch (attendance sources)
+     */
+    public function getAttendanceSourceService(): AttendanceSourceService
+    {
+        return $this->attendanceSourceService ??= new AttendanceSourceService();
+    }
+
+    /**
+     * Fork patch (attendance sources)
+     */
+    public function getAttendanceRecordSourceDao(): AttendanceRecordSourceDao
+    {
+        return $this->attendanceRecordSourceDao ??= new AttendanceRecordSourceDao();
+    }
+
+    /**
+     * Fork patch (attendance sources)
+     */
+    public function setAttendanceRecordSourceDao(AttendanceRecordSourceDao $attendanceRecordSourceDao): void
+    {
+        $this->attendanceRecordSourceDao = $attendanceRecordSourceDao;
+    }
 
     /**
      * @return AccessFlowStateMachineService
@@ -92,13 +123,38 @@ class AttendanceService
     }
 
     /**
-     * save  Attendance Record
+     * Fork patch (attendance sources): the one write path for attendance records. Saves the record, then its
+     * sources as $sourceChange says; the caller holds the transaction.
      * @param AttendanceRecord $attendanceRecord
+     * @param SourceChange|null $sourceChange null: sources unchanged
      * @return AttendanceRecord
+     * @throws AttendanceSourceInactiveException when a punch written now comes from an inactive source
      */
-    public function savePunchRecord(AttendanceRecord $attendanceRecord)
+    public function savePunchRecord(AttendanceRecord $attendanceRecord, ?SourceChange $sourceChange = null): AttendanceRecord
     {
-        return $this->attendanceDao->savePunchRecord($attendanceRecord);
+        $sourceService = $this->getAttendanceSourceService();
+        $in = $sourceChange ? $sourceChange->getIn() : null;
+        $out = $sourceChange ? $sourceChange->getOut() : null;
+        foreach ([$in, $out] as $origin) {
+            if ($origin !== null) {
+                $sourceService->assertActive($origin->getSourceKey());
+            }
+        }
+
+        $attendanceRecord = $this->getAttendanceDao()->savePunchRecord($attendanceRecord);
+        if ($sourceChange !== null) {
+            $this->getAttendanceRecordSourceDao()->apply(
+                $attendanceRecord->getId(),
+                $in ? $sourceService->getSourceIdByKey($in->getSourceKey()) : null,
+                $out ? $sourceService->getSourceIdByKey($out->getSourceKey()) : null,
+                $in ? $in->getClientId() : null,
+                $out ? $out->getClientId() : null,
+                $sourceChange->isInEdited(),
+                $sourceChange->isOutEdited(),
+                $sourceService->getSourceIdByKey(AttendanceRecordSourceDao::UNKNOWN)
+            );
+        }
+        return $attendanceRecord;
     }
 
     /**

@@ -42,7 +42,7 @@ GetOne:
         "employeeId": "E002",
         "terminationId": null
       }
-    meta: [ ]
+    meta: { sources: { punchIn: unknown, punchOut: unknown } } # Fork patch (attendance sources)
 
   'get the top attendance record by employee number (Supervisor to ESS)':
     userId: 3
@@ -87,7 +87,7 @@ GetOne:
         "employeeId": "E002",
         "terminationId": null
       }
-    meta: [ ]
+    meta: { sources: { punchIn: unknown, punchOut: unknown } } # Fork patch (attendance sources)
 
   'get the top attendance record by employee number (Self)':
     userId: 2
@@ -127,7 +127,7 @@ GetOne:
         "employeeId": "E002",
         "terminationId": null
       }
-    meta: [ ]
+    meta: { sources: { punchIn: unknown, punchOut: unknown } } # Fork patch (attendance sources)
 
   'get the top attendance record by employee number (Supervisor to un assigned Subordinate)':
     userId: 3

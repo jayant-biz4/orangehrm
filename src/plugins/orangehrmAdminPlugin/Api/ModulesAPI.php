@@ -50,6 +50,13 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_BUZZ = 'buzz';
     // Fork patch (WFO)
     public const PARAMETER_WFO = 'wfo';
+    // Fork patch (attendance sources): request key => module name of the attendance source plugins
+    public const PARAMETER_ESSL_DEVICE = 'esslDevice';
+    public const PARAMETER_TEAMS_BOT = 'teamsBot';
+    public const FORK_MODULES = [
+        self::PARAMETER_ESSL_DEVICE => 'essl_device',
+        self::PARAMETER_TEAMS_BOT => 'teams_bot',
+    ];
 
     /**
      * @var ModuleService|null
@@ -112,6 +119,8 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
      *                     @OA\Property(property="mobile", type="boolean"),
      *                     @OA\Property(property="directory", type="boolean"),
      *                     @OA\Property(property="claim", type="boolean"),
+     *                     @OA\Property(property="esslDevice", type="boolean"),
+     *                     @OA\Property(property="teamsBot", type="boolean"),
      *                 ),
      *                 example="admin: true, pim: true, leave: false, time: true,...",
      *             )
@@ -138,6 +147,15 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
         }
 
         $configurableModules[self::PARAMETER_MOBILE] = $this->getOAuthService()->getMobileClientStatus();
+
+        // Fork patch (attendance sources): off until the plugin's step adds its module
+        $statuses = [];
+        foreach ($modules as $module) {
+            $statuses[$module->getName()] = $module->getStatus();
+        }
+        foreach (self::FORK_MODULES as $key => $moduleName) {
+            $configurableModules[$key] = $statuses[$moduleName] ?? false;
+        }
 
         return $configurableModules;
     }
@@ -213,6 +231,8 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
      *             @OA\Property(property="claim", type="boolean"),
      *             @OA\Property(property="buzz", type="boolean"),
      *             @OA\Property(property="wfo", type="boolean"),
+     *             @OA\Property(property="esslDevice", type="boolean", description="Fork patch; missing: unchanged"),
+     *             @OA\Property(property="teamsBot", type="boolean", description="Fork patch; missing: unchanged"),
      *         )
      *     ),
      *     @OA\Response(response="200",
@@ -244,6 +264,12 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
             }
             $modules[$key] = $this->getRequestParams()
                     ->getBoolean(RequestParams::PARAM_TYPE_BODY, $key, $default);
+        }
+        // Fork patch (attendance sources): a key missing from the request leaves its module unchanged
+        foreach (self::FORK_MODULES as $key => $moduleName) {
+            if ($this->getRequestParams()->has(RequestParams::PARAM_TYPE_BODY, $key)) {
+                $modules[$moduleName] = $this->getRequestParams()->getBoolean(RequestParams::PARAM_TYPE_BODY, $key);
+            }
         }
         $this->getModuleService()->updateModuleStatus($modules);
         $this->getMenuService()->invalidateCachedMenuItems();
@@ -326,6 +352,19 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(
                     self::PARAMETER_WFO,
+                    new Rule(Rules::BOOL_TYPE),
+                )
+            ),
+            // Fork patch (attendance sources)
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_ESSL_DEVICE,
+                    new Rule(Rules::BOOL_TYPE),
+                )
+            ),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_TEAMS_BOT,
                     new Rule(Rules::BOOL_TYPE),
                 )
             )

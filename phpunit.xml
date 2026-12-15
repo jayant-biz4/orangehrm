@@ -90,5 +90,11 @@
     <testsuite name="Wfo">
       <directory>src/plugins/orangehrmWfoPlugin/test</directory>
     </testsuite>
+    <testsuite name="EsslDevice">
+      <directory>src/plugins/orangehrmEsslDevicePlugin/test</directory>
+    </testsuite>
+    <testsuite name="TeamsBot">
+      <directory>src/plugins/orangehrmTeamsBotPlugin/test</directory>
+    </testsuite>
   </testsuites>
 </phpunit>

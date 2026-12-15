@@ -17,8 +17,12 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-use OrangeHRM\Attendance\Command\DeviceImportSchemaCommand;
+use OrangeHRM\Attendance\Command\AttendanceSourcesSchemaCommand;
+use OrangeHRM\Attendance\Command\AttendanceSourcesSetupCommand;
 use OrangeHRM\Attendance\Service\AttendanceService;
+use OrangeHRM\Attendance\Service\AttendanceSourceService;
+use OrangeHRM\Attendance\Subscriber\AttendanceSourceModuleStatusSubscriber;
+use OrangeHRM\Core\Traits\EventDispatcherTrait;
 use OrangeHRM\Core\Traits\ServiceContainerTrait;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
@@ -29,6 +33,7 @@ use OrangeHRM\Framework\Services;
 class AttendancePluginConfiguration implements PluginConfigurationInterface, ConsoleConfigurationInterface
 {
     use ServiceContainerTrait;
+    use EventDispatcherTrait;
 
     /**
      * @inheritDoc
@@ -36,14 +41,18 @@ class AttendancePluginConfiguration implements PluginConfigurationInterface, Con
     public function initialize(Request $request): void
     {
         $this->getContainer()->register(Services::ATTENDANCE_SERVICE, AttendanceService::class);
+        // Fork patch (attendance sources)
+        $this->getContainer()->register(Services::ATTENDANCE_SOURCE_SERVICE, AttendanceSourceService::class);
+        $this->getEventDispatcher()->addSubscriber(new AttendanceSourceModuleStatusSubscriber());
     }
 
     /**
-     * Fork patch (eSSL device import)
+     * Fork patch (attendance sources)
      * @inheritDoc
      */
     public function registerCommands(Console $console): void
     {
-        $console->add(new DeviceImportSchemaCommand());
+        $console->add(new AttendanceSourcesSchemaCommand());
+        $console->add(new AttendanceSourcesSetupCommand());
     }
 }

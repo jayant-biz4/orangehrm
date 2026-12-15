@@ -122,6 +122,8 @@ class OAuthSubscriber extends AbstractEventSubscriber
                     throw OAuthServerException::accessDenied('The token user is no longer active');
                 }
                 $this->getAuthUser()->setIsAuthenticated(true);
+                // Fork patch (attendance sources): endpoints may need the client, e.g. to tell a punch's source
+                $event->getRequest()->attributes->set('_oauth_client_id', $accessToken->getClientId());
             } catch (Throwable $e) {
                 $this->getLogger()->error($e->getMessage(), $e instanceof OAuthServerException ? [$e->getHint()] : []);
                 $this->handleException($event, $e);

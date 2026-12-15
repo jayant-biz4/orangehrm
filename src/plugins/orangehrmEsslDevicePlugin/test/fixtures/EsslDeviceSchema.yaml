@@ -1,0 +1,18 @@
+Employee:
+  - { empNumber: 1, firstName: 'Sanket', lastName: 'Joshi', employeeId: '1123' }
+
+AttendanceRecord:
+  # Device record punched out by the device: no punch-out note
+  - { id: 1, employee_id: 1, punch_in_utc_time: '2026-12-01 03:30:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-01 09:00:00', punch_out_utc_time: '2026-12-01 12:30:00', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-01 18:00:00', state: 'PUNCHED OUT' }
+  # Web record the device punched out
+  - { id: 2, employee_id: 1, punch_in_utc_time: '2026-12-02 03:30:00', punch_in_note: 'from home', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-02 09:00:00', punch_out_utc_time: '2026-12-02 12:30:00', punch_out_note: 'eSSL device', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-02 18:00:00', state: 'PUNCHED OUT' }
+  # Web record: no row
+  - { id: 3, employee_id: 1, punch_in_utc_time: '2026-12-03 03:30:00', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-03 09:00:00', punch_out_utc_time: '2026-12-03 12:30:00', punch_out_note: 'left early', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-03 18:00:00', state: 'PUNCHED OUT' }
+  # Device record still punched in
+  - { id: 4, employee_id: 1, punch_in_utc_time: '2026-12-04 03:30:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-04 09:00:00', state: 'PUNCHED IN' }
+  # Device record punched out on the web with a note
+  - { id: 5, employee_id: 1, punch_in_utc_time: '2026-12-05 03:30:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-05 09:00:00', punch_out_utc_time: '2026-12-05 12:30:00', punch_out_note: 'forgot to punch', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-05 18:00:00', state: 'PUNCHED OUT' }
+  # Device record whose row was written as unknown before the device step (heal)
+  - { id: 6, employee_id: 1, punch_in_utc_time: '2026-12-06 03:30:00', punch_in_note: 'eSSL device', punch_in_time_offset: '5.5', punch_in_timezone_name: 'Asia/Kolkata', punch_in_user_time: '2026-12-06 09:00:00', punch_out_utc_time: '2026-12-06 12:30:00', punch_out_time_offset: '5.5', punch_out_timezone_name: 'Asia/Kolkata', punch_out_user_time: '2026-12-06 18:00:00', state: 'PUNCHED OUT' }
+
+AttendanceRecordSource: []

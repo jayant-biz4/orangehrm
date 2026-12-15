@@ -41,3 +41,6 @@ AttendanceRecord:
   - { id: 6, employee_id: 5, punch_in_utc_time: '2012-01-24 09:25:00', punch_in_note: 'Im punched In',punch_in_time_offset: '5.5',punch_in_user_time: '2012-01-24 14:55:00',punch_out_utc_time: '2012-01-25 09:26:00',punch_out_note: ' Punched Out',punch_out_time_offset: '9',punch_out_user_time: '2012-01-25 18:26:00', state: 'PUNCHED OUT' }
   - { id: 7, employee_id: 6, punch_in_utc_time: '2011-04-27 10:06:00', punch_in_note: 'Im punched In',punch_in_time_offset: '9',punch_in_user_time: '2011-04-27 19:06:00',punch_out_utc_time: '2011-04-27 10:30',punch_out_note: ' Punched Out',punch_out_time_offset: '9',punch_out_user_time: '2011-04-27 19:30:00', state: 'PUNCHED OUT' }
   - { id: 8, employee_id: 6, punch_in_utc_time: '2011-04-25 09:25:00', punch_in_note: 'Im punched In',punch_in_time_offset: '5.5',punch_in_user_time: '2011-04-25 14:55:00', state: 'PUNCHED IN' }
+
+# Fork patch (attendance sources): emptied here, since deleting records with FK checks off does not cascade
+AttendanceRecordSource: []

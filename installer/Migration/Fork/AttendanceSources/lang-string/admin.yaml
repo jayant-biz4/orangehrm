@@ -1,0 +1,7 @@
+langStrings:
+  -
+    value: 'eSSL Device Module'
+    unitId: essl_device_module
+  -
+    value: 'Teams Bot Module'
+    unitId: teams_bot_module

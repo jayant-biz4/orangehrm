@@ -370,4 +370,14 @@ class EmployeeService
 
         return $this->getEmployeeDao()->isUniqueEmployeeId($employeeId);
     }
+
+    /**
+     * Fork patch (attendance sources): employees (not purged) by Employee Id
+     * @param string[] $employeeIds
+     * @return array<string, int[]> Employee Id => emp numbers (more than one when the Employee Id is shared)
+     */
+    public function getEmpNumbersByEmployeeIds(array $employeeIds): array
+    {
+        return $this->getEmployeeDao()->getEmpNumbersByEmployeeIds($employeeIds);
+    }
 }

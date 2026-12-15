@@ -1,0 +1,7 @@
+# Fork patch (eSSL device), see docs/fork-essl-device.md. Same route as before the move to this plugin.
+apiv2_attendance_device_import:
+  path: /api/v2/attendance/device-import
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\EsslDevice\Api\DeviceImportAPI

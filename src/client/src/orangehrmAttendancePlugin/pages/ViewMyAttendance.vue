@@ -62,7 +62,7 @@
       <oxd-card-table
         v-model:selected="checkedItems"
         :headers="headers"
-        :items="items?.data"
+        :items="rows"
         :selectable="isEditable"
         :clickable="false"
         :loading="isLoading"
@@ -95,6 +95,8 @@ import {navigate} from '@/core/util/helper/navigation';
 import useLocale from '@/core/util/composable/useLocale';
 import {APIService} from '@/core/util/services/api.service';
 import usePaginate from '@ohrm/core/util/composable/usePaginate';
+import usei18n from '@/core/util/composable/usei18n';
+import {withSources} from '@/orangehrmAttendancePlugin/util/attendanceSource';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import {required, validDateFormat} from '@/core/util/validation/rules';
 import RecordCell from '@/orangehrmAttendancePlugin/components/RecordCell.vue';
@@ -117,6 +119,7 @@ export default {
   },
 
   setup(props) {
+    const {$t} = usei18n();
     const {locale} = useLocale();
     const {jsDateFormat, userDateFormat, timeFormat, jsTimeFormat} =
       useDateFormat();
@@ -211,6 +214,14 @@ export default {
       currentPage,
       showPaginator,
       items: response,
+      // Fork patch (attendance sources)
+      rows: computed(() =>
+        withSources(
+          response.value?.data ?? [],
+          response.value?.meta?.sources,
+          $t,
+        ),
+      ),
       totalDuration,
     };
   },
@@ -233,6 +244,12 @@ export default {
           style: {flex: 1},
         },
         {
+          name: 'punchInSource',
+          slot: 'title',
+          title: this.$t('attendance.punch_in_source'),
+          style: {flex: 1},
+        },
+        {
           name: 'punchOut',
           slot: 'title',
           title: this.$t('attendance.punch_out'),
@@ -244,6 +261,12 @@ export default {
           slot: 'title',
           cellType: 'oxd-table-cell-truncate',
           title: this.$t('attendance.punch_out_note'),
+          style: {flex: 1},
+        },
+        {
+          name: 'punchOutSource',
+          slot: 'title',
+          title: this.$t('attendance.punch_out_source'),
           style: {flex: 1},
         },
         {

@@ -25,6 +25,7 @@ use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
 use OrangeHRM\Core\Api\V2\EndpointResult;
+use OrangeHRM\Core\Api\V2\ParameterBag;
 use OrangeHRM\Core\Api\V2\RequestParams;
 use OrangeHRM\Core\Api\V2\ResourceEndpoint;
 use OrangeHRM\Core\Api\V2\Validator\ParamRule;
@@ -80,7 +81,14 @@ class EmployeeLatestAttendanceRecordAPI extends Endpoint implements ResourceEndp
             ->getLatestAttendanceRecordByEmployeeNumber($employeeNumber);
         $this->throwRecordNotFoundExceptionIfNotExist($attendanceRecord, AttendanceRecord::class);
 
-        return new EndpointResourceResult(EmployeeLatestAttendanceRecordModel::class, $attendanceRecord);
+        // Fork patch (attendance sources): source key of each punch
+        $sources = $this->getAttendanceService()->getAttendanceRecordSourceDao()
+            ->getSourceKeys([$attendanceRecord->getId()]);
+        return new EndpointResourceResult(
+            EmployeeLatestAttendanceRecordModel::class,
+            $attendanceRecord,
+            new ParameterBag(['sources' => $sources[$attendanceRecord->getId()]])
+        );
     }
 
     /**

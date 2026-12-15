@@ -102,6 +102,19 @@
               </oxd-text>
               <oxd-switch-input v-model="modules.wfo" />
             </div>
+            <!-- Fork patch (attendance sources) -->
+            <div class="orangehrm-module-field-row">
+              <oxd-text tag="p" class="orangehrm-module-field-label">
+                {{ $t('admin.essl_device_module') }}
+              </oxd-text>
+              <oxd-switch-input v-model="modules.esslDevice" />
+            </div>
+            <div class="orangehrm-module-field-row">
+              <oxd-text tag="p" class="orangehrm-module-field-label">
+                {{ $t('admin.teams_bot_module') }}
+              </oxd-text>
+              <oxd-switch-input v-model="modules.teamsBot" />
+            </div>
           </oxd-grid>
         </oxd-form-row>
 
@@ -133,6 +146,8 @@ const modulesModel = {
   claim: false,
   buzz: false,
   wfo: false, // Fork patch (WFO)
+  esslDevice: false,
+  teamsBot: false,
 };
 
 export default {
@@ -172,6 +187,8 @@ export default {
         this.modules.claim = data.claim;
         this.modules.buzz = data.buzz;
         this.modules.wfo = data.wfo; // Fork patch (WFO)
+        this.modules.esslDevice = data.esslDevice;
+        this.modules.teamsBot = data.teamsBot;
       })
       .finally(() => {
         this.isLoading = false;
@@ -193,6 +210,8 @@ export default {
         claim: this.modules.claim,
         buzz: this.modules.buzz,
         wfo: this.modules.wfo, // Fork patch (WFO)
+        esslDevice: this.modules.esslDevice,
+        teamsBot: this.modules.teamsBot,
       };
       this.http
         .request({

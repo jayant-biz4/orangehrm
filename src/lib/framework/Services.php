@@ -310,6 +310,8 @@ final class Services
      * @see \OrangeHRM\Attendance\Service\AttendanceService
      */
     public const ATTENDANCE_SERVICE = 'attendance.attendance_service';
+    // Fork patch (attendance sources)
+    public const ATTENDANCE_SOURCE_SERVICE = 'attendance.attendance_source_service';
 
     ///////////////////////////////////////////////////////////////
     /// I18N plugin services

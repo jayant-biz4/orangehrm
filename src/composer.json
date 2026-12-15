@@ -84,6 +84,8 @@
             "OrangeHRM\\Claim\\": "./plugins/orangehrmClaimPlugin",
             "OrangeHRM\\WorkspaceNotifications\\": "./plugins/orangehrmWorkspaceNotificationsPlugin",
             "OrangeHRM\\Wfo\\": "./plugins/orangehrmWfoPlugin",
+            "OrangeHRM\\EsslDevice\\": "./plugins/orangehrmEsslDevicePlugin",
+            "OrangeHRM\\TeamsBot\\": "./plugins/orangehrmTeamsBotPlugin",
             "OrangeHRM\\Installer\\": "../installer",
             "OrangeHRM\\Entity\\": [
                 "./plugins/orangehrmAdminPlugin/entity",
@@ -132,7 +134,9 @@
             "OrangeHRM\\Tests\\Claim\\": "./plugins/orangehrmClaimPlugin/test",
             "OrangeHRM\\Tests\\OpenidAuthentication\\": "./plugins/orangehrmOpenidAuthenticationPlugin/test",
             "OrangeHRM\\Tests\\WorkspaceNotifications\\": "./plugins/orangehrmWorkspaceNotificationsPlugin/test",
-            "OrangeHRM\\Tests\\Wfo\\": "./plugins/orangehrmWfoPlugin/test"
+            "OrangeHRM\\Tests\\Wfo\\": "./plugins/orangehrmWfoPlugin/test",
+            "OrangeHRM\\Tests\\EsslDevice\\": "./plugins/orangehrmEsslDevicePlugin/test",
+            "OrangeHRM\\Tests\\TeamsBot\\": "./plugins/orangehrmTeamsBotPlugin/test"
         }
     },
     "scripts": {

@@ -527,4 +527,24 @@ class EmployeeDao extends BaseDao
             ->setParameter('employeeId', $employeeId);
         return $this->count($q) === 0;
     }
+
+    /**
+     * Fork patch (attendance sources): employees (not purged) by Employee Id, e.g. a device's employee code
+     * @param string[] $employeeIds
+     * @return array<string, int[]> Employee Id => emp numbers (more than one when the Employee Id is shared)
+     */
+    public function getEmpNumbersByEmployeeIds(array $employeeIds): array
+    {
+        $q = $this->createQueryBuilder(Employee::class, 'employee');
+        $q->select('employee.empNumber', 'employee.employeeId');
+        $q->andWhere($q->expr()->in('employee.employeeId', ':employeeIds'))
+            ->setParameter('employeeIds', $employeeIds);
+        $q->andWhere($q->expr()->isNull('employee.purgedAt'));
+
+        $empNumbers = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $empNumbers[$row['employeeId']][] = $row['empNumber'];
+        }
+        return $empNumbers;
+    }
 }

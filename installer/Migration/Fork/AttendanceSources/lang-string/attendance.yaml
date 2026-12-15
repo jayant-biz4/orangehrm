@@ -1,0 +1,28 @@
+langStrings:
+  -
+    value: 'Web'
+    unitId: source_web
+  -
+    value: 'Mobile App'
+    unitId: source_app
+  -
+    value: 'API Client'
+    unitId: source_api
+  -
+    value: 'Not recorded'
+    unitId: source_unknown
+  -
+    value: 'eSSL Device'
+    unitId: source_essl
+  -
+    value: 'Teams Bot'
+    unitId: source_teams
+  -
+    value: 'Punch In Source'
+    unitId: punch_in_source
+  -
+    value: 'Punch Out Source'
+    unitId: punch_out_source
+  -
+    value: 'Punched In Source'
+    unitId: punched_in_source
