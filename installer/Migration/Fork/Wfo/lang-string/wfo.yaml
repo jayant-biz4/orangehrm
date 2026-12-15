@@ -387,3 +387,15 @@ langStrings:
   -
     value: 'You are exempt from WFO'
     unitId: you_are_exempt
+  -
+    value: 'Office presence sources'
+    unitId: presence_sources
+  -
+    value: '(module off)'
+    unitId: source_off
+  -
+    value: 'Choose at least one office presence source'
+    unitId: choose_presence_source
+  -
+    value: 'No office presence source is active, so nobody is flagged as not seen in the office. Switch on the module of a chosen source, or choose another source in WFO Settings.'
+    unitId: no_presence_source_banner

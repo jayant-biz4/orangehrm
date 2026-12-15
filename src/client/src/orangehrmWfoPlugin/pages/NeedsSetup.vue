@@ -52,6 +52,13 @@
     </oxd-table-filter>
     <br />
     <div class="orangehrm-paper-container">
+      <oxd-text
+        v-if="items?.meta?.presenceSourceActive === false"
+        tag="p"
+        class="wfo-note"
+      >
+        {{ $t('wfo.no_presence_source_banner') }}
+      </oxd-text>
       <table-header :total="total" :loading="isLoading"></table-header>
       <div class="orangehrm-container">
         <oxd-card-table

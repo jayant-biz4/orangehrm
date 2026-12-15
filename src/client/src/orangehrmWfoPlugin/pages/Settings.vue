@@ -25,6 +25,13 @@
         {{ $t('wfo.wfo_settings') }}
       </oxd-text>
       <oxd-divider />
+      <oxd-text
+        v-if="presenceSourceActive === false"
+        tag="p"
+        class="wfo-note wfo-no-presence-source"
+      >
+        {{ $t('wfo.no_presence_source_banner') }}
+      </oxd-text>
       <oxd-form :loading="isLoading" @submit-valid="onSave">
         <oxd-form-row>
           <oxd-grid :cols="3" class="orangehrm-full-width-grid">
@@ -136,6 +143,30 @@
             </oxd-grid-item>
           </oxd-grid>
         </oxd-form-row>
+        <oxd-form-row v-if="availableSources.length > 0">
+          <oxd-text tag="p" class="oxd-input-field-label">
+            {{ $t('wfo.presence_sources') }}
+          </oxd-text>
+          <div class="wfo-weekdays">
+            <oxd-input-field
+              v-for="source in availableSources"
+              :key="source.key"
+              v-model="presenceSources[source.key]"
+              class="wfo-presence-source"
+              type="checkbox"
+              :true-value="true"
+              :false-value="false"
+              :option-label="sourceLabel(source)"
+            />
+          </div>
+          <oxd-text
+            v-if="noPresenceSourceChosen"
+            tag="p"
+            class="oxd-input-field-error-message"
+          >
+            {{ $t('wfo.choose_presence_source') }}
+          </oxd-text>
+        </oxd-form-row>
         <oxd-divider />
         <oxd-form-actions>
           <required-text />
@@ -176,6 +207,7 @@ import {
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import RoleRuleList from '@/orangehrmWfoPlugin/components/RoleRuleList';
 import {isMonday, wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
+import {sourceLabelKey} from '@/orangehrmAttendancePlugin/util/attendanceSource';
 
 const INT_FIELDS = {
   makeupWeeks: [1, 8],
@@ -219,6 +251,10 @@ export default {
       isLoading: false,
       // null until loaded; the backend says whether the Admin may still add HR rules (nobody active is WFO HR)
       hrBootstrapOpen: null,
+      // Office presence sources ({key, active}) and which of them WFO uses, by key
+      availableSources: [],
+      presenceSources: {},
+      presenceSourceActive: null,
       settings: {
         goLiveDate: null,
         effectiveFrom: wfoToday(),
@@ -247,6 +283,17 @@ export default {
   },
 
   computed: {
+    chosenPresenceSources() {
+      return this.availableSources
+        .map((source) => source.key)
+        .filter((key) => this.presenceSources[key]);
+    },
+    noPresenceSourceChosen() {
+      return (
+        this.availableSources.length > 0 &&
+        this.chosenPresenceSources.length === 0
+      );
+    },
     hometownVisibilityOptions() {
       return [
         {id: 'link', label: this.$t('wfo.hometown_visibility_link')},
@@ -273,6 +320,14 @@ export default {
         this.settings.hometownVisibility = this.hometownVisibilityOptions.find(
           (option) => option.id === loaded.hometownVisibility,
         );
+        this.availableSources = loaded.availableSources;
+        this.presenceSources = Object.fromEntries(
+          loaded.availableSources.map((source) => [
+            source.key,
+            loaded.presenceSources.includes(source.key),
+          ]),
+        );
+        this.presenceSourceActive = loaded.presenceSourceActive;
       })
       .finally(() => {
         this.isLoading = false;
@@ -286,7 +341,12 @@ export default {
         this.hrBootstrapOpen = data.meta.hrBootstrapOpen;
       });
     },
+    sourceLabel(source) {
+      const label = this.$t(sourceLabelKey(source.key));
+      return source.active ? label : `${label} ${this.$t('wfo.source_off')}`;
+    },
     onSave() {
+      if (this.noPresenceSourceChosen) return;
       const data = {
         effectiveFrom: this.settings.effectiveFrom,
         goLiveDate: this.settings.goLiveDate || null,
@@ -297,10 +357,14 @@ export default {
       Object.keys(INT_FIELDS).forEach((name) => {
         data[name] = parseInt(this.settings[name], 10);
       });
+      if (this.availableSources.length > 0) {
+        data.presenceSources = this.chosenPresenceSources;
+      }
       this.isLoading = true;
       this.http
         .request({method: 'PUT', data})
-        .then(() => {
+        .then(({data: saved}) => {
+          this.presenceSourceActive = saved.data.presenceSourceActive;
           this.$toast.saveSuccess();
         })
         .finally(() => {
