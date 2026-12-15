@@ -49,7 +49,7 @@ silently make the employee Exempt).
   `settling_work_days` 2, `half_day_excuses` 0.
 - `hs_hr_config`: `wfo.go_live_date` (empty), `wfo.exception_backdate_days` 7, `wfo.attachment_max_mb` 5,
   `wfo.hometown_visibility` `link`, `wfo.hometown_warn_days` 30, `wfo.block_min_days` 5,
-  `wfo.block_plan_deadline_days` 14.
+  `wfo.block_plan_deadline_days` 14, `wfo.presence_sources` `["essl"]` (seeded only when missing).
 - Policies `Standard`, `Managers`, `Remote – quarterly block`: inactive, no versions.
 
 ## Deploy
@@ -108,6 +108,14 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   Not yet: the block start column (block plans come later).
 - Bulk assign is one-time: each run is stored (`ohrm_wfo_bulk_assignment`, its skips, and
   `ohrm_wfo_history.bulk_assignment_id`) and listed on Bulk Assignments; it is not a standing rule.
+- Office presence: Admin chooses the **office presence sources** on WFO Settings (`wfo.presence_sources`,
+  JSON list of attendance source keys, default `["essl"]`; only sources marked office presence can be chosen,
+  `PUT /settings` refuses others with 422 and keeps the list when `presenceSources` is left out). Needs
+  Setup's "Not seen by an office presence source" means no record ever punched in or out from one of them
+  (`AttendanceQueryService::getEmpNumbersWithRecordsFromSources`, whatever the module status); punch notes
+  no longer matter. While none of the chosen sources is active (its module off), that reason is not given,
+  `meta.presenceSourceActive` is false and both pages show a banner. The list is current-only (not dated);
+  changes are in the settings history.
 - WFO data of a purged employee is destroyed and included in the GDPR access export
   (`orangehrmMaintenancePlugin/config/gdpr_*_employee_strategy`); user FKs become NULL.
 
