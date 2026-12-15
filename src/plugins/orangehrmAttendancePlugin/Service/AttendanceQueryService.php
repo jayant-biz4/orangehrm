@@ -35,6 +35,17 @@ class AttendanceQueryService
     }
 
     /**
+     * Employees with a record punched in or out from one of the sources, whatever the sources' module status
+     * (existing records stay evidence)
+     * @param string[] $sourceKeys
+     * @return int[]
+     */
+    public function getEmpNumbersWithRecordsFromSources(array $sourceKeys): array
+    {
+        return $this->getAttendanceService()->getAttendanceRecordSourceDao()->getEmpNumbersWithSources($sourceKeys);
+    }
+
+    /**
      * The employee's records, of any source, punched in from $fromUserTime (inclusive) to $toUserTime (exclusive),
      * compared as wall-clock time of each punch's timezone; by id
      * @param string $fromUserTime Y-m-d H:i:s
