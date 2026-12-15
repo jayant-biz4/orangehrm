@@ -41,6 +41,7 @@ use OrangeHRM\Wfo\Service\WfoClock;
 use OrangeHRM\Wfo\Service\WfoNewEmployees;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
 use OrangeHRM\Wfo\Subscriber\WfoModuleStatusSubscriber;
+use OrangeHRM\Wfo\Subscriber\WfoEmploymentSubscriber;
 use OrangeHRM\Wfo\Subscriber\WfoNewEmployeeSubscriber;
 
 // Fork patch (WFO)
@@ -64,6 +65,7 @@ class WfoPluginConfiguration implements
         $this->getContainer()->register(Services::WFO_NEW_EMPLOYEES, WfoNewEmployees::class);
         $this->getContainer()->register(Services::WFO_EVALUATION_SERVICE, EvaluationService::class);
         $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
+        $this->getEventDispatcher()->addSubscriber(new WfoEmploymentSubscriber());
         $newEmployeeSubscriber = new WfoNewEmployeeSubscriber();
         $this->getEventDispatcher()->addSubscriber($newEmployeeSubscriber);
         Doctrine::getEntityManager()->getEventManager()->addEventListener([Events::postPersist], $newEmployeeSubscriber);

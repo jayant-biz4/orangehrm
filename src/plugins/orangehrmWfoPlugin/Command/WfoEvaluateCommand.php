@@ -21,6 +21,7 @@ namespace OrangeHRM\Wfo\Command;
 
 use OrangeHRM\Framework\Console\Command;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Service\WfoEmploymentGapService;
 use OrangeHRM\Wfo\Traits\Service\EvaluationServiceTrait;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -36,6 +37,13 @@ class WfoEvaluateCommand extends Command
     public const OPTION_EMP = 'emp';
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
+
+    private ?WfoEmploymentGapService $wfoEmploymentGapService = null;
+
+    public function getWfoEmploymentGapService(): WfoEmploymentGapService
+    {
+        return $this->wfoEmploymentGapService ??= new WfoEmploymentGapService();
+    }
 
     public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
     {
@@ -72,6 +80,10 @@ class WfoEvaluateCommand extends Command
         if ($emp !== null && !ctype_digit((string)$emp)) {
             $this->getIO()->error('--emp must be an employee number');
             return self::INVALID;
+        }
+        if ($emp === null) {
+            // Safety net for the gaps first, so the evaluation below sees them
+            $this->getWfoEmploymentGapService()->sync();
         }
         $count = $emp === null
             ? $this->getEvaluationService()->evaluateAll()
