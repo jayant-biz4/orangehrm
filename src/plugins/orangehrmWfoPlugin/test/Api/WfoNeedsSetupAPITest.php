@@ -40,6 +40,7 @@ use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Framework\Http\Request as HttpRequest;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Installer\Migration\Fork\AttendanceSources\SchemaUpdate as AttendanceSourcesSchemaUpdate;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Wfo\Api\WfoNeedsSetupAPI;
@@ -56,10 +57,52 @@ class WfoNeedsSetupAPITest extends KernelTestCase
         TestDataService::populate(
             Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/test/fixtures/WfoNeedsSetup.yaml'
         );
+        $connection = $this->getEntityManager()->getConnection();
+        foreach (AttendanceSourcesSchemaUpdate::BUILT_IN_SOURCES as $key) {
+            AttendanceSourcesSchemaUpdate::insertSource($connection, $key, null, false);
+        }
+        AttendanceSourcesSchemaUpdate::insertSource($connection, 'essl', 'essl_device', true);
+        $this->setEsslModuleStatus(true);
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.presence_sources'");
+        $connection->insert('hs_hr_config', ['name' => 'wfo.presence_sources', 'value' => '["essl"]']);
+
+        // The fixture's records noted 'eSSL device' came from the essl source; the rest from the web
+        $connection->executeStatement('DELETE FROM ohrm_attendance_record_source');
+        $records = $connection->fetchAllAssociative(
+            'SELECT id, punch_in_note, punch_out_note, punch_out_utc_time FROM ohrm_attendance_record'
+        );
+        foreach ($records as $record) {
+            $source = fn (?string $note) => $this->getSourceId($note === 'eSSL device' ? 'essl' : 'web');
+            $connection->insert('ohrm_attendance_record_source', [
+                'attendance_record_id' => $record['id'],
+                'punch_in_source_id' => $source($record['punch_in_note']),
+                'punch_out_source_id' => $record['punch_out_utc_time'] === null
+                    ? null : $source($record['punch_out_note']),
+            ]);
+        }
+    }
+
+    private function getSourceId(string $key): int
+    {
+        return (int)$this->getEntityManager()->getConnection()
+            ->fetchOne('SELECT id FROM ohrm_attendance_source WHERE source_key = ?', [$key]);
+    }
+
+    /**
+     * Update in place: rows of other tables may point at the module
+     */
+    private function setEsslModuleStatus(bool $enabled): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        if ($connection->fetchOne("SELECT id FROM ohrm_module WHERE name = 'essl_device'") === false) {
+            $connection->insert('ohrm_module', ['name' => 'essl_device', 'status' => 0, 'display_name' => 'eSSL Device']);
+        }
+        $connection->update('ohrm_module', ['status' => $enabled ? 1 : 0], ['name' => 'essl_device']);
     }
 
     protected function tearDown(): void
     {
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_attendance_record_source');
         TestDataService::truncateSpecificTables([
             AttendanceRecord::class,
             WfoClientPosting::class,
@@ -104,13 +147,48 @@ class WfoNeedsSetupAPITest extends KernelTestCase
             ]],
             $data
         );
-        $this->assertEquals(['total' => 3], $meta);
+        $this->assertEquals(['total' => 3, 'presenceSourceActive' => true], $meta);
     }
 
     public function testLimitZeroReturnsEverything(): void
     {
         [$data, $meta] = $this->getAll(['limit' => 0]);
         $this->assertCount(9, $data);
-        $this->assertEquals(['total' => 9], $meta);
+        $this->assertEquals(['total' => 9, 'presenceSourceActive' => true], $meta);
+    }
+
+    private function getReasons(array $data): array
+    {
+        return array_column($data, 'reasons', 'empNumber');
+    }
+
+    public function testNoteWithoutPresenceSourceIsNotSeen(): void
+    {
+        // Employee 21's record keeps its 'eSSL device' note but came from the web
+        $this->getEntityManager()->getConnection()->update(
+            'ohrm_attendance_record_source',
+            ['punch_in_source_id' => $this->getSourceId('web')],
+            ['attendance_record_id' => 9]
+        );
+        [$data] = $this->getAll(['limit' => 0]);
+        $this->assertEquals(['NOT_SEEN_ON_DEVICE'], $this->getReasons($data)[21]);
+    }
+
+    public function testPunchOutFromPresenceSourceIsSeen(): void
+    {
+        // Employee 13: punched in on the web, out on the device
+        [$data] = $this->getAll(['limit' => 0]);
+        $this->assertEquals(['NO_VALID_SCHEDULE'], $this->getReasons($data)[13]);
+    }
+
+    public function testNoActivePresenceSourceGivesNoNotSeenReason(): void
+    {
+        $this->setEsslModuleStatus(false);
+        [$data, $meta] = $this->getAll(['limit' => 0]);
+        $reasons = $this->getReasons($data);
+
+        $this->assertArrayNotHasKey(17, $reasons);
+        $this->assertEquals(['NO_VALID_SCHEDULE'], $reasons[10]);
+        $this->assertFalse($meta['presenceSourceActive']);
     }
 }

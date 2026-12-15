@@ -46,6 +46,11 @@ use OrangeHRM\Wfo\Dto\WfoNeedsSetupSearchFilterParams;
  */
 class WfoNeedsSetupDaoTest extends KernelTestCase
 {
+    /**
+     * Employees seen by an office presence source (the fixture's records noted 'eSSL device')
+     */
+    private const SEEN = [12, 13, 14, 15, 16, 18, 20, 21, 24];
+
     private WfoNeedsSetupDao $dao;
 
     protected function setUp(): void
@@ -77,12 +82,12 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
         parent::tearDown();
     }
 
-    private function rows(?string $reason = null): array
+    private function rows(?string $reason = null, ?array $seen = self::SEEN): array
     {
         $params = new WfoNeedsSetupSearchFilterParams();
         $params->setReason($reason);
         $rows = [];
-        foreach ($this->dao->getNeedsSetup($params, new DateTime('2026-12-12')) as $row) {
+        foreach ($this->dao->getNeedsSetup($params, new DateTime('2026-12-12'), $seen) as $row) {
             $rows[$row['empNumber']] = $row;
         }
         return $rows;
@@ -119,6 +124,20 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
             ],
             $rows[23]
         );
+    }
+
+    public function testNotSeenFollowsTheGivenEmployees(): void
+    {
+        $rows = $this->rows(null, array_diff(self::SEEN, [21]));
+        $this->assertEquals(['NOT_SEEN_ON_DEVICE'], $rows[21]['reasons']);
+    }
+
+    public function testWithoutAnActivePresenceSourceNobodyIsNotSeen(): void
+    {
+        $rows = $this->rows(null, null);
+        $this->assertArrayNotHasKey(17, $rows);
+        $this->assertEquals(['NO_VALID_SCHEDULE'], $rows[10]['reasons']);
+        $this->assertSame([], $this->rows('NOT_SEEN_ON_DEVICE', null));
     }
 
     public function testRowsShowThePolicyInForceOrTheNextOne(): void
@@ -161,7 +180,7 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
         $params = new WfoNeedsSetupSearchFilterParams();
         $this->assertEquals(
             [13, 15, 20, 10, 14, 16, 12, 23, 17],
-            array_column($this->dao->getNeedsSetup($params, new DateTime('2026-12-12')), 'empNumber')
+            array_column($this->dao->getNeedsSetup($params, new DateTime('2026-12-12'), self::SEEN), 'empNumber')
         );
     }
 

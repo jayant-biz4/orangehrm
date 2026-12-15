@@ -322,7 +322,7 @@ langStrings:
     value: 'No location'
     unitId: reason_no_location
   -
-    value: 'Not seen on device'
+    value: 'Not seen by an office presence source'
     unitId: reason_not_seen_on_device
   -
     value: 'Required Days'

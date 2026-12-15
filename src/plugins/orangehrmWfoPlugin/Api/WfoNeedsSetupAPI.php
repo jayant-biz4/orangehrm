@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Api;
 
+use OrangeHRM\Attendance\Service\AttendanceQueryService;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\CollectionEndpoint;
 use OrangeHRM\Core\Api\V2\Endpoint;
@@ -35,6 +36,7 @@ use OrangeHRM\Wfo\Api\Model\WfoNeedsSetupModel;
 use OrangeHRM\Wfo\Dao\WfoNeedsSetupDao;
 use OrangeHRM\Wfo\Dto\WfoNeedsSetupSearchFilterParams;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
 
 /**
  * Fork patch (WFO)
@@ -43,14 +45,21 @@ use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
 {
     use WfoClockTrait;
+    use WfoSettingsServiceTrait;
 
     public const FILTER_REASON = 'reason';
 
     private ?WfoNeedsSetupDao $wfoNeedsSetupDao = null;
+    private ?AttendanceQueryService $attendanceQueryService = null;
 
     public function getWfoNeedsSetupDao(): WfoNeedsSetupDao
     {
         return $this->wfoNeedsSetupDao ??= new WfoNeedsSetupDao();
+    }
+
+    public function getAttendanceQueryService(): AttendanceQueryService
+    {
+        return $this->attendanceQueryService ??= new AttendanceQueryService();
     }
 
     /**
@@ -76,7 +85,16 @@ class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
      *         description="Success",
      *         @OA\JsonContent(
      *             @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/Wfo-NeedsSetupModel")),
-     *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"))
+     *             @OA\Property(
+     *                 property="meta",
+     *                 type="object",
+     *                 @OA\Property(property="total", type="integer"),
+     *                 @OA\Property(
+     *                     property="presenceSourceActive",
+     *                     description="False: no office presence source is active, so NOT_SEEN_ON_DEVICE is not given",
+     *                     type="boolean"
+     *                 )
+     *             )
      *         )
      *     )
      * )
@@ -90,7 +108,19 @@ class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
         $filterParams->setReason(
             $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_QUERY, self::FILTER_REASON)
         );
-        $rows = $this->getWfoNeedsSetupDao()->getNeedsSetup($filterParams, $this->getWfoClock()->today());
+        // Presence is judged only while a configured source can record punches
+        $settingsService = $this->getWfoSettingsService();
+        $presenceSourceActive = $settingsService->hasActivePresenceSource();
+        $seenEmpNumbers = $presenceSourceActive
+            ? $this->getAttendanceQueryService()->getEmpNumbersWithRecordsFromSources(
+                $settingsService->getPresenceSources()
+            )
+            : null;
+        $rows = $this->getWfoNeedsSetupDao()->getNeedsSetup(
+            $filterParams,
+            $this->getWfoClock()->today(),
+            $seenEmpNumbers
+        );
         $total = count($rows);
         // Paging comes after the reason filter, so the total is the filtered count
         $page = $filterParams->getLimit() > 0
@@ -99,7 +129,10 @@ class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
         return new EndpointCollectionResult(
             WfoNeedsSetupModel::class,
             $page,
-            new ParameterBag([CommonParams::PARAMETER_TOTAL => $total])
+            new ParameterBag([
+                CommonParams::PARAMETER_TOTAL => $total,
+                'presenceSourceActive' => $presenceSourceActive,
+            ])
         );
     }
 

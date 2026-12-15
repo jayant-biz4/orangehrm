@@ -22,7 +22,6 @@ namespace OrangeHRM\Wfo\Dao;
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Dao\BaseDao;
-use OrangeHRM\Entity\AttendanceRecord;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmpLocations;
 use OrangeHRM\Entity\WfoAssignment;
@@ -51,8 +50,6 @@ class WfoNeedsSetupDao extends BaseDao
         self::REASON_NOT_SEEN_ON_DEVICE,
     ];
 
-    public const DEVICE_NOTE = 'eSSL device';
-
     /**
      * Active employees that need setup, sorted by last then first name. Each employee is judged on the date of the
      * assignment that counts for them: the one in force today, or else the next one (on its start date), so a policy
@@ -60,11 +57,16 @@ class WfoNeedsSetupDao extends BaseDao
      * is worked out from a fixed number of bulk queries (not per employee). The reason filter applies here; paging
      * is the caller's job, so the caller can count the filtered rows.
      *
+     * @param int[]|null $seenEmpNumbers employees seen by an office presence source; null when no presence source is
+     *     active, so nobody is flagged as not seen
      * @return array[] each: empNumber, name, employeeId, reasons (string[]), policyName (null when none or Exempt),
      *     exempt (bool), effectiveFrom (Y-m-d of that assignment, null when none)
      */
-    public function getNeedsSetup(WfoNeedsSetupSearchFilterParams $filterParams, DateTimeInterface $today): array
-    {
+    public function getNeedsSetup(
+        WfoNeedsSetupSearchFilterParams $filterParams,
+        DateTimeInterface $today,
+        ?array $seenEmpNumbers
+    ): array {
         $todayYmd = $today->format('Y-m-d');
         $assignments = $this->getDatedRowsByKey(WfoAssignment::class, 'employee', ['IDENTITY(row.policy) AS policyId']);
         $schedules = $this->getDatedRowsByKey(WfoSchedule::class, 'employee', ['row.weekdays AS weekdays']);
@@ -77,7 +79,7 @@ class WfoNeedsSetupDao extends BaseDao
         $jobTitleDefaults = $this->getJobTitleDefaultPolicyIds();
         $posted = array_flip($this->getPostedEmpNumbers($today));
         $located = array_flip($this->getEmpNumbersWithLocation());
-        $seenOnDevice = array_flip($this->getEmpNumbersSeenOnDevice());
+        $seen = $seenEmpNumbers === null ? null : array_flip($seenEmpNumbers);
 
         $rows = [];
         foreach ($this->getActiveEmployees() as $employee) {
@@ -114,7 +116,7 @@ class WfoNeedsSetupDao extends BaseDao
             if (!isset($located[$empNumber])) {
                 $reasons[] = self::REASON_NO_LOCATION;
             }
-            if ($policyId !== null && !isset($seenOnDevice[$empNumber])) {
+            if ($policyId !== null && $seen !== null && !isset($seen[$empNumber])) {
                 $reasons[] = self::REASON_NOT_SEEN_ON_DEVICE;
             }
 
@@ -260,20 +262,6 @@ class WfoNeedsSetupDao extends BaseDao
     {
         $rows = $this->createQueryBuilder(EmpLocations::class, 'empLocation')
             ->select('DISTINCT IDENTITY(empLocation.employee) AS empNumber')
-            ->getQuery()
-            ->getScalarResult();
-        return array_map('intval', array_column($rows, 'empNumber'));
-    }
-
-    /**
-     * @return int[] employees with any punch (in or out) imported from the eSSL device, ever
-     */
-    private function getEmpNumbersSeenOnDevice(): array
-    {
-        $rows = $this->createQueryBuilder(AttendanceRecord::class, 'record')
-            ->select('DISTINCT IDENTITY(record.employee) AS empNumber')
-            ->andWhere('record.punchInNote = :note OR record.punchOutNote = :note')
-            ->setParameter('note', self::DEVICE_NOTE)
             ->getQuery()
             ->getScalarResult();
         return array_map('intval', array_column($rows, 'empNumber'));
