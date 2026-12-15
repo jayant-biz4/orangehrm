@@ -26,6 +26,10 @@ namespace OrangeHRM\Wfo\Evaluation;
  */
 final class EmployeeInputs
 {
+    public const LEAVE_FULL = 'FULL';
+    public const LEAVE_HALF = 'HALF';
+    public const LEAVE_PENDING = 'PENDING';
+
     /**
      * @param array $gaps [['from' => terminatedOn, 'to' => ?reactivatedOn]]
      * @param array $moduleSwitches [['date' => local date of change, 'on' => bool]]
@@ -35,7 +39,7 @@ final class EmployeeInputs
      * @param array $postings [['from' => date, 'to' => ?date]]
      * @param array $workWeek ISO weekday 1..7 => 0 (full) | 4 (half) | 8 (non-working)
      * @param array $holidays date => 0 (full) | 4 (half), recurring already expanded
-     * @param array $leave date => 'FULL' | 'HALF' | 'PENDING'
+     * @param array $leave date => self::LEAVE_FULL | self::LEAVE_HALF | self::LEAVE_PENDING
      * @param array $presence date => ['in' => ?'H:i:s', 'out' => ?'H:i:s', 'webOnly' => bool]
      * @param array $corrections date => bool present
      * @param array $settings name => [['from' => date, 'value' => string]]

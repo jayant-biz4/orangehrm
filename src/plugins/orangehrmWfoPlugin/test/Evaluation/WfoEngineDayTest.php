@@ -81,7 +81,7 @@ class WfoEngineDayTest extends TestCase
             ->leave('2027-01-07', 'HALF');
         $result = $this->evaluate($b, '2027-01-12');
         $this->assertDay($result, '2027-01-07', WfoDayResult::STATUS_MISSED_OPEN, null, WfoDayResult::EXPECTED_SCHEDULED, null);
-        $this->assertNull($result->days['2027-01-07']->windowEnd);
+        $this->assertSame('2027-01-24', $result->days['2027-01-07']->windowEnd);
         $this->assertTrue($result->days['2027-01-07']->flagNoApproval);
     }
 
@@ -277,6 +277,75 @@ class WfoEngineDayTest extends TestCase
         $this->assertSame([], $result->periods);
     }
 
+    public function testHalfHolidayPlusHalfLeaveExcusesTheDay(): void
+    {
+        // Ruling I: off the whole day, whatever half_day_excuses says.
+        $b = $this->presentOn(new EmployeeInputsBuilder(), '2027-01-04', '2027-01-12', self::TUE_THU, ['2027-01-07'])
+            ->holiday('2027-01-07', true)
+            ->leave('2027-01-07', 'HALF');
+        $result = $this->evaluate($b, '2027-01-12');
+        $this->assertDay($result, '2027-01-07', WfoDayResult::STATUS_EXCUSED, WfoDayResult::REASON_LEAVE, WfoDayResult::EXPECTED_SCHEDULED, null);
+    }
+
+    public function testModuleSwitchCountsFromTheNextDay(): void
+    {
+        // Switched off on Tue 12 and on again on Wed 20.
+        $b = $this->presentOn(new EmployeeInputsBuilder(), '2027-01-04', '2027-01-24', self::TUE_THU)
+            ->moduleOff('2027-01-13', '2027-01-20');
+        $result = $this->evaluate($b, '2027-01-24');
+        $this->assertDay($result, '2027-01-12', WfoDayResult::STATUS_ATTENDED, null, WfoDayResult::EXPECTED_SCHEDULED, WfoDayResult::SOURCE_DEVICE);
+        $this->assertArrayNotHasKey('2027-01-14', $result->days);
+        $this->assertArrayNotHasKey('2027-01-19', $result->days);
+        $this->assertDay($result, '2027-01-21', WfoDayResult::STATUS_ATTENDED, null, WfoDayResult::EXPECTED_SCHEDULED, WfoDayResult::SOURCE_DEVICE);
+    }
+
+    public function testTerminationDayIsStillEmployed(): void
+    {
+        $b = $this->presentOn(new EmployeeInputsBuilder(), '2027-01-04', '2027-01-12', self::TUE_THU)
+            ->present('2027-01-08')
+            ->terminated('2027-01-08');
+        $result = $this->evaluate($b, '2027-01-12');
+        $this->assertDay($result, '2027-01-08', WfoDayResult::STATUS_EXTRA, null, WfoDayResult::EXPECTED_NONE, WfoDayResult::SOURCE_DEVICE);
+    }
+
+    public function testJoinedDayIsEmployed(): void
+    {
+        $b = $this->presentOn(new EmployeeInputsBuilder(), '2027-01-04', '2027-01-12', self::TUE_THU)
+            ->joined('2027-01-07');
+        $result = $this->evaluate($b, '2027-01-12');
+        $this->assertArrayNotHasKey('2027-01-05', $result->days);
+        $this->assertDay($result, '2027-01-07', WfoDayResult::STATUS_ATTENDED, null, WfoDayResult::EXPECTED_SCHEDULED, WfoDayResult::SOURCE_DEVICE);
+    }
+
+    public function testNoPresenceSourceCountsFromItsOwnDate(): void
+    {
+        $b = (new EmployeeInputsBuilder())->noPresenceSourceSince('2027-01-07');
+        $result = $this->evaluate($b, '2027-01-12');
+        $this->assertDay($result, '2027-01-05', WfoDayResult::STATUS_MISSED_OPEN, null, WfoDayResult::EXPECTED_SCHEDULED, null);
+        $this->assertDay($result, '2027-01-07', WfoDayResult::STATUS_NOT_EVALUATED, WfoDayResult::REASON_NO_PRESENCE_SOURCE, WfoDayResult::EXPECTED_SCHEDULED, null);
+    }
+
+    public function testPostingDatesAreInclusive(): void
+    {
+        $b = $this->presentOn(new EmployeeInputsBuilder(), '2027-01-04', '2027-01-20', self::TUE_THU)
+            ->posting('2027-01-12', '2027-01-14');
+        $result = $this->evaluate($b, '2027-01-20');
+        $this->assertSame(
+            ['2027-01-05', '2027-01-07', '2027-01-19'],
+            $this->expectedDates($result, '2027-01-04', '2027-01-20')
+        );
+    }
+
+    public function testRangeStartsAtTheFirstAssignmentAfterGoLive(): void
+    {
+        $b = $this->presentOn(new EmployeeInputsBuilder(), '2027-01-04', '2027-01-12', self::TUE_THU)
+            ->present('2027-01-06')
+            ->assignedFrom('2027-01-07');
+        $result = $this->evaluate($b, '2027-01-12');
+        $this->assertSame('2027-01-07', min(array_keys($result->days)));
+        $this->assertDay($result, '2027-01-07', WfoDayResult::STATUS_ATTENDED, null, WfoDayResult::EXPECTED_SCHEDULED, WfoDayResult::SOURCE_DEVICE);
+    }
+
     private function evaluate(EmployeeInputsBuilder $b, string $asOf, ?string $today = null): EvaluationResult
     {
         return (new WfoEngine())->evaluate($b->build(), $asOf, $today ?? $asOf);
@@ -287,13 +356,7 @@ class WfoEngineDayTest extends TestCase
      */
     private function presentOn(EmployeeInputsBuilder $b, string $from, string $to, int $weekdays, array $except = []): EmployeeInputsBuilder
     {
-        for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
-            $bit = 1 << ((int)date('N', strtotime($d)) - 1);
-            if (($weekdays & $bit) !== 0 && !in_array($d, $except, true)) {
-                $b->present($d);
-            }
-        }
-        return $b;
+        return $b->presentOn($from, $to, $weekdays, $except);
     }
 
     private function expectedDates(EvaluationResult $result, string $from, string $to): array

@@ -19,10 +19,9 @@
 
 namespace OrangeHRM\Wfo\Evaluation;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use OrangeHRM\Entity\WfoDayResult;
 use OrangeHRM\Entity\WfoPolicyVersion;
+use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
 
 /**
@@ -33,17 +32,9 @@ use OrangeHRM\Wfo\Service\WfoSettingsService;
  */
 final class WfoEngine
 {
-    private const WORK_WEEK_NON_WORKING = 8;
-    private const LENGTH_FULL = 0;
-    private const LEAVE_FULL = 'FULL';
-    private const LEAVE_HALF = 'HALF';
-    private const LEAVE_PENDING = 'PENDING';
     private const RANGE_DAYS_AFTER_TODAY = 28;
-    private const SETTING_DEFAULTS = [
-        WfoSettingsService::MAKEUP_WEEKS => '2',
-        WfoSettingsService::SETTLING_WORK_DAYS => '2',
-        WfoSettingsService::HALF_DAY_EXCUSES => '0',
-    ];
+
+    private ?MakeUpMatcher $makeUpMatcher = null;
 
     public function evaluate(EmployeeInputs $in, string $asOf, string $today): EvaluationResult
     {
@@ -52,7 +43,7 @@ final class WfoEngine
             return $result;
         }
         $start = max($in->goLiveDate, $in->assignments[0]['from']);
-        $end = self::addDays($today, self::RANGE_DAYS_AFTER_TODAY);
+        $end = EngineSupport::addDays($today, self::RANGE_DAYS_AFTER_TODAY);
         if ($start > $end) {
             return $result;
         }
@@ -64,9 +55,17 @@ final class WfoEngine
             if ($row === null) {
                 continue;
             }
-            $row->isFinal = $this->isFinal($in, $row, $asOf, $workDaysUpTo);
+            $row->isFinal = $row->reason !== WfoDayResult::REASON_NO_PRESENCE_SOURCE
+                && $this->isFinal($in, $date, $asOf, $workDaysUpTo);
             $result->days[$date] = $row;
         }
+        $this->getMakeUpMatcher()->apply(
+            $in,
+            $calendar,
+            $result->days,
+            $today,
+            fn (string $date) => $this->isFinal($in, $date, $asOf, $workDaysUpTo)
+        );
         return $result;
     }
 
@@ -81,11 +80,11 @@ final class WfoEngine
     private function buildCalendar(EmployeeInputs $in, string $start, string $end): array
     {
         $calendar = [];
-        for ($date = $start; $date <= $end; $date = self::addDays($date, 1)) {
-            $assignment = self::lastFrom($in->assignments, $date);
+        for ($date = $start; $date <= $end; $date = EngineSupport::addDays($date, 1)) {
+            $assignment = EngineSupport::lastFrom($in->assignments, $date);
             $policyId = $assignment['policyId'] ?? null;
-            $version = $policyId === null ? null : self::lastFrom($in->versions[$policyId] ?? [], $date);
-            $workWeek = (int)($in->workWeek[self::isoWeekday($date)] ?? self::WORK_WEEK_NON_WORKING);
+            $version = $policyId === null ? null : EngineSupport::lastFrom($in->versions[$policyId] ?? [], $date);
+            $workWeek = (int)($in->workWeek[EngineSupport::isoWeekday($date)] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY);
             $day = [
                 'date' => $date,
                 'workWeek' => $workWeek,
@@ -100,11 +99,11 @@ final class WfoEngine
             $obliged = $day['employed'] && $day['moduleOn'] && !$day['posting'] && $version !== null;
             // FLEX and BLOCK days are not expected in step 2a (ruling 9).
             if ($obliged && $version['scheduleType'] === WfoPolicyVersion::SCHEDULE_TYPE_FIXED) {
-                $schedule = self::lastFrom($in->schedules, $date);
+                $schedule = EngineSupport::lastFrom($in->schedules, $date);
                 if ($schedule === null || !$this->isValidSchedule($in, (int)$schedule['weekdays'], (int)$version['requiredDays'])) {
                     $day['invalidSchedule'] = true;
                 } else {
-                    $bit = 1 << (self::isoWeekday($date) - 1);
+                    $bit = 1 << (EngineSupport::isoWeekday($date) - 1);
                     $day['expected'] = ((int)$schedule['weekdays'] & $bit) !== 0;
                 }
             }
@@ -125,7 +124,7 @@ final class WfoEngine
         $source = $this->presentSource($in, $date);
 
         if (!$day['expected']) {
-            if ($source === null || $day['workWeek'] === self::WORK_WEEK_NON_WORKING) {
+            if ($source === null || $day['workWeek'] === WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) {
                 return null;
             }
             $row = $this->newRow($in, $day, WfoDayResult::EXPECTED_NONE, $source);
@@ -152,33 +151,36 @@ final class WfoEngine
             $row->reason = WfoDayResult::REASON_NO_PRESENCE_SOURCE;
             return $row;
         }
-        // Windows, matching and violations come in step 5–7. No exceptions yet: every miss is flagged (ruling 8).
+        // MakeUpMatcher adds the window, matching and final status. No exceptions yet: every miss is flagged (ruling 8).
         $row->status = WfoDayResult::STATUS_MISSED_OPEN;
         $row->flagNoApproval = true;
         return $row;
     }
 
     /**
-     * Step 4: holiday → full-day leave; half days only with `half_day_excuses`; pending leave last.
+     * Step 4: holiday → full-day leave; half days only with `half_day_excuses`, but a half holiday plus a half
+     * leave is a whole day off (ruling I); pending leave last.
      */
     private function applyExcuse(EmployeeInputs $in, DayResult $row): bool
     {
         $date = $row->date;
-        $halfExcuses = $this->setting($in, WfoSettingsService::HALF_DAY_EXCUSES, $date) === '1';
+        $halfExcuses = EngineSupport::setting($in, WfoSettingsService::HALF_DAY_EXCUSES, $date) === '1';
         $holiday = $in->holidays[$date] ?? null;
         $leave = $in->leave[$date] ?? null;
 
-        if ($holiday !== null && ((int)$holiday === self::LENGTH_FULL || $halfExcuses)) {
+        if ($holiday !== null && ((int)$holiday === WorkWeek::WORKWEEK_LENGTH_FULL_DAY || $halfExcuses)) {
             $row->status = WfoDayResult::STATUS_EXCUSED;
             $row->reason = WfoDayResult::REASON_HOLIDAY;
             return true;
         }
-        if ($leave === self::LEAVE_FULL || ($leave === self::LEAVE_HALF && $halfExcuses)) {
+        // A half leave on a (half) holiday: off the whole day (ruling I).
+        $halfLeaveExcuses = $halfExcuses || $holiday !== null;
+        if ($leave === EmployeeInputs::LEAVE_FULL || ($leave === EmployeeInputs::LEAVE_HALF && $halfLeaveExcuses)) {
             $row->status = WfoDayResult::STATUS_EXCUSED;
             $row->reason = WfoDayResult::REASON_LEAVE;
             return true;
         }
-        if ($leave === self::LEAVE_PENDING) {
+        if ($leave === EmployeeInputs::LEAVE_PENDING) {
             $row->status = WfoDayResult::STATUS_EXCUSED_PENDING;
             $row->reason = WfoDayResult::REASON_LEAVE;
             return true;
@@ -217,17 +219,17 @@ final class WfoEngine
 
     /**
      * Ruling 2: final when the work-week working days in (date, asOf] reach `settling_work_days`.
-     * NO_PRESENCE_SOURCE days are never final (ruling 6).
+     * The caller keeps NO_PRESENCE_SOURCE days non-final (ruling 6).
      *
      * @param array<string, int> $workDaysUpTo
      */
-    private function isFinal(EmployeeInputs $in, DayResult $row, string $asOf, array $workDaysUpTo): bool
+    private function isFinal(EmployeeInputs $in, string $date, string $asOf, array $workDaysUpTo): bool
     {
-        if ($row->date > $asOf || $row->reason === WfoDayResult::REASON_NO_PRESENCE_SOURCE) {
+        if ($date > $asOf) {
             return false;
         }
-        $settled = $workDaysUpTo[$asOf] - $workDaysUpTo[$row->date];
-        return $settled >= (int)$this->setting($in, WfoSettingsService::SETTLING_WORK_DAYS, $row->date);
+        $settled = $workDaysUpTo[$asOf] - $workDaysUpTo[$date];
+        return $settled >= (int)EngineSupport::setting($in, WfoSettingsService::SETTLING_WORK_DAYS, $date);
     }
 
     /**
@@ -238,7 +240,7 @@ final class WfoEngine
         $count = 0;
         $counts = [];
         foreach ($calendar as $date => $day) {
-            if ($day['workWeek'] !== self::WORK_WEEK_NON_WORKING) {
+            if ($day['workWeek'] !== WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) {
                 $count++;
             }
             $counts[$date] = $count;
@@ -256,7 +258,7 @@ final class WfoEngine
             if (($weekdays & (1 << ($n - 1))) === 0) {
                 continue;
             }
-            if ((int)($in->workWeek[$n] ?? self::WORK_WEEK_NON_WORKING) !== self::LENGTH_FULL) {
+            if ((int)($in->workWeek[$n] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) !== WorkWeek::WORKWEEK_LENGTH_FULL_DAY) {
                 return false;
             }
             $count++;
@@ -305,36 +307,8 @@ final class WfoEngine
         return false;
     }
 
-    private function setting(EmployeeInputs $in, string $name, string $date): string
+    private function getMakeUpMatcher(): MakeUpMatcher
     {
-        $row = self::lastFrom($in->settings[$name] ?? [], $date);
-        return $row === null ? self::SETTING_DEFAULTS[$name] : (string)$row['value'];
-    }
-
-    /**
-     * The last entry of an ascending list whose 'from' is on or before $date.
-     */
-    private static function lastFrom(array $rows, string $date): ?array
-    {
-        $found = null;
-        foreach ($rows as $row) {
-            if ($row['from'] > $date) {
-                break;
-            }
-            $found = $row;
-        }
-        return $found;
-    }
-
-    private static function addDays(string $date, int $days): string
-    {
-        return (new DateTimeImmutable($date, new DateTimeZone('UTC')))
-            ->modify(sprintf('%+d day', $days))
-            ->format('Y-m-d');
-    }
-
-    private static function isoWeekday(string $date): int
-    {
-        return (int)(new DateTimeImmutable($date, new DateTimeZone('UTC')))->format('N');
+        return $this->makeUpMatcher ??= new MakeUpMatcher();
     }
 }

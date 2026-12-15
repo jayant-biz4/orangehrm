@@ -28,6 +28,7 @@ use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\Holiday;
 use OrangeHRM\Entity\Leave;
+use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
 
 /**
  * Fork patch (WFO): what the evaluation reads besides the WFO setup, for a batch of employees, one query each.
@@ -35,10 +36,6 @@ use OrangeHRM\Entity\Leave;
  */
 class WfoInputDao extends BaseDao
 {
-    public const LEAVE_FULL = 'FULL';
-    public const LEAVE_HALF = 'HALF';
-    public const LEAVE_PENDING = 'PENDING';
-
     private ?AttendanceQueryService $attendanceQueryService = null;
     private ?AttendanceSourceService $attendanceSourceService = null;
     /**
@@ -109,7 +106,7 @@ class WfoInputDao extends BaseDao
      * Leave per day (spec 5.1): full if an approved or taken row is a full day or they add up to a day; half if
      * approved or taken rows exist otherwise; pending if only pending rows exist. Other statuses are ignored
      * @param int[] $empNumbers
-     * @return array<int, array<string, string>> empNumber => date => 'FULL' | 'HALF' | 'PENDING'
+     * @return array<int, array<string, string>> empNumber => date => EmployeeInputs::LEAVE_*
      */
     public function getLeave(array $empNumbers, string $from, string $to): array
     {
@@ -148,11 +145,11 @@ class WfoInputDao extends BaseDao
         foreach ($days as $empNumber => $dates) {
             foreach ($dates as $date => $day) {
                 if ($day['full'] || round($day['days'], 4) >= 1) {
-                    $leave[$empNumber][$date] = self::LEAVE_FULL;
+                    $leave[$empNumber][$date] = EmployeeInputs::LEAVE_FULL;
                 } elseif ($day['excused']) {
-                    $leave[$empNumber][$date] = self::LEAVE_HALF;
+                    $leave[$empNumber][$date] = EmployeeInputs::LEAVE_HALF;
                 } else {
-                    $leave[$empNumber][$date] = self::LEAVE_PENDING;
+                    $leave[$empNumber][$date] = EmployeeInputs::LEAVE_PENDING;
                 }
             }
         }

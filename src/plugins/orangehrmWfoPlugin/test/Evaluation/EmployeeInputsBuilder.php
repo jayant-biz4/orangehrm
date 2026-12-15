@@ -63,6 +63,20 @@ class EmployeeInputsBuilder
         return $this;
     }
 
+    /**
+     * Marks every date in [$from, $to] whose weekday is in $weekdays present, except $except.
+     */
+    public function presentOn(string $from, string $to, int $weekdays, array $except = []): self
+    {
+        for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+            $bit = 1 << ((int)date('N', strtotime($d)) - 1);
+            if (($weekdays & $bit) !== 0 && !in_array($d, $except, true)) {
+                $this->present($d);
+            }
+        }
+        return $this;
+    }
+
     public function webOnly(string $date): self
     {
         $this->presence[$date] = ['in' => null, 'out' => null, 'webOnly' => true];
@@ -90,6 +104,15 @@ class EmployeeInputsBuilder
     public function joined(string $date): self
     {
         $this->joinedDate = $date;
+        return $this;
+    }
+
+    /**
+     * The first (and only) assignment starts on $date instead of go-live.
+     */
+    public function assignedFrom(string $date): self
+    {
+        $this->assignments = [['from' => $date, 'policyId' => 1]];
         return $this;
     }
 
