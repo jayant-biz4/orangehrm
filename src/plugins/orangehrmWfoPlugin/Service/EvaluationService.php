@@ -30,6 +30,7 @@ use OrangeHRM\Wfo\Evaluation\WfoEngine;
 use OrangeHRM\Wfo\Evaluation\WfoInputLoader;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use Throwable;
 
 /**
  * Fork patch (WFO): the one entry point of the evaluation (technical spec §5.3). Loads inputs a batch at a
@@ -108,8 +109,9 @@ class EvaluationService
 
     /**
      * Replaces each employee's day and period rows with a fresh evaluation of their whole history. An
-     * employee with no assignment (or before go-live is set) is left with no rows. A locked employee is
-     * skipped with a warning.
+     * employee with no assignment (or before go-live is set) is left with no rows. Skipped and not counted:
+     * a locked employee (warning), an employee re-evaluated since their batch was loaded (ruling R), and an
+     * employee whose evaluation failed (error; their old rows stay).
      * @param int[] $empNumbers
      * @return int employees evaluated
      */
@@ -118,7 +120,6 @@ class EvaluationService
         $clock = $this->getWfoClock();
         $today = $clock->today()->format('Y-m-d');
         $asOf = $this->getAsOf();
-        $evaluatedAt = $clock->nowUtc()->format('Y-m-d H:i:s');
         $loader = $this->getWfoInputLoader();
 
         $evaluated = 0;
@@ -129,20 +130,31 @@ class EvaluationService
             if ($i > 0) {
                 $this->getEntityManager()->clear();
             }
+            // Ruling R: stored rows carry the moment their inputs were loaded (evaluated_at). Rows stored later
+            // than this batch's come from a write's own, fresher evaluation and are kept.
+            $loadedAt = $clock->nowUtc()->format('Y-m-d H:i:s');
             $inputs = $loader->load($batch, $today);
             $facts = $loader->getWfoInputDao()->getEmployeeFacts(array_keys($inputs));
             foreach ($batch as $empNumber) {
-                $result = isset($inputs[$empNumber])
-                    ? $this->getWfoEngine()->evaluate($inputs[$empNumber], $asOf, $today)
-                    : new EvaluationResult();
                 try {
-                    $this->getWfoEmployeeLock()->run(
+                    $result = isset($inputs[$empNumber])
+                        ? $this->getWfoEngine()->evaluate($inputs[$empNumber], $asOf, $today)
+                        : new EvaluationResult();
+                    $stored = $this->getWfoEmployeeLock()->run(
                         $empNumber,
-                        fn () => $this->store($empNumber, $result, $facts[$empNumber] ?? null, $evaluatedAt)
+                        fn () => $this->store($empNumber, $result, $facts[$empNumber] ?? null, $loadedAt)
                     );
-                    $evaluated++;
+                    if ($stored) {
+                        $evaluated++;
+                    }
                 } catch (WfoEmployeeLockedException $e) {
                     $this->getLogger()->warning('WFO evaluation skipped a locked employee', ['empNumber' => $empNumber]);
+                } catch (Throwable $e) {
+                    // One employee's failure keeps their old rows (the lock's transaction rolled back), not the run
+                    $this->getLogger()->error(
+                        'WFO evaluation failed for an employee',
+                        ['empNumber' => $empNumber, 'exception' => $e->getMessage()]
+                    );
                 }
             }
         }
@@ -151,17 +163,23 @@ class EvaluationService
 
     /**
      * @param array{locationId: ?int, subunitId: ?int, jobTitleId: ?int}|null $fact the employee's current values
+     * @param string $loadedAt UTC 'Y-m-d H:i:s', when the inputs were loaded: the new rows' evaluated_at
+     * @return bool false when rows evaluated after $loadedAt are kept instead
      */
-    private function store(int $empNumber, EvaluationResult $result, ?array $fact, string $evaluatedAt): void
+    private function store(int $empNumber, EvaluationResult $result, ?array $fact, string $loadedAt): bool
     {
         $dao = $this->getWfoResultDao();
+        $lastEvaluatedAt = $dao->getLastEvaluatedAt($empNumber);
+        if ($lastEvaluatedAt !== null && $lastEvaluatedAt > $loadedAt) {
+            return false;
+        }
         $kept = $dao->getFinalSnapshots($empNumber);
         $current = [
             'location_id' => $fact['locationId'] ?? null,
             'subunit_id' => $fact['subunitId'] ?? null,
             'job_title_id' => $fact['jobTitleId'] ?? null,
         ];
-        $common = fn (array $snapshot) => ['emp_number' => $empNumber] + $snapshot + ['evaluated_at' => $evaluatedAt];
+        $common = fn (array $snapshot) => ['emp_number' => $empNumber] + $snapshot + ['evaluated_at' => $loadedAt];
 
         $dayRows = array_map(
             fn (DayResult $day) => $this->dayRow($day) + $common($kept['days'][$day->date] ?? $current),
@@ -173,6 +191,7 @@ class EvaluationService
             array_values($result->periods)
         );
         $dao->replaceResults($empNumber, $dayRows, $periodRows);
+        return true;
     }
 
     private function dayRow(DayResult $day): array

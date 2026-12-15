@@ -38,8 +38,11 @@ use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Tests\Wfo\Dao\WfoInputDaoTest;
+use OrangeHRM\Wfo\Dao\WfoResultDao;
+use OrangeHRM\Wfo\Evaluation\WfoInputLoader;
 use OrangeHRM\Wfo\Service\EvaluationService;
 use OrangeHRM\Wfo\Service\WfoEmployeeLock;
+use RuntimeException;
 
 /**
  * Fixture WfoEvaluation.yaml. Now is Tue 2027-01-12 23:30 in India: asOf = today = 2027-01-12.
@@ -263,5 +266,85 @@ class EvaluationServiceTest extends KernelTestCase
         }
         $this->assertSame([0, 0], $this->countRows(1));
         $this->assertNotSame([0, 0], $this->countRows(2));
+    }
+
+    public function testEmployeeReEvaluatedSinceTheLoadIsSkipped(): void
+    {
+        // A write re-evaluates employee 1 after this run loaded its batch (ruling R): one second later
+        $connection = $this->connection();
+        $loader = new class () extends WfoInputLoader {
+            public $afterLoad;
+
+            public function load(array $empNumbers, string $today): array
+            {
+                $inputs = parent::load($empNumbers, $today);
+                ($this->afterLoad)();
+                return $inputs;
+            }
+        };
+        $loader->afterLoad = fn () => $connection->insert('ohrm_wfo_day_result', [
+            'emp_number' => 1,
+            'date' => '2027-01-05',
+            'expected' => 'SCHEDULED',
+            'makeup_named' => 0,
+            'status' => 'ATTENDED',
+            'web_punch_only' => 0,
+            'flag_no_approval' => 0,
+            'is_final' => 1,
+            'evaluated_at' => '2027-01-12 18:00:01',
+        ]);
+        $service = $this->getMockBuilder(EvaluationService::class)->onlyMethods(['getWfoInputLoader'])->getMock();
+        $service->method('getWfoInputLoader')->willReturn($loader);
+
+        $this->assertSame(1, $service->evaluate([1, 2]));
+
+        $this->assertSame([1, 0], $this->countRows(1));
+        $this->assertSame('ATTENDED', $this->day(1, '2027-01-05')['status']);
+        $this->assertNotSame([0, 0], $this->countRows(2));
+    }
+
+    public function testRowsOfTheSameSecondAreReplaced(): void
+    {
+        // a second write in the same second as the first must not be skipped
+        $service = new EvaluationService();
+        $service->evaluate([1]);
+        $this->connection()->executeStatement("UPDATE ohrm_wfo_day_result SET status = 'X' WHERE emp_number = 1");
+
+        $this->assertSame(1, $service->evaluate([1]));
+        $this->assertSame('MADE_UP', $this->day(1, '2027-01-05')['status']);
+    }
+
+    public function testOneFailureDoesNotStopTheRun(): void
+    {
+        (new EvaluationService())->evaluate([1, 2, 3]);
+        $this->connection()->executeStatement(
+            "UPDATE ohrm_wfo_day_result SET evaluated_at = '2027-01-01 00:00:00' WHERE emp_number = 2"
+        );
+        $before = $this->connection()->fetchAllAssociative(
+            'SELECT * FROM ohrm_wfo_day_result WHERE emp_number = 2 ORDER BY date'
+        );
+        $this->connection()->executeStatement('DELETE FROM ohrm_wfo_day_result WHERE emp_number IN (1, 3)');
+        $this->connection()->executeStatement('DELETE FROM ohrm_wfo_period_result WHERE emp_number IN (1, 3)');
+
+        // employee 2's rows are replaced, then the store fails: the transaction rolls back
+        $dao = new class () extends WfoResultDao {
+            public function replaceResults(int $empNumber, array $dayRows, array $periodRows): void
+            {
+                parent::replaceResults($empNumber, $dayRows, $periodRows);
+                if ($empNumber === 2) {
+                    throw new RuntimeException('store failed');
+                }
+            }
+        };
+        $service = $this->getMockBuilder(EvaluationService::class)->onlyMethods(['getWfoResultDao'])->getMock();
+        $service->method('getWfoResultDao')->willReturn($dao);
+
+        $this->assertSame(2, $service->evaluate([1, 2, 3]));
+
+        $this->assertSame([12, 2], $this->countRows(1));
+        $this->assertNotSame([0, 0], $this->countRows(3));
+        $this->assertEquals($before, $this->connection()->fetchAllAssociative(
+            'SELECT * FROM ohrm_wfo_day_result WHERE emp_number = 2 ORDER BY date'
+        ));
     }
 }

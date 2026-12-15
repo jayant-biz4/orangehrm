@@ -46,6 +46,21 @@ class WfoResultDao extends BaseDao
     }
 
     /**
+     * @return string|null UTC 'Y-m-d H:i:s' of the employee's latest stored row, null when none
+     */
+    public function getLastEvaluatedAt(int $empNumber): ?string
+    {
+        $last = $this->getConnection()->fetchOne(
+            'SELECT MAX(evaluated_at) FROM (
+                SELECT evaluated_at FROM ' . self::DAY_TABLE . ' WHERE emp_number = :emp
+                UNION ALL SELECT evaluated_at FROM ' . self::PERIOD_TABLE . ' WHERE emp_number = :emp
+            ) evaluations',
+            ['emp' => $empNumber]
+        );
+        return $last === null || $last === false ? null : (string)$last;
+    }
+
+    /**
      * Snapshots of the employee's stored final rows (plan ruling 10)
      * @return array{days: array<string, array>, periods: array<string, array>} by date / period start, each
      *     ['location_id' => ?int, 'subunit_id' => ?int, 'job_title_id' => ?int]
