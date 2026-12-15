@@ -31,6 +31,7 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use Throwable;
 
@@ -38,12 +39,13 @@ use Throwable;
  * Fork patch (WFO)
  * Client postings: the employee is exempt from WFO for the posting's dates. WfoHr only (data group
  * apiv2_wfo_client_postings); nobody may create, end or delete their own posting. One employee's postings can't
- * overlap.
+ * overlap. Each write evaluates the employee after it commits.
  */
 class ClientPostingService
 {
     use AuthUserTrait;
     use EntityManagerHelperTrait;
+    use EvaluateAfterWriteTrait;
     use WfoClockTrait;
 
     public const HISTORY_ENTITY = 'client_posting';
@@ -109,7 +111,7 @@ class ClientPostingService
         $to = $to === null ? null : new DateTime($to->format('Y-m-d'));
         $this->assertToNotBeforeFrom($from, $to);
 
-        return $this->getWfoEmployeeLock()->run(
+        $posting = $this->getWfoEmployeeLock()->run(
             $empNumber,
             function () use ($dao, $employee, $from, $to, $clientName, $note) {
                 if ($dao->getPostingsOverlapping($employee->getEmpNumber(), $from, $to) !== []) {
@@ -128,6 +130,8 @@ class ClientPostingService
                 return $posting;
             }
         );
+        $this->evaluateAfterWrite([$empNumber]);
+        return $posting;
     }
 
     /**
@@ -154,6 +158,7 @@ class ClientPostingService
             $dao->savePosting($posting);
             $this->record($posting, WfoHistory::ACTION_UPDATE, $old, $this->getSnapshot($posting));
         });
+        $this->evaluateAfterWrite([$empNumber]);
     }
 
     /**
@@ -179,18 +184,21 @@ class ClientPostingService
                 null
             );
         });
+        $this->evaluateAfterWrite([$empNumber]);
     }
 
     /**
-     * Deletes all or none
+     * Deletes all or none, then evaluates the employees once
      * @param int[] $ids
      * @throws ForbiddenException|RecordNotFoundException
      */
     public function deletePostings(array $ids): void
     {
+        $empNumbers = [];
         $this->beginTransaction();
         try {
             foreach ($ids as $id) {
+                $empNumbers[] = $this->getPosting($id)->getEmployee()->getEmpNumber();
                 $this->delete($id);
             }
             $this->commitTransaction();
@@ -198,6 +206,7 @@ class ClientPostingService
             $this->rollBackTransaction();
             throw $e;
         }
+        $this->evaluateAfterWrite(array_values(array_unique($empNumbers)));
     }
 
     private function assertNotOwnRecord(int $empNumber): void

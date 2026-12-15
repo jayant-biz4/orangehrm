@@ -38,6 +38,7 @@ use OrangeHRM\Wfo\Dao\WfoBulkAssignmentDao;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoLookupDao;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
+use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
@@ -47,12 +48,13 @@ use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
  * Fork patch (WFO)
  * Policy assignments (a null policy means Exempt). WfoHr only (data group apiv2_wfo_assignments); nobody may
  * change their own assignment. A change is made by adding a row with a later effective date; a row on the same
- * date replaces that row.
+ * date replaces that row. Each write evaluates the employee after it commits.
  */
 class AssignmentService
 {
     use AuthUserTrait;
     use EntityManagerHelperTrait;
+    use EvaluateAfterWriteTrait;
     use PolicyServiceTrait;
     use WfoClockTrait;
     use WfoRoleResolverTrait;
@@ -129,6 +131,21 @@ class AssignmentService
         DateTimeInterface $effectiveFrom,
         ?int $bulkAssignmentId = null
     ): WfoAssignment {
+        $assignment = $this->assignWithoutEvaluating($empNumber, $policyId, $effectiveFrom, $bulkAssignmentId);
+        $this->evaluateAfterWrite([$empNumber]);
+        return $assignment;
+    }
+
+    /**
+     * assign() for a caller that evaluates afterwards (bulk assignment: once, at the end)
+     * @throws ForbiddenException|InvalidParamException
+     */
+    private function assignWithoutEvaluating(
+        int $empNumber,
+        ?int $policyId,
+        DateTimeInterface $effectiveFrom,
+        ?int $bulkAssignmentId
+    ): WfoAssignment {
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(self::SELF_CHANGE_MESSAGE);
         }
@@ -189,12 +206,16 @@ class AssignmentService
         }
 
         $date = $this->getNewEmployeeStartDate($employee, $policy);
-        return $this->getWfoEmployeeLock()->run($empNumber, function () use ($employee, $policy, $date, $source) {
+        $assignment = $this->getWfoEmployeeLock()->run($empNumber, function () use ($employee, $policy, $date, $source) {
             if ($this->getWfoEmployeeSetupDao()->getAssignments($employee->getEmpNumber()) !== []) {
                 return null;
             }
             return $this->saveAssignment($employee, $policy, $date, null, $source);
         });
+        if ($assignment !== null) {
+            $this->evaluateAfterWrite([$empNumber]);
+        }
+        return $assignment;
     }
 
     /**
@@ -320,6 +341,7 @@ class AssignmentService
     /**
      * Assigns every current employee matching the filters, one by one. The caller's own record, employees the
      * assignment is invalid for and employees whose setup is locked by another request are skipped and reported.
+     * The assigned employees are evaluated once, at the end.
      * @param array<string, int> $filters keys from BULK_FILTERS
      * @return array{
      *     bulkAssignment: WfoBulkAssignment,
@@ -346,7 +368,7 @@ class AssignmentService
         $skipped = [];
         foreach ($empNumbers as $empNumber) {
             try {
-                $assigned[] = $this->assign($empNumber, $policyId, $effectiveFrom, $run->getId());
+                $assigned[] = $this->assignWithoutEvaluating($empNumber, $policyId, $effectiveFrom, $run->getId());
             } catch (ForbiddenException | WfoEmployeeLockedException $e) {
                 $skipped[] = [
                     'empNumber' => $empNumber,
@@ -366,6 +388,10 @@ class AssignmentService
         $run->setAssignedCount(count($assigned));
         $run->setSkippedCount(count($skipped));
         $this->getWfoBulkAssignmentDao()->saveBulkAssignment($run, $skipped);
+        $this->evaluateAfterWrite(array_map(
+            fn (WfoAssignment $assignment) => $assignment->getEmployee()->getEmpNumber(),
+            $assigned
+        ));
         return ['bulkAssignment' => $run, 'assigned' => $assigned, 'skipped' => $skipped];
     }
 

@@ -31,6 +31,7 @@ use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
 use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\ClientPostingServiceTrait;
+use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\ScheduleServiceTrait;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -52,6 +53,7 @@ class ScheduleUploadService
     use AuthUserTrait;
     use CacheTrait;
     use EntityManagerHelperTrait;
+    use EvaluateAfterWriteTrait;
     use AssignmentServiceTrait;
     use ScheduleServiceTrait;
     use ClientPostingServiceTrait;
@@ -162,7 +164,8 @@ class ScheduleUploadService
     }
 
     /**
-     * Checks every row again and saves the valid ones. With rows in error, saves only when $saveValidRows.
+     * Checks every row again and saves the valid ones. With rows in error, saves only when $saveValidRows. The
+     * employees of the saved rows are then evaluated once (the check before it evaluates nobody).
      * @return array{fileName: string, rows: array<int, array>}
      * @throws RecordNotFoundException when the upload expired or is another user's
      * @throws InvalidParamException when rows have errors and $saveValidRows is false
@@ -192,6 +195,14 @@ class ScheduleUploadService
             'saved' => $saved,
             'failed' => count($results) - $saved,
         ]);
+        $savedEmployeeIds = array_column(
+            array_filter($results, fn (array $row) => $row['saved']),
+            ScheduleUploadReader::COLUMN_EMPLOYEE_ID
+        );
+        $this->evaluateAfterWrite(array_map(
+            fn (Employee $employee) => $employee->getEmpNumber(),
+            array_values($this->getEmployees($savedEmployeeIds))
+        ));
         return ['fileName' => $upload['fileName'], 'rows' => $results];
     }
 

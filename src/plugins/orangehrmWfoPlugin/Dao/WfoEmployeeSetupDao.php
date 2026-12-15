@@ -27,6 +27,7 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\Module;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
+use OrangeHRM\Entity\WfoCorrection;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
@@ -316,5 +317,50 @@ class WfoEmployeeSetupDao extends BaseDao
     public function deletePosting(WfoClientPosting $posting): void
     {
         $this->remove($posting);
+    }
+
+    /**
+     * @return WfoCorrection[] newest first, within the dates when given
+     */
+    public function getCorrections(int $empNumber, ?DateTimeInterface $from, ?DateTimeInterface $to): array
+    {
+        $q = $this->createQueryBuilder(WfoCorrection::class, 'correction')
+            ->andWhere('correction.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->addOrderBy('correction.date', 'DESC');
+        if ($from !== null) {
+            $q->andWhere('correction.date >= :from')->setParameter('from', $from, Types::DATE_MUTABLE);
+        }
+        if ($to !== null) {
+            $q->andWhere('correction.date <= :to')->setParameter('to', $to, Types::DATE_MUTABLE);
+        }
+        return $q->getQuery()->execute();
+    }
+
+    public function getCorrectionOn(int $empNumber, DateTimeInterface $date): ?WfoCorrection
+    {
+        return $this->createQueryBuilder(WfoCorrection::class, 'correction')
+            ->andWhere('correction.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('correction.date = :date')
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    public function getCorrectionById(int $id): ?WfoCorrection
+    {
+        return $this->getRepository(WfoCorrection::class)->find($id);
+    }
+
+    public function saveCorrection(WfoCorrection $correction): WfoCorrection
+    {
+        $this->persist($correction);
+        return $correction;
+    }
+
+    public function deleteCorrection(WfoCorrection $correction): void
+    {
+        $this->remove($correction);
     }
 }

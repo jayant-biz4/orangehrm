@@ -32,6 +32,7 @@ use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 
@@ -44,6 +45,7 @@ class ScheduleService
 {
     use AuthUserTrait;
     use EntityManagerHelperTrait;
+    use EvaluateAfterWriteTrait;
     use PolicyServiceTrait;
     use WfoClockTrait;
 
@@ -112,7 +114,7 @@ class ScheduleService
             throw $this->invalidParam('effectiveFrom', 'A schedule must start on a Monday');
         }
 
-        return $this->getWfoEmployeeLock()->run($empNumber, function () use ($dao, $employee, $weekdays, $date) {
+        $schedule = $this->getWfoEmployeeLock()->run($empNumber, function () use ($dao, $employee, $weekdays, $date) {
             $this->assertValidWeekdays($employee->getEmpNumber(), $weekdays, $date);
             $schedule = $dao->getScheduleFrom($employee->getEmpNumber(), $date);
             $old = null;
@@ -141,6 +143,8 @@ class ScheduleService
             );
             return $schedule;
         });
+        $this->evaluateAfterWrite([$empNumber]);
+        return $schedule;
     }
 
     /**
