@@ -31,7 +31,6 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoHistory;
-use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
@@ -51,6 +50,11 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
      */
     private const SEEN = [12, 13, 14, 15, 16, 18, 20, 21, 24];
 
+    /**
+     * What the assignment rules give each employee (null = Exempt); an employee the rules decide nothing for is absent
+     */
+    private const EXPECTED = [15 => 1, 18 => 1, 20 => 1, 22 => null];
+
     private WfoNeedsSetupDao $dao;
 
     protected function setUp(): void
@@ -68,7 +72,6 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
             WfoClientPosting::class,
             WfoSchedule::class,
             WfoAssignment::class,
-            WfoJobTitleDefault::class,
             WfoPolicyVersion::class,
             WfoPolicy::class,
             WfoHistory::class,
@@ -82,12 +85,15 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
         parent::tearDown();
     }
 
-    private function rows(?string $reason = null, ?array $seen = self::SEEN): array
-    {
+    private function rows(
+        ?string $reason = null,
+        ?array $seen = self::SEEN,
+        array $expected = self::EXPECTED
+    ): array {
         $params = new WfoNeedsSetupSearchFilterParams();
         $params->setReason($reason);
         $rows = [];
-        foreach ($this->dao->getNeedsSetup($params, new DateTime('2026-12-12'), $seen) as $row) {
+        foreach ($this->dao->getNeedsSetup($params, new DateTime('2026-12-12'), $seen, $expected) as $row) {
             $rows[$row['empNumber']] = $row;
         }
         return $rows;
@@ -103,10 +109,10 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
             12 => ['NO_VALID_SCHEDULE'],
             13 => ['NO_VALID_SCHEDULE'],
             14 => ['INACTIVE_POLICY'],
-            15 => ['DIFFERS_FROM_JOB_TITLE_DEFAULT'],
+            15 => ['DIFFERS_FROM_RULES'],
             16 => ['NO_LOCATION'],
             17 => ['NOT_SEEN_ON_DEVICE'],
-            20 => ['DIFFERS_FROM_JOB_TITLE_DEFAULT'],
+            20 => ['DIFFERS_FROM_RULES'],
         ];
         $this->assertEqualsCanonicalizing(array_keys($expected), array_keys($rows));
         foreach ($expected as $empNumber => $reasons) {
@@ -180,7 +186,7 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
         $params = new WfoNeedsSetupSearchFilterParams();
         $this->assertEquals(
             [13, 15, 20, 10, 14, 16, 12, 23, 17],
-            array_column($this->dao->getNeedsSetup($params, new DateTime('2026-12-12'), self::SEEN), 'empNumber')
+            array_column($this->dao->getNeedsSetup($params, new DateTime('2026-12-12'), self::SEEN, self::EXPECTED), 'empNumber')
         );
     }
 
@@ -189,5 +195,38 @@ class WfoNeedsSetupDaoTest extends KernelTestCase
         $this->assertArrayNotHasKey(11, $this->rows('NO_POLICY'));
         $this->assertArrayHasKey(23, $this->rows('NO_POLICY'));
         $this->assertArrayNotHasKey(10, $this->rows('NO_POLICY'));
+    }
+
+    public function testSamePolicyAsTheRulesGiveIsNotListed(): void
+    {
+        // 18 has Standard and the rules give Standard
+        $this->assertArrayNotHasKey(18, $this->rows());
+        $this->assertArrayNotHasKey(18, $this->rows('DIFFERS_FROM_RULES'));
+    }
+
+    public function testRulesGivingNothingNeverDiffer(): void
+    {
+        // Nobody is in the map: the rules decide nothing for anyone
+        $this->assertSame([], $this->rows('DIFFERS_FROM_RULES', self::SEEN, []));
+    }
+
+    public function testExemptFromTheRulesIsAValueToCompare(): void
+    {
+        // 12 has Standard but the rules say Exempt; 20 is Exempt and the rules say Exempt
+        $rows = $this->rows('DIFFERS_FROM_RULES', self::SEEN, [12 => null, 20 => null]);
+        $this->assertEquals([12], array_keys($rows));
+    }
+
+    public function testFutureAssignmentIsComparedWithTheRules(): void
+    {
+        // 10 has only a future assignment (Standard)
+        $this->assertArrayHasKey(10, $this->rows('DIFFERS_FROM_RULES', self::SEEN, [10 => 3]));
+        $this->assertArrayNotHasKey(10, $this->rows('DIFFERS_FROM_RULES', self::SEEN, [10 => 1]));
+    }
+
+    public function testEmployeeWithoutAssignmentIsNotCompared(): void
+    {
+        // 23 has no assignment: NO_POLICY covers it
+        $this->assertEquals(['NO_POLICY'], $this->rows(null, self::SEEN, [23 => 1])[23]['reasons']);
     }
 }

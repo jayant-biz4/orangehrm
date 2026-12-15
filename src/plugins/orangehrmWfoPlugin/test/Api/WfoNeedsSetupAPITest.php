@@ -34,7 +34,7 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoHistory;
-use OrangeHRM\Entity\WfoJobTitleDefault;
+use OrangeHRM\Entity\WfoAssignmentRule;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
@@ -108,7 +108,7 @@ class WfoNeedsSetupAPITest extends KernelTestCase
             WfoClientPosting::class,
             WfoSchedule::class,
             WfoAssignment::class,
-            WfoJobTitleDefault::class,
+            WfoAssignmentRule::class,
             WfoPolicyVersion::class,
             WfoPolicy::class,
             WfoHistory::class,
@@ -152,6 +152,7 @@ class WfoNeedsSetupAPITest extends KernelTestCase
 
     public function testLimitZeroReturnsEverything(): void
     {
+        $this->addRule(1, 1, 'ONLY', [1]);
         [$data, $meta] = $this->getAll(['limit' => 0]);
         $this->assertCount(9, $data);
         $this->assertEquals(['total' => 9, 'presenceSourceActive' => true], $meta);
@@ -190,5 +191,68 @@ class WfoNeedsSetupAPITest extends KernelTestCase
         $this->assertArrayNotHasKey(17, $reasons);
         $this->assertEquals(['NO_VALID_SCHEDULE'], $reasons[10]);
         $this->assertFalse($meta['presenceSourceActive']);
+    }
+
+    private function addRule(int $sortOrder, ?int $policyId, string $mode, array $jobTitleIds): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_assignment_rule', [
+            'sort_order' => $sortOrder,
+            'policy_id' => $policyId,
+            'subunit_ids' => '[]',
+            'include_children' => 1,
+            'job_title_mode' => $mode,
+            'job_title_ids' => json_encode($jobTitleIds),
+            'location_ids' => '[]',
+            'emp_status_ids' => '[]',
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+    }
+
+    private function getDiffering(): array
+    {
+        [$data] = $this->getAll(['reason' => 'DIFFERS_FROM_RULES', 'limit' => 0]);
+        return array_column($data, 'empNumber');
+    }
+
+    public function testPolicyThatDiffersFromTheRulesIsListed(): void
+    {
+        // Engineers (title 1) -> Standard: 15 has Monthly flex, 20 is Exempt, 18 has Standard
+        $this->addRule(1, 1, 'ONLY', [1]);
+        $this->assertEqualsCanonicalizing([15, 20], $this->getDiffering());
+        [$data] = $this->getAll(['limit' => 0]);
+        $this->assertEquals(['DIFFERS_FROM_RULES'], $this->getReasons($data)[15]);
+    }
+
+    public function testRulesGivingNothingNeverDiffer(): void
+    {
+        // No rule matches anyone and no default policy is set
+        $this->addRule(1, 1, 'ONLY', [99]);
+        $this->assertSame([], $this->getDiffering());
+    }
+
+    public function testNoRulesAtAllNeverDiffer(): void
+    {
+        $this->assertSame([], $this->getDiffering());
+    }
+
+    public function testExemptRuleIsAValue(): void
+    {
+        // Engineers are Exempt: 20 matches, 15 and 18 differ
+        $this->addRule(1, null, 'ONLY', [1]);
+        $this->assertEqualsCanonicalizing([15, 18], $this->getDiffering());
+    }
+
+    public function testEveryoneElseDefaultPolicyDecidesWhenNoRuleMatches(): void
+    {
+        $this->getEntityManager()->getConnection()->insert('hs_hr_config', [
+            'name' => 'wfo.default_policy',
+            'value' => 'exempt',
+        ]);
+        // Everyone is Exempt by default: those with a policy differ, 20 and 22 do not
+        $differing = $this->getDiffering();
+        $this->assertContains(15, $differing);
+        $this->assertNotContains(20, $differing);
+        $this->assertNotContains(22, $differing);
+        $this->getEntityManager()->getConnection()->delete('hs_hr_config', ['name' => 'wfo.default_policy']);
     }
 }

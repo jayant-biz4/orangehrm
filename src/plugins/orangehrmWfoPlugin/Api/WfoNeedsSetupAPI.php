@@ -35,6 +35,7 @@ use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Wfo\Api\Model\WfoNeedsSetupModel;
 use OrangeHRM\Wfo\Dao\WfoNeedsSetupDao;
 use OrangeHRM\Wfo\Dto\WfoNeedsSetupSearchFilterParams;
+use OrangeHRM\Wfo\Traits\Service\AssignmentRuleServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
 
@@ -44,6 +45,7 @@ use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
  */
 class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
 {
+    use AssignmentRuleServiceTrait;
     use WfoClockTrait;
     use WfoSettingsServiceTrait;
 
@@ -74,7 +76,7 @@ class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
      *         required=false,
      *         @OA\Schema(
      *             type="string",
-     *             enum={"NO_POLICY", "NO_VALID_SCHEDULE", "INACTIVE_POLICY", "DIFFERS_FROM_JOB_TITLE_DEFAULT",
+     *             enum={"NO_POLICY", "NO_VALID_SCHEDULE", "INACTIVE_POLICY", "DIFFERS_FROM_RULES",
      *             "NO_LOCATION", "NOT_SEEN_ON_DEVICE"}
      *         )
      *     ),
@@ -119,7 +121,8 @@ class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
         $rows = $this->getWfoNeedsSetupDao()->getNeedsSetup(
             $filterParams,
             $this->getWfoClock()->today(),
-            $seenEmpNumbers
+            $seenEmpNumbers,
+            $this->getAssignmentRuleService()->getExpectedPolicyIds()
         );
         $total = count($rows);
         // Paging comes after the reason filter, so the total is the filtered count

@@ -316,8 +316,8 @@ langStrings:
     value: 'Inactive policy'
     unitId: reason_inactive_policy
   -
-    value: 'Differs from job title default'
-    unitId: reason_differs_from_job_title_default
+    value: 'Differs from assignment rules'
+    unitId: reason_differs_from_rules
   -
     value: 'No location'
     unitId: reason_no_location

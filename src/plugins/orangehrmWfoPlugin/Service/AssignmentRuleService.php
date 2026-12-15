@@ -126,6 +126,31 @@ class AssignmentRuleService
     }
 
     /**
+     * What the rules give every current employee, else the default policy setting, in bulk (rules, sub-units and
+     * employee facts are loaded once). An employee the rules decide nothing for is left out; a null policy id
+     * is Exempt.
+     *
+     * @return array<int, int|null> policy id by employee number
+     */
+    public function getExpectedPolicyIds(): array
+    {
+        $dao = $this->getWfoAssignmentRuleDao();
+        $rules = $dao->getRules();
+        $subunits = $dao->getSubunitBounds();
+        $default = $this->getPolicyService()->getDefaultPolicy();
+        $expected = [];
+        foreach ($dao->getEmployeeFacts() as $empNumber => $facts) {
+            $rule = $this->getAssignmentRuleMatcher()->match($rules, $facts, $subunits);
+            if ($rule === null && !$default['set']) {
+                continue;
+            }
+            $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
+            $expected[$empNumber] = $policy === null ? null : $policy->getId();
+        }
+        return $expected;
+    }
+
+    /**
      * What the rules give the employee, else the default policy setting. decided is false when no rule matches and
      * no default is set; a null policy that is decided means Exempt.
      *

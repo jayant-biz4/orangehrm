@@ -35,7 +35,7 @@ use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
  *         type="array",
  *         @OA\Items(
  *             type="string",
- *             enum={"NO_POLICY", "NO_VALID_SCHEDULE", "INACTIVE_POLICY", "DIFFERS_FROM_JOB_TITLE_DEFAULT",
+ *             enum={"NO_POLICY", "NO_VALID_SCHEDULE", "INACTIVE_POLICY", "DIFFERS_FROM_RULES",
  *             "NO_LOCATION", "NOT_SEEN_ON_DEVICE"}
  *         )
  *     ),

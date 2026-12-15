@@ -88,16 +88,12 @@ import usei18n from '@/core/util/composable/usei18n';
 import {APIService} from '@/core/util/services/api.service';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 
-const POLICY_REASONS = [
-  'NO_POLICY',
-  'INACTIVE_POLICY',
-  'DIFFERS_FROM_JOB_TITLE_DEFAULT',
-];
+const POLICY_REASONS = ['NO_POLICY', 'INACTIVE_POLICY', 'DIFFERS_FROM_RULES'];
 const REASONS = [
   'NO_POLICY',
   'NO_VALID_SCHEDULE',
   'INACTIVE_POLICY',
-  'DIFFERS_FROM_JOB_TITLE_DEFAULT',
+  'DIFFERS_FROM_RULES',
   'NO_LOCATION',
   'NOT_SEEN_ON_DEVICE',
 ];

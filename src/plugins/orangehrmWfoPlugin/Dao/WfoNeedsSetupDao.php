@@ -26,7 +26,6 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmpLocations;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
-use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
@@ -37,7 +36,7 @@ class WfoNeedsSetupDao extends BaseDao
     public const REASON_NO_POLICY = 'NO_POLICY';
     public const REASON_NO_VALID_SCHEDULE = 'NO_VALID_SCHEDULE';
     public const REASON_INACTIVE_POLICY = 'INACTIVE_POLICY';
-    public const REASON_DIFFERS_FROM_JOB_TITLE_DEFAULT = 'DIFFERS_FROM_JOB_TITLE_DEFAULT';
+    public const REASON_DIFFERS_FROM_RULES = 'DIFFERS_FROM_RULES';
     public const REASON_NO_LOCATION = 'NO_LOCATION';
     public const REASON_NOT_SEEN_ON_DEVICE = 'NOT_SEEN_ON_DEVICE';
 
@@ -45,7 +44,7 @@ class WfoNeedsSetupDao extends BaseDao
         self::REASON_NO_POLICY,
         self::REASON_NO_VALID_SCHEDULE,
         self::REASON_INACTIVE_POLICY,
-        self::REASON_DIFFERS_FROM_JOB_TITLE_DEFAULT,
+        self::REASON_DIFFERS_FROM_RULES,
         self::REASON_NO_LOCATION,
         self::REASON_NOT_SEEN_ON_DEVICE,
     ];
@@ -59,13 +58,16 @@ class WfoNeedsSetupDao extends BaseDao
      *
      * @param int[]|null $seenEmpNumbers employees seen by an office presence source; null when no presence source is
      *     active, so nobody is flagged as not seen
+     * @param array<int, int|null> $expectedPolicyIds the policy the assignment rules give each employee (null =
+     *     Exempt); an employee the rules decide nothing for is absent and never differs
      * @return array[] each: empNumber, name, employeeId, reasons (string[]), policyName (null when none or Exempt),
      *     exempt (bool), effectiveFrom (Y-m-d of that assignment, null when none)
      */
     public function getNeedsSetup(
         WfoNeedsSetupSearchFilterParams $filterParams,
         DateTimeInterface $today,
-        ?array $seenEmpNumbers
+        ?array $seenEmpNumbers,
+        array $expectedPolicyIds
     ): array {
         $todayYmd = $today->format('Y-m-d');
         $assignments = $this->getDatedRowsByKey(WfoAssignment::class, 'employee', ['IDENTITY(row.policy) AS policyId']);
@@ -76,7 +78,6 @@ class WfoNeedsSetupDao extends BaseDao
             ['row.scheduleType AS scheduleType', 'row.requiredDays AS requiredDays']
         );
         $policies = $this->getPolicies();
-        $jobTitleDefaults = $this->getJobTitleDefaultPolicyIds();
         $posted = array_flip($this->getPostedEmpNumbers($today));
         $located = array_flip($this->getEmpNumbersWithLocation());
         $seen = $seenEmpNumbers === null ? null : array_flip($seenEmpNumbers);
@@ -109,9 +110,9 @@ class WfoNeedsSetupDao extends BaseDao
                     $reasons[] = self::REASON_INACTIVE_POLICY;
                 }
             }
-            $default = $employee['jobTitleId'] === null ? null : ($jobTitleDefaults[$employee['jobTitleId']] ?? null);
-            if ($hasAssignment && $default !== null && $policyId !== $default) {
-                $reasons[] = self::REASON_DIFFERS_FROM_JOB_TITLE_DEFAULT;
+            if ($hasAssignment && array_key_exists($empNumber, $expectedPolicyIds)
+                && $policyId !== $expectedPolicyIds[$empNumber]) {
+                $reasons[] = self::REASON_DIFFERS_FROM_RULES;
             }
             if (!isset($located[$empNumber])) {
                 $reasons[] = self::REASON_NO_LOCATION;
@@ -156,7 +157,7 @@ class WfoNeedsSetupDao extends BaseDao
     }
 
     /**
-     * @return array[] each: empNumber, firstName, lastName, employeeId, jobTitleId (nullable)
+     * @return array[] each: empNumber, firstName, lastName, employeeId
      */
     private function getActiveEmployees(): array
     {
@@ -165,8 +166,7 @@ class WfoNeedsSetupDao extends BaseDao
                 'employee.empNumber AS empNumber',
                 'employee.firstName AS firstName',
                 'employee.lastName AS lastName',
-                'employee.employeeId AS employeeId',
-                'IDENTITY(employee.jobTitle) AS jobTitleId'
+                'employee.employeeId AS employeeId'
             )
             ->andWhere('employee.employeeTerminationRecord IS NULL')
             ->addOrderBy('employee.lastName', 'ASC')
@@ -176,7 +176,6 @@ class WfoNeedsSetupDao extends BaseDao
             ->getScalarResult();
         foreach ($rows as &$row) {
             $row['empNumber'] = (int)$row['empNumber'];
-            $row['jobTitleId'] = $row['jobTitleId'] === null ? null : (int)$row['jobTitleId'];
         }
         return $rows;
     }
@@ -220,22 +219,6 @@ class WfoNeedsSetupDao extends BaseDao
         $map = [];
         foreach ($rows as $row) {
             $map[(int)$row['id']] = ['active' => (bool)$row['active'], 'name' => $row['name']];
-        }
-        return $map;
-    }
-
-    /**
-     * @return array<int, int> default policy id keyed by job title id
-     */
-    private function getJobTitleDefaultPolicyIds(): array
-    {
-        $rows = $this->createQueryBuilder(WfoJobTitleDefault::class, 'jobTitleDefault')
-            ->select('IDENTITY(jobTitleDefault.jobTitle) AS jobTitleId', 'IDENTITY(jobTitleDefault.policy) AS policyId')
-            ->getQuery()
-            ->getScalarResult();
-        $map = [];
-        foreach ($rows as $row) {
-            $map[(int)$row['jobTitleId']] = (int)$row['policyId'];
         }
         return $map;
     }
