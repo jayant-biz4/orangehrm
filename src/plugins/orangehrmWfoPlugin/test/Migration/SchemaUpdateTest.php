@@ -245,7 +245,7 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            15,
+            17,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
@@ -254,6 +254,65 @@ class SchemaUpdateTest extends KernelTestCase
                 "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
             )
         );
+    }
+
+    public function testEvaluationTablesExist(): void
+    {
+        $this->apply();
+        $this->apply();
+        $schemaManager = $this->connection()->createSchemaManager();
+
+        $uniqueKeys = [
+            'ohrm_wfo_day_result' => ['emp_number', 'date'],
+            'ohrm_wfo_period_result' => ['emp_number', 'period_start'],
+            'ohrm_wfo_correction' => ['emp_number', 'date'],
+        ];
+        foreach (['ohrm_wfo_day_result', 'ohrm_wfo_period_result', 'ohrm_wfo_correction', 'ohrm_wfo_employment_gap'] as $table) {
+            $this->assertTrue($schemaManager->tablesExist([$table]), $table);
+            $employeeKey = null;
+            foreach ($schemaManager->listTableForeignKeys($table) as $foreignKey) {
+                if ($foreignKey->getLocalColumns() === ['emp_number']) {
+                    $employeeKey = $foreignKey;
+                }
+            }
+            $this->assertNotNull($employeeKey, "$table has no emp_number foreign key");
+            $this->assertEquals('CASCADE', $employeeKey->getOption('onDelete'), $table);
+        }
+        foreach ($uniqueKeys as $table => $columns) {
+            $found = false;
+            foreach ($schemaManager->listTableIndexes($table) as $index) {
+                $found = $found || ($index->isUnique() && !$index->isPrimary() && $index->getColumns() === $columns);
+            }
+            $this->assertTrue($found, "$table has no unique key on " . implode(', ', $columns));
+        }
+
+        $dayColumns = $schemaManager->listTableColumns('ohrm_wfo_day_result');
+        foreach (['location_id', 'subunit_id', 'job_title_id'] as $snapshot) {
+            $this->assertArrayHasKey($snapshot, $dayColumns);
+            foreach ($schemaManager->listTableForeignKeys('ohrm_wfo_day_result') as $foreignKey) {
+                $this->assertNotContains($snapshot, $foreignKey->getLocalColumns());
+            }
+        }
+        $indexed = array_map(
+            fn ($index) => $index->getColumns(),
+            array_values($schemaManager->listTableIndexes('ohrm_wfo_day_result'))
+        );
+        $this->assertContains(['date', 'status'], $indexed);
+        $this->assertContains(['date', 'location_id'], $indexed);
+
+        foreach (['apiv2_wfo_corrections', 'apiv2_wfo_evaluations'] as $dataGroup) {
+            $this->assertEquals(
+                1,
+                $this->countRows(
+                    'SELECT COUNT(*) FROM ohrm_user_role_data_group urdg'
+                    . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+                    . ' JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
+                    . " WHERE dg.name = :name AND ur.name = 'WfoHr'",
+                    ['name' => $dataGroup]
+                ),
+                $dataGroup
+            );
+        }
     }
 
     public function testUserForeignKeysSetNullOnDelete(): void

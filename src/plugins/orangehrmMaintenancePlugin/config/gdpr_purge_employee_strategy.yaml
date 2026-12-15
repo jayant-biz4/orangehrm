@@ -281,3 +281,27 @@ Entities:
       Destroy:
         match_by:
           - { match: employee }
+
+  WfoDayResult:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoPeriodResult:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoCorrection:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoEmploymentGap:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }

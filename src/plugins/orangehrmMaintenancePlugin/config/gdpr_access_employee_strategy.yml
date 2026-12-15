@@ -473,3 +473,45 @@ Entities :
           - {match: employee}
         parameters:
           - {field: "reason"}
+
+  WfoDayResult:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "date", class: 'FormatWithDate'}
+          - {field: "status"}
+          - {field: "reason"}
+          - {field: "presentSource"}
+          - {field: "deviceIn", class: 'FormatWithTime'}
+          - {field: "deviceOut", class: 'FormatWithTime'}
+
+  WfoPeriodResult:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "periodStart", class: 'FormatWithDate'}
+          - {field: "periodEnd", class: 'FormatWithDate'}
+          - {field: "status"}
+
+  WfoCorrection:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "date", class: 'FormatWithDate'}
+          - {field: "present"}
+          - {field: "reason"}
+
+  WfoEmploymentGap:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "terminatedOn", class: 'FormatWithDate'}
+          - {field: "reactivatedOn", class: 'FormatWithDate'}

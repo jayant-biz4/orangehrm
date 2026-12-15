@@ -62,6 +62,10 @@ class SchemaUpdate
     public const HISTORY_TABLE = 'ohrm_wfo_history';
     public const BULK_ASSIGNMENT_TABLE = 'ohrm_wfo_bulk_assignment';
     public const BULK_ASSIGNMENT_SKIP_TABLE = 'ohrm_wfo_bulk_assignment_skip';
+    public const CORRECTION_TABLE = 'ohrm_wfo_correction';
+    public const EMPLOYMENT_GAP_TABLE = 'ohrm_wfo_employment_gap';
+    public const DAY_RESULT_TABLE = 'ohrm_wfo_day_result';
+    public const PERIOD_RESULT_TABLE = 'ohrm_wfo_period_result';
 
     public const SETTINGS_EFFECTIVE_FROM = '1970-01-01';
     public const DEFAULT_SETTINGS = [
@@ -125,6 +129,10 @@ class SchemaUpdate
         $this->createModuleLogTable();
         $this->createHistoryTable();
         $this->createBulkAssignmentTables();
+        $this->createCorrectionTable();
+        $this->createEmploymentGapTable();
+        $this->createDayResultTable();
+        $this->createPeriodResultTable();
 
         $this->seedModule();
         $this->seedUserRoles();
@@ -360,6 +368,129 @@ class SchemaUpdate
                 'wfo_history_bulk_assignment_id',
                 'bulk_assignment_id',
                 self::BULK_ASSIGNMENT_TABLE,
+                'id',
+                'SET NULL'
+            ),
+        ]);
+    }
+
+    private function createCorrectionTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::CORRECTION_TABLE])) {
+            $table = $this->newTable(self::CORRECTION_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('date', Types::DATE_MUTABLE)
+                ->addColumn('present', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('reason', Types::STRING, ['Length' => 255]);
+            $table->addUniqueIndex(['emp_number', 'date'], 'wfo_correction_emp_date');
+            $this->createWithAuditColumns($table);
+        }
+        $this->addForeignKeys(self::CORRECTION_TABLE, array_merge(
+            [$this->employeeForeignKey('wfo_correction_emp_number')],
+            $this->auditForeignKeys('wfo_correction')
+        ));
+    }
+
+    private function createEmploymentGapTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::EMPLOYMENT_GAP_TABLE])) {
+            $table = $this->newTable(self::EMPLOYMENT_GAP_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('terminated_on', Types::DATE_MUTABLE)
+                // NULL = still terminated
+                ->addColumn('reactivated_on', Types::DATE_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->setPrimaryKey(['id']);
+            $table->addIndex(['emp_number'], 'wfo_employment_gap_emp_number');
+            $table->create();
+        }
+        $this->addForeignKeys(self::EMPLOYMENT_GAP_TABLE, [$this->employeeForeignKey('wfo_employment_gap_emp_number')]);
+    }
+
+    /**
+     * One row per expected or present day, written by the evaluation. The snapshot columns have no foreign key
+     */
+    private function createDayResultTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::DAY_RESULT_TABLE])) {
+            $table = $this->newTable(self::DAY_RESULT_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('date', Types::DATE_MUTABLE)
+                ->addColumn('policy_version_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('expected', Types::STRING, ['Length' => 16])
+                ->addColumn('makeup_named', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('status', Types::STRING, ['Length' => 16])
+                ->addColumn('reason', Types::STRING, ['Length' => 16, 'Notnull' => false, 'Default' => null])
+                ->addColumn('present_source', Types::STRING, ['Length' => 16, 'Notnull' => false, 'Default' => null])
+                ->addColumn('web_punch_only', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('device_in', Types::TIME_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('device_out', Types::TIME_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('makeup_day', Types::DATE_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('makeup_for', Types::DATE_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('window_end', Types::DATE_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('flag_no_approval', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('is_final', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('location_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('subunit_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('job_title_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // UTC
+                ->addColumn('evaluated_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id']);
+            $table->addUniqueIndex(['emp_number', 'date'], 'wfo_day_result_emp_date');
+            $table->addIndex(['date', 'status'], 'wfo_day_result_date_status');
+            $table->addIndex(['date', 'location_id'], 'wfo_day_result_date_location');
+            $table->create();
+        }
+        $this->addForeignKeys(self::DAY_RESULT_TABLE, [
+            $this->employeeForeignKey('wfo_day_result_emp_number'),
+            $this->foreignKey(
+                'wfo_day_result_policy_version_id',
+                'policy_version_id',
+                self::POLICY_VERSION_TABLE,
+                'id',
+                'SET NULL'
+            ),
+        ]);
+    }
+
+    /**
+     * One row per employee per period, written by the evaluation. The snapshot columns have no foreign key
+     */
+    private function createPeriodResultTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::PERIOD_RESULT_TABLE])) {
+            $table = $this->newTable(self::PERIOD_RESULT_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('period_start', Types::DATE_MUTABLE)
+                ->addColumn('period_end', Types::DATE_MUTABLE)
+                ->addColumn('policy_version_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('required', Types::INTEGER, ['Default' => 0])
+                ->addColumn('achieved', Types::INTEGER, ['Default' => 0])
+                ->addColumn('excused', Types::INTEGER, ['Default' => 0])
+                ->addColumn('made_up', Types::INTEGER, ['Default' => 0])
+                ->addColumn('open_misses', Types::INTEGER, ['Default' => 0])
+                ->addColumn('violations', Types::INTEGER, ['Default' => 0])
+                ->addColumn('no_approval_flags', Types::INTEGER, ['Default' => 0])
+                // BLOCK policies only
+                ->addColumn('coverage', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('pace', Types::STRING, ['Length' => 16, 'Notnull' => false, 'Default' => null])
+                ->addColumn('status', Types::STRING, ['Length' => 16])
+                ->addColumn('is_final', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('location_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('subunit_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('job_title_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // UTC
+                ->addColumn('evaluated_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id']);
+            $table->addUniqueIndex(['emp_number', 'period_start'], 'wfo_period_result_emp_period');
+            $table->addIndex(['period_start', 'status'], 'wfo_period_result_period_status');
+            $table->create();
+        }
+        $this->addForeignKeys(self::PERIOD_RESULT_TABLE, [
+            $this->employeeForeignKey('wfo_period_result_emp_number'),
+            $this->foreignKey(
+                'wfo_period_result_policy_version_id',
+                'policy_version_id',
+                self::POLICY_VERSION_TABLE,
                 'id',
                 'SET NULL'
             ),

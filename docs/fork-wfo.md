@@ -33,6 +33,10 @@ All tables are prefixed `ohrm_wfo_`. Rules:
 | `ohrm_wfo_client_posting` | emp, `from_date`, `to_date` (NULL = open), `client_name`, `note`, audit |
 | `ohrm_wfo_module_log` | `status`, `changed_at` (UTC) |
 | `ohrm_wfo_history` | `entity`, `entity_id`, emp (NULL), `action`, `old_value`/`new_value` (JSON), `user_id`, `created_at` |
+| `ohrm_wfo_day_result` | emp, `date`, `policy_version_id` (SET NULL), `expected`, `status`, `reason`, `present_source`, `web_punch_only`, `device_in`/`device_out`, make-up and window dates, `flag_no_approval`, `is_final`, snapshots (no FK), `evaluated_at`. Unique (emp, `date`); indexes (`date`, `status`), (`date`, `location_id`) |
+| `ohrm_wfo_period_result` | emp, `period_start`, `period_end`, `policy_version_id` (SET NULL), counts (`required`, `achieved`, `excused`, `made_up`, `open_misses`, `violations`, `no_approval_flags`), `coverage`, `pace`, `status`, `is_final`, snapshots (no FK), `evaluated_at`. Unique (emp, `period_start`) |
+| `ohrm_wfo_correction` | emp, `date`, `present`, `reason`, audit. Unique (emp, `date`) |
+| `ohrm_wfo_employment_gap` | emp, `terminated_on`, `reactivated_on` (NULL = still terminated) |
 
 Policy FKs are RESTRICT: a policy in use is deactivated, not deleted (SET NULL on an assignment would
 silently make the employee Exempt).
@@ -140,7 +144,8 @@ The last HR rule cannot be removed. Roles are computed per request, never assign
 Restore the code first, then (FK-safe order):
 
 ```sql
-DROP TABLE IF EXISTS ohrm_wfo_history, ohrm_wfo_bulk_assignment_skip, ohrm_wfo_bulk_assignment,
+DROP TABLE IF EXISTS ohrm_wfo_day_result, ohrm_wfo_period_result, ohrm_wfo_correction,
+  ohrm_wfo_employment_gap, ohrm_wfo_history, ohrm_wfo_bulk_assignment_skip, ohrm_wfo_bulk_assignment,
   ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
   ohrm_wfo_assignment, ohrm_wfo_job_title_default, ohrm_wfo_policy_version, ohrm_wfo_policy,
   ohrm_wfo_role_rule, ohrm_wfo_setting;

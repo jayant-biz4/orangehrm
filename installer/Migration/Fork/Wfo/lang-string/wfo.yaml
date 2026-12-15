@@ -399,3 +399,33 @@ langStrings:
   -
     value: 'No office presence source is active, so nobody is flagged as not seen in the office. Switch on the module of a chosen source, or choose another source in WFO Settings.'
     unitId: no_presence_source_banner
+  -
+    value: 'Attended'
+    unitId: status_attended
+  -
+    value: 'Attended (manual)'
+    unitId: status_attended_manual
+  -
+    value: 'Excused'
+    unitId: status_excused
+  -
+    value: 'Excused (leave pending)'
+    unitId: status_excused_pending
+  -
+    value: 'Missed, make-up pending'
+    unitId: status_missed_open
+  -
+    value: 'Made up'
+    unitId: status_made_up
+  -
+    value: 'Violation'
+    unitId: status_violation
+  -
+    value: 'Not evaluated'
+    unitId: status_not_evaluated
+  -
+    value: 'Extra office day'
+    unitId: status_extra
+  -
+    value: 'Not yet'
+    unitId: status_not_yet
