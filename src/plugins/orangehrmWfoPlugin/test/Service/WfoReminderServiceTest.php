@@ -93,6 +93,41 @@ class WfoReminderServiceTest extends KernelTestCase
         $this->assertSame([['asha@example.com'], ['esha@example.com']], array_column($mails, 'to'));
         $this->assertStringContainsString('5 Jan 2027', $mails[0]['body']);
         $this->assertStringContainsString('15 Jan 2027', $mails[0]['body']);
+        $this->assertStringContainsString('(3 day(s) left)', $mails[0]['body']);
+        $this->assertStringContainsString('(0 day(s) left)', $mails[1]['body']);
+    }
+
+    public function testFailedQueueIsRetriedOnTheNextRun(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $setProcessor = fn (string $class) => $connection->executeStatement(
+            "UPDATE ohrm_email_processor SET class_name = ?
+             WHERE email_id IN (SELECT id FROM ohrm_email WHERE name LIKE 'wfo.%')",
+            [$class]
+        );
+        $setProcessor('OrangeHRM\\Wfo\\Mail\\Missing');
+        try {
+            $this->assertSame(0, (new WfoReminderService())->sendReminders());
+            $this->assertSame([], $this->reminders());
+            $this->assertSame([], WfoExceptionMailTest::queued($this));
+        } finally {
+            $setProcessor('OrangeHRM\\Wfo\\Mail\\WfoMailProcessor');
+        }
+
+        $this->assertSame(2, (new WfoReminderService())->sendReminders());
+        $this->assertEquals([[1, '2027-01-05'], [5, '2027-01-07']], $this->reminders());
+        $this->assertCount(2, WfoExceptionMailTest::queued($this));
+    }
+
+    public function testNoWorkEmailIsNeitherCountedNorRecorded(): void
+    {
+        $this->getEntityManager()->getConnection()
+            ->update('hs_hr_employee', ['emp_work_email' => null], ['emp_number' => 1]);
+
+        $this->assertSame(1, (new WfoReminderService())->sendReminders());
+
+        $this->assertEquals([[5, '2027-01-07']], $this->reminders());
+        $this->assertSame([['esha@example.com']], array_column(WfoExceptionMailTest::queued($this), 'to'));
     }
 
     public function testNoMailConfiguredSendsAndRecordsNothing(): void

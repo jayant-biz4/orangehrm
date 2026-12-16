@@ -24,6 +24,7 @@ use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Wfo\Service\EvaluationServiceTest;
 use OrangeHRM\Wfo\Command\WfoEvaluateCommand;
 use OrangeHRM\Wfo\Service\WfoReminderService;
+use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -116,6 +117,23 @@ class WfoEvaluateCommandTest extends KernelTestCase
 
         $this->assertSame(0, $tester->execute([]));
         $this->assertSame(['reminders', 'send'], $calls);
+    }
+
+    public function testQueueIsSentEvenWhenRemindersFail(): void
+    {
+        $this->setWfoModuleStatus(1);
+        $reminderService = $this->getMockBuilder(WfoReminderService::class)->onlyMethods(['sendReminders'])->getMock();
+        $reminderService->expects($this->once())->method('sendReminders')
+            ->willThrowException(new RuntimeException('database gone'));
+        $queueService = $this->getMockBuilder(EmailQueueService::class)->onlyMethods(['sendAllPendingMails'])->getMock();
+        $queueService->expects($this->once())->method('sendAllPendingMails');
+        $command = new WfoEvaluateCommand();
+        $command->setWfoReminderService($reminderService);
+        $command->setEmailQueueService($queueService);
+        $tester = new CommandTester($command);
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertStringContainsString('Make-up reminders failed: database gone', $tester->getDisplay());
     }
 
     public function testOneEmployee(): void

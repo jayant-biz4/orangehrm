@@ -30,7 +30,8 @@ use Throwable;
 /**
  * Fork patch (WFO)
  * Queues the WFO emails (plan ruling 5) through EmailService, which does nothing when mail isn't configured.
- * Call it after the write has committed: a failure to queue is logged, never thrown, so the write stands.
+ * Call it after the write has committed: a failure to queue is logged, never thrown, so the write stands. Each
+ * queue* method returns whether the email was queued (false when mail isn't configured or queueing failed).
  */
 class WfoMailer
 {
@@ -61,9 +62,9 @@ class WfoMailer
     /**
      * FR-10.1: to WFO HR, without the person who acted
      */
-    public function queueExceptionSubmitted(WfoException $exception, ?int $performerEmpNumber): void
+    public function queueExceptionSubmitted(WfoException $exception, ?int $performerEmpNumber): bool
     {
-        $this->queue(self::EXCEPTION_SUBMITTED, WfoMailProcessor::RECIPIENT_HR, fn () => new WfoMailEvent(
+        return $this->queue(self::EXCEPTION_SUBMITTED, WfoMailProcessor::RECIPIENT_HR, fn () => new WfoMailEvent(
             $exception->getEmployee(),
             $exception->getDate(),
             $this->findEmployee($performerEmpNumber),
@@ -80,9 +81,9 @@ class WfoMailer
     /**
      * FR-10.2: to the employee, when HR approves, rejects or cancels
      */
-    public function queueExceptionDecided(WfoException $exception, ?int $performerEmpNumber): void
+    public function queueExceptionDecided(WfoException $exception, ?int $performerEmpNumber): bool
     {
-        $this->queue(self::EXCEPTION_DECIDED, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
+        return $this->queue(self::EXCEPTION_DECIDED, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
             $exception->getEmployee(),
             $exception->getDate(),
             $this->findEmployee($performerEmpNumber),
@@ -104,8 +105,8 @@ class WfoMailer
         DateTimeInterface $missDate,
         DateTimeInterface $windowEnd,
         int $daysLeft
-    ): void {
-        $this->queue(self::MAKEUP_REMINDER, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
+    ): bool {
+        return $this->queue(self::MAKEUP_REMINDER, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
             $employee,
             $missDate,
             null,
@@ -116,15 +117,17 @@ class WfoMailer
     /**
      * @param callable(): WfoMailEvent $event built only when mail is configured
      */
-    private function queue(string $emailName, string $recipientRole, callable $event): void
+    private function queue(string $emailName, string $recipientRole, callable $event): bool
     {
         try {
             if (!$this->getEmailService()->isConfigSet()) {
-                return;
+                return false;
             }
             $this->getEmailService()->queueEmailNotifications($emailName, [$recipientRole], '', $event());
+            return true;
         } catch (Throwable $e) {
             $this->logFailure($emailName, $e);
+            return false;
         }
     }
 

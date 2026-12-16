@@ -20,21 +20,26 @@
 namespace OrangeHRM\Wfo\Service;
 
 use DateTimeImmutable;
+use DateTimeZone;
+use OrangeHRM\Core\Traits\LoggerTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Wfo\Dao\WfoResultDao;
 use OrangeHRM\Wfo\Mail\WfoMailer;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use Throwable;
 
 /**
  * Fork patch (WFO)
  * Make-up reminders (FR-10.3, plan ruling 5), run by the nightly command after the evaluation: one email per
  * final MISSED_OPEN miss whose window ends within REMINDER_DAYS days (today included), once per miss
- * (ohrm_wfo_reminder). Nothing is sent or recorded while mail isn't configured, so a later run still reminds.
+ * (ohrm_wfo_reminder, recorded in the same transaction as the queued email). Nothing is sent or recorded while
+ * mail isn't configured or the employee has no work email, so a later run still reminds.
  */
 class WfoReminderService
 {
     use EntityManagerHelperTrait;
+    use LoggerTrait;
     use WfoClockTrait;
 
     public const REMINDER_DAYS = 3;
@@ -66,21 +71,65 @@ class WfoReminderService
             $today->modify('+' . self::REMINDER_DAYS . ' days')->format('Y-m-d')
         );
         $sentAt = $this->getWfoClock()->nowUtc()->format('Y-m-d H:i:s');
+        $timezone = new DateTimeZone(WfoClock::TIMEZONE);
         $count = 0;
         foreach ($misses as $miss) {
-            // recorded first: a reminder is never sent twice, even when queueing it fails (that is logged)
-            if (!$this->getWfoResultDao()->addReminder($miss['emp_number'], $miss['date'], $sentAt)) {
+            $employee = $this->getEntityManager()->find(Employee::class, $miss['emp_number']);
+            if ((string)$employee?->getWorkEmail() === '') {
+                // nothing to send; not recorded, so a work email added later still gets the reminder
                 continue;
             }
-            $windowEnd = new DateTimeImmutable($miss['window_end']);
-            $this->getWfoMailer()->queueMakeupReminder(
-                $this->getReference(Employee::class, $miss['emp_number']),
-                new DateTimeImmutable($miss['date']),
-                $windowEnd,
-                (int)$today->diff($windowEnd)->days
-            );
-            $count++;
+            $windowEnd = new DateTimeImmutable($miss['window_end'], $timezone);
+            if ($this->remind($employee, $miss, $sentAt, $windowEnd, (int)$today->diff($windowEnd)->days)) {
+                $count++;
+            }
         }
         return $count;
+    }
+
+    /**
+     * Records the reminder and queues it in one transaction: a reminder that could not be queued is rolled back, so
+     * the next run tries again (at least once), and one already recorded is skipped (at most once)
+     * @param array{emp_number: int, date: string, window_end: string} $miss
+     */
+    private function remind(
+        Employee $employee,
+        array $miss,
+        string $sentAt,
+        DateTimeImmutable $windowEnd,
+        int $daysLeft
+    ): bool {
+        $this->beginTransaction();
+        try {
+            $queued = $this->getWfoResultDao()->addReminder($miss['emp_number'], $miss['date'], $sentAt)
+                && $this->getWfoMailer()->queueMakeupReminder(
+                    $employee,
+                    new DateTimeImmutable($miss['date'], $windowEnd->getTimezone()),
+                    $windowEnd,
+                    $daysLeft
+                );
+            if ($queued) {
+                $this->commitTransaction();
+                return true;
+            }
+            $this->rollBack();
+        } catch (Throwable $e) {
+            $this->rollBack();
+            $this->getLogger()->warning('WFO make-up reminder failed', [
+                'empNumber' => $miss['emp_number'],
+                'date' => $miss['date'],
+                'error' => $e->getMessage(),
+            ]);
+        }
+        return false;
+    }
+
+    /**
+     * Also forgets entities the failed attempt may have left managed (a queued mail whose row is rolled back)
+     */
+    private function rollBack(): void
+    {
+        $this->rollBackTransaction();
+        $this->getEntityManager()->clear();
     }
 }

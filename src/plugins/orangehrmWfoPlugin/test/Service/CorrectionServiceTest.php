@@ -25,6 +25,7 @@ use OrangeHRM\Admin\Service\CompanyStructureService;
 use OrangeHRM\Admin\Service\UserService;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
+use OrangeHRM\Core\Service\ConfigService;
 use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Entity\WfoCorrection;
 use OrangeHRM\Entity\WfoHistory;
@@ -32,6 +33,7 @@ use OrangeHRM\Framework\Services;
 use OrangeHRM\Pim\Service\EmployeeService;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\Mock\MockAuthUser;
+use OrangeHRM\Tests\Util\Mock\MockCacheService;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Wfo\Service\CorrectionService;
 use OrangeHRM\Wfo\Service\EvaluationService;
@@ -83,6 +85,9 @@ class CorrectionServiceTest extends KernelTestCase
             Services::EMPLOYEE_SERVICE => new EmployeeService(),
             Services::COMPANY_STRUCTURE_SERVICE => new CompanyStructureService(),
             Services::USER_SERVICE => new UserService(),
+            // the WFO emails queued after a write (EmailService and the links)
+            Services::CONFIG_SERVICE => new ConfigService(),
+            Services::CACHE => MockCacheService::getCache(),
         ]);
     }
 

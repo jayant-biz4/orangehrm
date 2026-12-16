@@ -133,7 +133,8 @@ class WfoExceptionMailTest extends KernelTestCase
     }
 
     /**
-     * The test kernels lack the config and cache services that EmailService and the links need
+     * For kernels built without CorrectionServiceTest::actAs: the config and cache services that EmailService
+     * and the links need
      */
     public static function addMailServices(): void
     {
@@ -171,7 +172,6 @@ class WfoExceptionMailTest extends KernelTestCase
     private function actAs(int $empNumber): void
     {
         CorrectionServiceTest::actAs($this, $empNumber, ExceptionServiceTest::NOW_UTC);
-        self::addMailServices();
     }
 
     private function data(): array
@@ -204,6 +204,17 @@ class WfoExceptionMailTest extends KernelTestCase
         $this->assertStringContainsString('7 Jan 2027', $mail['body']);
         $this->assertStringContainsString('Doctor visit', $mail['body']);
         $this->assertStringContainsString('8 Jan 2027', $mail['body']);
+    }
+
+    public function testSubjectIsPlainText(): void
+    {
+        $this->getEntityManager()->getConnection()
+            ->update('hs_hr_employee', ['emp_lastname' => "D'Souza & Co"], ['emp_number' => self::EMPLOYEE]);
+        $this->getEntityManager()->clear();
+
+        $this->apply();
+
+        $this->assertStringContainsString("Cid D'Souza & Co", self::queued($this)[0]['subject']);
     }
 
     public function testSubmittedByHrSkipsTheActingHr(): void

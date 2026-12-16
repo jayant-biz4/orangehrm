@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Command;
 
 use OrangeHRM\Core\Service\EmailQueueService;
+use OrangeHRM\Core\Traits\LoggerTrait;
 use OrangeHRM\Framework\Console\Command;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Service\WfoEmploymentGapService;
@@ -28,6 +29,7 @@ use OrangeHRM\Wfo\Traits\Service\EvaluationServiceTrait;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 /**
  * Fork patch (WFO): the nightly evaluation (technical spec §5.3), scheduled at 23:30 India time. The full run then
@@ -36,6 +38,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 class WfoEvaluateCommand extends Command
 {
     use EvaluationServiceTrait;
+    use LoggerTrait;
 
     public const OPTION_EMP = 'emp';
 
@@ -122,10 +125,16 @@ class WfoEvaluateCommand extends Command
             : $this->getEvaluationService()->evaluate([(int)$emp]);
         $this->getIO()->success(sprintf('Evaluated %d employee(s)', $count));
         if ($emp === null) {
-            $reminders = $this->getWfoReminderService()->sendReminders();
-            $this->getIO()->note(sprintf('Queued %d make-up reminder(s)', $reminders));
-            // FR-10.5: no web request follows a cron run, so nothing else would send the queue
-            $this->getEmailQueueService()->sendAllPendingMails();
+            try {
+                $reminders = $this->getWfoReminderService()->sendReminders();
+                $this->getIO()->note(sprintf('Queued %d make-up reminder(s)', $reminders));
+            } catch (Throwable $e) {
+                $this->getLogger()->error('WFO make-up reminders failed', ['error' => $e->getMessage()]);
+                $this->getIO()->warning('Make-up reminders failed: ' . $e->getMessage());
+            } finally {
+                // FR-10.5: no web request follows a cron run, so nothing else would send the queue
+                $this->getEmailQueueService()->sendAllPendingMails();
+            }
         }
         return self::SUCCESS;
     }
