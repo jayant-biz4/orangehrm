@@ -343,3 +343,10 @@ wfo_view_settings:
   path: /wfo/viewWfoSettings
   controller: OrangeHRM\Wfo\Controller\WfoSettingsController::handle
   methods: [ GET ]
+
+apiv2_wfo_history:
+  path: /api/v2/wfo/history
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoHistoryAPI

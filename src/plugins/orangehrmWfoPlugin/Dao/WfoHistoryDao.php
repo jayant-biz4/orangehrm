@@ -19,10 +19,12 @@
 
 namespace OrangeHRM\Wfo\Dao;
 
+use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Wfo\Dto\WfoHistoryFilterParams;
 
 class WfoHistoryDao extends BaseDao
 {
@@ -32,5 +34,37 @@ class WfoHistoryDao extends BaseDao
         $history->setUser($userId === null ? null : $this->getReference(User::class, $userId));
         $this->persist($history);
         return $history;
+    }
+
+    /**
+     * The acting user and their employee are fetch-joined, so names cost no extra queries
+     *
+     * @return WfoHistory[]
+     */
+    public function getHistory(WfoHistoryFilterParams $filterParams): array
+    {
+        $q = $this->getHistoryQueryBuilder($filterParams);
+        $this->setSortingAndPaginationParams($q, $filterParams);
+        return $q->addOrderBy('history.id', $filterParams->getSortOrder())->getQuery()->execute();
+    }
+
+    public function getHistoryCount(WfoHistoryFilterParams $filterParams): int
+    {
+        return (int)$this->getHistoryQueryBuilder($filterParams)
+            ->select('COUNT(history.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function getHistoryQueryBuilder(WfoHistoryFilterParams $filterParams): QueryBuilder
+    {
+        return $this->createQueryBuilder(WfoHistory::class, 'history')
+            ->leftJoin('history.user', 'user')
+            ->leftJoin('user.employee', 'userEmployee')
+            ->addSelect('user', 'userEmployee')
+            ->andWhere('history.entity = :entity')
+            ->andWhere('history.entityId = :entityId')
+            ->setParameter('entity', $filterParams->getEntity())
+            ->setParameter('entityId', $filterParams->getEntityId());
     }
 }

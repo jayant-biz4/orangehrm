@@ -19,16 +19,23 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Wfo\Dao\WfoExceptionDao;
 use OrangeHRM\Wfo\Dao\WfoHistoryDao;
+use OrangeHRM\Wfo\Dto\WfoHistoryFilterParams;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 
 class WfoHistoryService
 {
     use AuthUserTrait;
     use WfoClockTrait;
+    use WfoRoleResolverTrait;
+
+    public const ENTITY_EXCEPTION = 'exception';
 
     private ?WfoHistoryDao $wfoHistoryDao = null;
 
@@ -58,6 +65,47 @@ class WfoHistoryService
         $history->setCreatedAt($this->getWfoClock()->nowUtc());
         $history->setBulkAssignmentId($bulkAssignmentId);
         $this->getWfoHistoryDao()->saveHistory($history, $empNumber, $this->getUserId());
+    }
+
+    /**
+     * @return WfoHistory[] newest first
+     * @throws RecordNotFoundException
+     */
+    public function getHistory(WfoHistoryFilterParams $filterParams): array
+    {
+        $this->assertCanRead($filterParams);
+        return $this->getWfoHistoryDao()->getHistory($filterParams);
+    }
+
+    /**
+     * @throws RecordNotFoundException
+     */
+    public function getHistoryCount(WfoHistoryFilterParams $filterParams): int
+    {
+        $this->assertCanRead($filterParams);
+        return $this->getWfoHistoryDao()->getHistoryCount($filterParams);
+    }
+
+    /**
+     * WfoHr and WfoViewer read any entity. Anyone else (ESS) reads only the history of their own exceptions;
+     * another's, or any other entity, is not found (no existence oracle).
+     * @throws RecordNotFoundException
+     */
+    private function assertCanRead(WfoHistoryFilterParams $filterParams): void
+    {
+        $userId = $this->getUserId();
+        $resolver = $this->getWfoRoleResolver();
+        if ($userId !== null && ($resolver->isHr($userId) || $resolver->isViewer($userId))) {
+            return;
+        }
+        $empNumber = $this->getAuthUser()->getEmpNumber();
+        if ($filterParams->getEntity() !== self::ENTITY_EXCEPTION || $empNumber === null) {
+            throw new RecordNotFoundException();
+        }
+        $exception = (new WfoExceptionDao())->getExceptionById($filterParams->getEntityId());
+        if ($exception === null || $exception->getEmployee()->getEmpNumber() !== $empNumber) {
+            throw new RecordNotFoundException();
+        }
     }
 
     /**

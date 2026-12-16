@@ -324,3 +324,17 @@ apiv2_wfo_exception_attachments:
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: false, delete: true } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_history:
+  description: 'API-v2 WFO - History'
+  api: OrangeHRM\Wfo\Api\WfoHistoryAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }

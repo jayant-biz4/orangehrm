@@ -371,7 +371,7 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            26,
+            27,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
