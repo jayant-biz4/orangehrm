@@ -84,7 +84,6 @@ const rule = (id: number, sortOrder: number, overrides: object = {}) => ({
   jobTitleMode: 'ANY',
   jobTitleIds: [],
   locationIds: [],
-  empStatusIds: [],
   matches: 0,
   ...overrides,
 });
@@ -274,6 +273,12 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
     expect(vm.lookupOptions.jobTitles).toEqual([
       {id: 7, label: 'CTO', subunitIds: []},
       {id: 8, label: 'Architect', subunitIds: [3]},
+    ]);
+    // Employment status is no longer a rule criterion
+    expect(Object.keys(vm.lookupOptions)).toEqual([
+      'subunits',
+      'jobTitles',
+      'locations',
     ]);
   });
 });

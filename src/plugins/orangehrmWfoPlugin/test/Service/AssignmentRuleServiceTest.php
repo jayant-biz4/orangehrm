@@ -104,7 +104,6 @@ class AssignmentRuleServiceTest extends KernelTestCase
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
             'jobTitleIds' => [],
             'locationIds' => [],
-            'empStatusIds' => [],
         ], $values);
     }
 
@@ -138,6 +137,17 @@ class AssignmentRuleServiceTest extends KernelTestCase
         }
     }
 
+    /**
+     * The employment-status column is kept for rollback only: rules no longer have the criterion
+     */
+    private function storedEmpStatusIds(int $ruleId): array
+    {
+        return json_decode((string)$this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT emp_status_ids FROM ohrm_wfo_assignment_rule WHERE id = ?',
+            [$ruleId]
+        ), true);
+    }
+
     private function historyCount(string $action): int
     {
         return count($this->getEntityManager()->getRepository(WfoHistory::class)
@@ -154,7 +164,6 @@ class AssignmentRuleServiceTest extends KernelTestCase
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_EXCEPT,
             'jobTitleIds' => ['1'],
             'locationIds' => ['2'],
-            'empStatusIds' => ['1'],
         ]));
 
         $this->getEntityManager()->clear();
@@ -167,7 +176,7 @@ class AssignmentRuleServiceTest extends KernelTestCase
         $this->assertSame(WfoAssignmentRule::JOB_TITLES_EXCEPT, $saved->getJobTitleMode());
         $this->assertSame([1], $saved->getJobTitleIds());
         $this->assertSame([2], $saved->getLocationIds());
-        $this->assertSame([1], $saved->getEmpStatusIds());
+        $this->assertSame([], $this->storedEmpStatusIds($saved->getId()));
         $this->assertEquals(1, $saved->getCreatedBy()->getId());
         $this->assertEquals(2, $this->historyCount(WfoHistory::ACTION_CREATE));
     }
@@ -186,10 +195,6 @@ class AssignmentRuleServiceTest extends KernelTestCase
         // every id must exist
         $this->assertInvalid('subunitIds', fn () => $this->service->createRule($this->values(['subunitIds' => [99]])));
         $this->assertInvalid('locationIds', fn () => $this->service->createRule($this->values(['locationIds' => [9]])));
-        $this->assertInvalid(
-            'empStatusIds',
-            fn () => $this->service->createRule($this->values(['empStatusIds' => [9]]))
-        );
         $this->assertInvalid('jobTitleIds', fn () => $this->service->createRule($this->values([
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
             'jobTitleIds' => [99],

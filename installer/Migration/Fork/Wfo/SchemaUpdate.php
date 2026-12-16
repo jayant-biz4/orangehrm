@@ -155,6 +155,7 @@ class SchemaUpdate
         $this->seedConfig();
         $this->seedPolicies();
         $this->convertJobTitleDefaultsToRules();
+        $this->clearEmploymentStatusFromRules();
         $this->invalidateCachedMenuItems();
     }
 
@@ -1086,6 +1087,18 @@ class SchemaUpdate
                 ['name' => self::CONFIG_ASSIGNMENT_RULES_MIGRATED, 'value' => '1']
             );
         });
+    }
+
+    /**
+     * Employment status is no longer a rule criterion: rules match current employees whatever their status. Nothing
+     * writes the column any more, so clearing it on every apply is the same as clearing it once. The column is kept
+     * for rollback.
+     */
+    private function clearEmploymentStatusFromRules(): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE ' . self::ASSIGNMENT_RULE_TABLE . " SET emp_status_ids = '[]' WHERE JSON_LENGTH(emp_status_ids) > 0"
+        );
     }
 
     /**

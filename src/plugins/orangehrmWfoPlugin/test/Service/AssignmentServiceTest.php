@@ -127,31 +127,33 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals(1, $this->historyCount(AssignmentService::HISTORY_ENTITY, WfoHistory::ACTION_UPDATE));
     }
 
-    public function testBulkAssignSkipsOwnRecordAndPastEmployees(): void
+    /**
+     * @param array<int, ?int> $policies policy id (null = Exempt) by employee number
+     */
+    private function assignByRules(array $policies, string $date, ?AssignmentService $service = null): array
     {
-        $result = (new AssignmentService())->assignBulk(['subunitIds' => [2]], 1, new DateTime('2026-12-14'));
+        $choices = array_map(fn (?int $policyId) => ['policyId' => $policyId, 'ruleId' => null], $policies);
+        return ($service ?? new AssignmentService())->assignByRules($choices, new DateTime($date), []);
+    }
+
+    public function testRunByRulesSkipsOwnRecord(): void
+    {
+        $result = $this->assignByRules([1 => 1, 2 => 1], '2026-12-14');
         $this->assertEquals([2], array_map(fn ($a) => $a->getEmployee()->getEmpNumber(), $result['assigned']));
         $this->assertEquals(1, $result['skipped'][0]['empNumber']);
         $this->assertEquals('Hema Ops', $result['skipped'][0]['name']);
         $this->assertCount(1, $result['skipped']);
-
-        // Engineering and its child Platform; employee 6 is terminated
-        $result = (new AssignmentService())->assignBulk(['subunitIds' => [3]], 2, new DateTime('2026-12-21'));
-        $assigned = array_map(fn ($a) => $a->getEmployee()->getEmpNumber(), $result['assigned']);
-        sort($assigned);
-        $this->assertEquals([3, 4, 5, 7], $assigned);
-        $this->assertEquals([], $result['skipped']);
     }
 
-    public function testBulkRunIsRecordedWithItsFiltersAndSkips(): void
+    public function testRunByRulesIsRecordedWithItsSkips(): void
     {
-        $result = (new AssignmentService())->assignBulk(['subunitIds' => [2]], 1, new DateTime('2026-12-14'));
+        $result = $this->assignByRules([1 => 1, 2 => 1], '2026-12-14');
         $run = $result['bulkAssignment'];
         $this->getEntityManager()->clear();
         $run = $this->getEntityManager()->find(WfoBulkAssignment::class, $run->getId());
 
-        $this->assertEquals(['subunitIds' => [['id' => 2, 'name' => 'HR']]], $run->getFilters());
-        $this->assertEquals(1, $run->getPolicy()->getId());
+        $this->assertEquals(AssignmentService::ASSIGNMENT_RULES_FILTERS, $run->getFilters());
+        $this->assertNull($run->getPolicy());
         $this->assertEquals('2026-12-14', $run->getEffectiveFrom()->format('Y-m-d'));
         $this->assertEquals(1, $run->getAssignedCount());
         $this->assertEquals(1, $run->getSkippedCount());
@@ -174,25 +176,16 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertNull($history->getBulkAssignmentId());
     }
 
-    public function testBulkAssignTakesSeveralIdsPerFilter(): void
+    public function testRunByRulesReportsInvalidEmployees(): void
     {
-        // HR Operations or Platform: one employee each
-        $result = (new AssignmentService())->assignBulk(['subunitIds' => [5, 4]], 2, new DateTime('2026-12-21'));
-        $assigned = array_map(fn ($a) => $a->getEmployee()->getEmpNumber(), $result['assigned']);
-        sort($assigned);
-        $this->assertEquals([2, 7], $assigned);
-    }
-
-    public function testBulkAssignReportsInvalidEmployees(): void
-    {
-        // a Tuesday: employees with an assignment are skipped, the others take it as their first
-        $result = (new AssignmentService())->assignBulk(['jobTitleIds' => [1]], 1, new DateTime('2026-12-15'));
+        // a Tuesday: an employee with an assignment is skipped
+        $result = $this->assignByRules([4 => 1], '2026-12-15');
         $this->assertEquals([], $result['assigned']);
         $this->assertEquals(4, $result['skipped'][0]['empNumber']);
         $this->assertNotEmpty($result['skipped'][0]['reason']);
     }
 
-    public function testBulkAssignSkipsLockedEmployee(): void
+    public function testRunByRulesSkipsLockedEmployee(): void
     {
         $lock = $this->getMockBuilder(WfoEmployeeLock::class)
             ->onlyMethods(['getTimeoutSeconds'])
@@ -206,7 +199,7 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $other = DriverManager::getConnection($this->getEntityManager()->getConnection()->getParams());
         try {
             $this->assertEquals(1, (int)$other->fetchOne("SELECT GET_LOCK('wfo_emp_7', 0)"));
-            $result = $service->assignBulk(['subunitIds' => [3]], 2, new DateTime('2026-12-21'));
+            $result = $this->assignByRules([3 => 2, 4 => 2, 5 => 2, 7 => 2], '2026-12-21', $service);
         } finally {
             $other->fetchOne("SELECT RELEASE_LOCK('wfo_emp_7')");
             $other->close();
@@ -217,14 +210,6 @@ class AssignmentServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals(
             [['empNumber' => 7, 'name' => 'Plain Engineer', 'reason' => WfoEmployeeLock::LOCK_FAILED_MESSAGE]],
             $result['skipped']
-        );
-    }
-
-    public function testBulkAssignInactivePolicyRefused(): void
-    {
-        $this->assertInvalid(
-            fn () => (new AssignmentService())->assignBulk(['subunitIds' => [3]], 3, new DateTime('2026-12-14')),
-            'policyId'
         );
     }
 

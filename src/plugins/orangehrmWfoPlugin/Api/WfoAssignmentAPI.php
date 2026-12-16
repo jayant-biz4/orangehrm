@@ -27,23 +27,21 @@ use OrangeHRM\Core\Api\V2\EndpointCollectionResult;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\NotImplementedException;
-use OrangeHRM\Core\Api\V2\Model\ArrayModel;
 use OrangeHRM\Core\Api\V2\ParameterBag;
 use OrangeHRM\Core\Api\V2\RequestParams;
 use OrangeHRM\Core\Api\V2\Validator\ParamRule;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
-use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Wfo\Api\Model\WfoAssignmentListModel;
 use OrangeHRM\Wfo\Api\Model\WfoAssignmentModel;
 use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
-use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 
 /**
  * Fork patch (WFO)
  * WfoHr only (data group apiv2_wfo_assignments). AssignmentService refuses changes to the caller's own record.
+ * Assigning many employees at once is done by the assignment rules (WfoAssignmentRuleApplyAPI).
  */
 class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
 {
@@ -52,7 +50,6 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
     public const PARAMETER_EMP_NUMBER = 'empNumber';
     public const PARAMETER_POLICY_ID = 'policyId';
     public const PARAMETER_EFFECTIVE_FROM = 'effectiveFrom';
-    public const PARAMETER_FILTERS = 'filters';
 
     /**
      * @OA\Get(
@@ -118,23 +115,14 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
      * @OA\Post(
      *     path="/api/v2/wfo/assignments",
      *     tags={"WFO/Assignments"},
-     *     summary="Assign a WFO policy to one employee, or in bulk to the current employees matching filters",
-     *     description="Send empNumber or filters, not both. policyId null means Exempt. effectiveFrom must start a period of the policy (an employee's first assignment may also start on the joined or go-live date). Your own record: 403 for one employee, skipped in bulk. Bulk records a run (GET /api/v2/wfo/bulk-assignments) and returns {bulkAssignmentId, assigned, skipped: [{empNumber, name, reason}]}.",
+     *     summary="Assign a WFO policy to one employee",
+     *     description="policyId null means Exempt. effectiveFrom must start a period of the policy (an employee's first assignment may also start on the joined or go-live date). Your own record: 403. To assign many employees, apply the assignment rules (POST /api/v2/wfo/assignment-rule-runs).",
      *     operationId="create-wfo-assignment",
      *     @OA\RequestBody(
      *         @OA\JsonContent(
      *             type="object",
-     *             required={"policyId", "effectiveFrom"},
+     *             required={"empNumber", "policyId", "effectiveFrom"},
      *             @OA\Property(property="empNumber", type="integer"),
-     *             @OA\Property(
-     *                 property="filters",
-     *                 type="object",
-     *                 description="Each list matches any of its ids; the lists combine with AND. Sub-units include those below them",
-     *                 @OA\Property(property="subunitIds", type="array", @OA\Items(type="integer")),
-     *                 @OA\Property(property="jobTitleIds", type="array", @OA\Items(type="integer")),
-     *                 @OA\Property(property="empStatusIds", type="array", @OA\Items(type="integer")),
-     *                 @OA\Property(property="locationIds", type="array", @OA\Items(type="integer"))
-     *             ),
      *             @OA\Property(property="policyId", type="integer", nullable=true),
      *             @OA\Property(property="effectiveFrom", type="string", format="date")
      *         )
@@ -161,40 +149,19 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
         if ($policyId === 0) {
             throw $this->invalidParam(self::PARAMETER_POLICY_ID, 'Send a policy id, or null for Exempt');
         }
-        $empNumber = $params->getIntOrNull($body, self::PARAMETER_EMP_NUMBER);
-        $filters = $params->getArrayOrNull($body, self::PARAMETER_FILTERS);
-        if (($empNumber === null) === ($filters === null)) {
-            throw $this->invalidParam(self::PARAMETER_EMP_NUMBER, 'Send either an employee or filters');
-        }
-        $effectiveFrom = $params->getDateTime($body, self::PARAMETER_EFFECTIVE_FROM);
-
-        if ($empNumber !== null) {
-            $assignment = $this->getAssignmentService()->assign($empNumber, $policyId, $effectiveFrom);
-            return new EndpointResourceResult(WfoAssignmentModel::class, $assignment);
-        }
-        $result = $this->getAssignmentService()->assignBulk($filters, $policyId, $effectiveFrom);
-        return new EndpointResourceResult(ArrayModel::class, [
-            'bulkAssignmentId' => $result['bulkAssignment']->getId(),
-            'assigned' => array_map(
-                fn (WfoAssignment $assignment) => (new WfoAssignmentModel($assignment))->toArray(),
-                $result['assigned']
-            ),
-            'skipped' => $result['skipped'],
-        ]);
+        $assignment = $this->getAssignmentService()->assign(
+            $params->getInt($body, self::PARAMETER_EMP_NUMBER),
+            $policyId,
+            $params->getDateTime($body, self::PARAMETER_EFFECTIVE_FROM)
+        );
+        return new EndpointResourceResult(WfoAssignmentModel::class, $assignment);
     }
 
     public function getValidationRuleForCreate(): ParamRuleCollection
     {
         $decorator = $this->getValidationDecorator();
         return new ParamRuleCollection(
-            $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))),
-            $decorator->notRequiredParamRule(
-                new ParamRule(
-                    self::PARAMETER_FILTERS,
-                    new Rule(Rules::ARRAY_TYPE),
-                    new Rule(Rules::CALLBACK, [fn ($filters) => $this->isValidFilters($filters)])
-                )
-            ),
+            $decorator->requiredParamRule(new ParamRule(self::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))),
             // null means Exempt; an empty string is validated (and refused), not read as null
             $decorator->notRequiredParamRule(
                 new ParamRule(self::PARAMETER_POLICY_ID, new Rule(Rules::POSITIVE)),
@@ -202,27 +169,6 @@ class WfoAssignmentAPI extends Endpoint implements CollectionEndpoint
             ),
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_EFFECTIVE_FROM, new Rule(Rules::API_DATE))),
         );
-    }
-
-    /**
-     * @param mixed $filters
-     */
-    private function isValidFilters($filters): bool
-    {
-        if (!is_array($filters)) {
-            return false;
-        }
-        foreach ($filters as $key => $ids) {
-            if (!in_array($key, AssignmentService::BULK_FILTERS, true) || !is_array($ids)) {
-                return false;
-            }
-            foreach ($ids as $id) {
-                if (!is_int($id) || $id < 1) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     private function invalidParam(string $key, string $message): InvalidParamException

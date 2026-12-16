@@ -33,7 +33,7 @@ final class AssignmentRuleMatcher
 {
     /**
      * @param WfoAssignmentRule[] $rules sorted by sortOrder
-     * @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[], empStatusId: ?int} $employee
+     * @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[]} $employee
      * @param array<int, array{lft:int, rgt:int}> $subunits by id
      */
     public function match(array $rules, array $employee, array $subunits): ?WfoAssignmentRule
@@ -42,7 +42,6 @@ final class AssignmentRuleMatcher
             if ($this->matchesSubunit($rule, $employee, $subunits)
                 && $this->matchesJobTitle($rule, $employee['jobTitleId'])
                 && $this->intersects($rule->getLocationIds(), $employee['locationIds'])
-                && $this->inList($rule->getEmpStatusIds(), $employee['empStatusId'])
             ) {
                 return $rule;
             }
@@ -96,13 +95,5 @@ final class AssignmentRuleMatcher
     private function intersects(array $ids, array $employeeIds): bool
     {
         return $ids === [] || array_intersect($employeeIds, $ids) !== [];
-    }
-
-    /**
-     * @param int[] $ids
-     */
-    private function inList(array $ids, ?int $id): bool
-    {
-        return $ids === [] || ($id !== null && in_array($id, $ids, true));
     }
 }

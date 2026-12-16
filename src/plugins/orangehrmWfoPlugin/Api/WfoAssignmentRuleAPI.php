@@ -54,13 +54,11 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_JOB_TITLE_MODE = 'jobTitleMode';
     public const PARAMETER_JOB_TITLE_IDS = 'jobTitleIds';
     public const PARAMETER_LOCATION_IDS = 'locationIds';
-    public const PARAMETER_EMP_STATUS_IDS = 'empStatusIds';
 
     private const ID_LIST_PARAMETERS = [
         self::PARAMETER_SUBUNIT_IDS,
         self::PARAMETER_JOB_TITLE_IDS,
         self::PARAMETER_LOCATION_IDS,
-        self::PARAMETER_EMP_STATUS_IDS,
     ];
 
     /**
@@ -125,8 +123,7 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
      *         @OA\Property(property="includeChildren", type="boolean", default=true),
      *         @OA\Property(property="jobTitleMode", type="string", enum={"ANY", "ONLY", "EXCEPT"}),
      *         @OA\Property(property="jobTitleIds", type="array", @OA\Items(type="integer")),
-     *         @OA\Property(property="locationIds", type="array", @OA\Items(type="integer")),
-     *         @OA\Property(property="empStatusIds", type="array", @OA\Items(type="integer"))
+     *         @OA\Property(property="locationIds", type="array", @OA\Items(type="integer"))
      *     )
      * )
      *

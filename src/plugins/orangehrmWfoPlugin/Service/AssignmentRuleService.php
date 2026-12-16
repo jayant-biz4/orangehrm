@@ -25,7 +25,6 @@ use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
-use OrangeHRM\Entity\EmploymentStatus;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\Location;
 use OrangeHRM\Entity\Subunit;
@@ -70,7 +69,6 @@ class AssignmentRuleService
         'subunitIds' => Subunit::class,
         'jobTitleIds' => JobTitle::class,
         'locationIds' => Location::class,
-        'empStatusIds' => EmploymentStatus::class,
     ];
 
     private ?WfoAssignmentRuleDao $wfoAssignmentRuleDao = null;
@@ -276,7 +274,7 @@ class AssignmentRuleService
      * Assigns what preview() lists, as one bulk run through AssignmentService (validation, lock, history), and
      * evaluates the assigned employees once, at the end. The employees preview() skips are skipped here too.
      *
-     * @return array see AssignmentService::assignBulk()
+     * @return array see AssignmentService::assignByRules()
      */
     public function apply(DateTimeInterface $from): array
     {
@@ -294,7 +292,7 @@ class AssignmentRuleService
     /**
      * Adds the rule last
      * @param array{policyId: ?int, subunitIds: int[], includeChildren: bool, jobTitleMode: string,
-     *     jobTitleIds: int[], locationIds: int[], empStatusIds: int[]} $values
+     *     jobTitleIds: int[], locationIds: int[]} $values
      * @throws InvalidParamException
      */
     public function createRule(array $values): WfoAssignmentRule
@@ -448,7 +446,6 @@ class AssignmentRuleService
         $rule->setJobTitleMode($mode);
         $rule->setJobTitleIds($lists['jobTitleIds']);
         $rule->setLocationIds($lists['locationIds']);
-        $rule->setEmpStatusIds($lists['empStatusIds']);
     }
 
     private function getSnapshot(WfoAssignmentRule $rule): array
@@ -461,7 +458,6 @@ class AssignmentRuleService
             'jobTitleMode' => $rule->getJobTitleMode(),
             'jobTitleIds' => $rule->getJobTitleIds(),
             'locationIds' => $rule->getLocationIds(),
-            'empStatusIds' => $rule->getEmpStatusIds(),
         ];
     }
 

@@ -44,7 +44,6 @@ use OrangeHRM\Entity\WfoAssignmentRule;
  *     @OA\Property(property="jobTitleMode", type="string", enum={"ANY", "ONLY", "EXCEPT"}),
  *     @OA\Property(property="jobTitleIds", type="array", @OA\Items(type="integer")),
  *     @OA\Property(property="locationIds", type="array", @OA\Items(type="integer")),
- *     @OA\Property(property="empStatusIds", type="array", @OA\Items(type="integer")),
  *     @OA\Property(property="matches", type="integer", description="Current employees this rule decides")
  * )
  */
@@ -75,7 +74,6 @@ class WfoAssignmentRuleModel implements Normalizable
             'jobTitleMode' => $this->rule->getJobTitleMode(),
             'jobTitleIds' => $this->rule->getJobTitleIds(),
             'locationIds' => $this->rule->getLocationIds(),
-            'empStatusIds' => $this->rule->getEmpStatusIds(),
             'matches' => $this->matches,
         ];
     }

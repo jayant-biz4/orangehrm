@@ -89,6 +89,7 @@ class WfoAssignmentRule
     private array $locationIds = [];
 
     /**
+     * Always []: employment status is no longer a criterion. Kept mapped for rollback (the column is NOT NULL).
      * @var int[]
      *
      * @ORM\Column(name="emp_status_ids", type="json")
@@ -192,23 +193,6 @@ class WfoAssignmentRule
     public function setLocationIds(array $locationIds): self
     {
         $this->locationIds = $locationIds;
-        return $this;
-    }
-
-    /**
-     * @return int[]
-     */
-    public function getEmpStatusIds(): array
-    {
-        return $this->empStatusIds;
-    }
-
-    /**
-     * @param int[] $empStatusIds
-     */
-    public function setEmpStatusIds(array $empStatusIds): self
-    {
-        $this->empStatusIds = $empStatusIds;
         return $this;
     }
 }

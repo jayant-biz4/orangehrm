@@ -221,7 +221,6 @@ export default {
       lookupOptions: {
         subunits: [],
         jobTitles: [],
-        employmentStatuses: [],
         locations: [],
       },
       // {rule} while the dialog is open; rule is null to add
@@ -282,7 +281,6 @@ export default {
           label: item.name,
           subunitIds: item.subunitIds,
         })),
-        employmentStatuses: options(lookups.employmentStatuses),
         locations: options(lookups.locations),
       };
     });

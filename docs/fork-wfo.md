@@ -37,7 +37,7 @@ All tables are prefixed `ohrm_wfo_`. Rules:
 | `ohrm_wfo_period_result` | emp, `period_start`, `period_end`, `policy_version_id` (SET NULL), counts (`required`, `achieved`, `excused`, `made_up`, `open_misses`, `violations`, `no_approval_flags`), `coverage`, `pace`, `status`, `is_final`, snapshots (no FK), `evaluated_at`. Unique (emp, `period_start`) |
 | `ohrm_wfo_correction` | emp, `date`, `present`, `reason`, audit. Unique (emp, `date`) |
 | `ohrm_wfo_employment_gap` | emp, `terminated_on`, `reactivated_on` (NULL = still terminated) |
-| `ohrm_wfo_assignment_rule` | `sort_order`, `policy_id` (NULL = Exempt, RESTRICT), `subunit_ids`, `include_children`, `job_title_mode` (`ANY`/`ONLY`/`EXCEPT`), `job_title_ids`, `location_ids`, `emp_status_ids` (JSON int lists; empty = any), audit |
+| `ohrm_wfo_assignment_rule` | `sort_order`, `policy_id` (NULL = Exempt, RESTRICT), `subunit_ids`, `include_children`, `job_title_mode` (`ANY`/`ONLY`/`EXCEPT`), `job_title_ids`, `location_ids` (JSON int lists; empty = any), `emp_status_ids` (no longer used: always `[]`, kept for rollback), audit |
 
 Policy FKs are RESTRICT: a policy in use is deactivated, not deleted (SET NULL on an assignment would
 silently make the employee Exempt).
@@ -124,8 +124,10 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   The template (`/wfo/export/schedule-template.xlsx`, WfoHr checked in the controller) has text-formatted
   columns and a Policy dropdown of the active policies and Exempt.
   Not yet: the block start column (block plans come later).
-- Bulk assign is one-time: each run is stored (`ohrm_wfo_bulk_assignment`, its skips, and
-  `ohrm_wfo_history.bulk_assignment_id`) and listed on Bulk Assignments; it is not a standing rule.
+- The one-time Bulk Assign form is gone: assignment rules plus Apply Rules replace it, and `POST
+  /api/v2/wfo/assignments` takes one employee only (no `filters`). Each rule apply is stored as a run
+  (`ohrm_wfo_bulk_assignment`, its skips, and `ohrm_wfo_history.bulk_assignment_id`) and listed under Previous
+  Runs on Bulk Assignments, with the runs of the former form, which stay viewable.
 - Office presence: Admin chooses the **office presence sources** on WFO Settings (`wfo.presence_sources`,
   JSON list of attendance source keys, default `["essl"]`; only sources marked office presence can be chosen,
   `PUT /settings` refuses others with 422 and keeps the list when `presenceSources` is left out). Needs
@@ -202,14 +204,19 @@ default policy. Admin and `WfoHr` can both edit rules and the default policy (AP
 `/api/v2/wfo/assignment-rules`, `/assignment-rules/order`, `/default-policy`).
 
 - Rules are ordered; **the first matching rule wins**. Table `ohrm_wfo_assignment_rule`.
-- A rule matches on sub-units (with children if `include_children`), job titles, locations and employment
-  statuses; an empty list means any. Job-title mode: `ANY` (titles ignored), `ONLY` (the employee's title is
+- A rule matches current (not terminated) employees on sub-units (with children if `include_children`), job
+  titles and locations; an empty list means any. Employment status is not a criterion (removed 2026-12-16:
+  `orangehrm:wfo:schema` clears `emp_status_ids` to `[]` on every rule; the column is kept for rollback, and
+  the API refuses `empStatusIds`). Job-title mode: `ANY` (titles ignored), `ONLY` (the employee's title is
   listed), `EXCEPT` (it is not listed; an employee with no job title matches `EXCEPT`, and an `ONLY` rule never
   matches no title). Locations: any of the employee's locations in the list matches.
 - No rule matches: the default policy ("Everyone else": a policy, Exempt, or not set) applies.
 - A policy named by a rule can't be deactivated or deleted. Job titles are validated against
   `ohrm_job_title`; a new or changed rule needs an active policy.
-- In the rule dialog, once sub-units are chosen, only job titles mapped to them are offered.
+- In the rule dialog, once sub-units are chosen, only job titles mapped to them are offered. Job titles are
+  picked by typing (a multi-select autocomplete with chips, oxd `type="autocomplete"` + `multiple`) among those
+  offered; titles already on the rule stay chosen even outside the sub-units. Sub-units stay a tree
+  multi-select.
 - **New hires** (Add Employee, PIM API, CSV import) get the first matching rule's policy, else the default,
   unless a `WfoHr` user picks one on Add Employee. History `source`: `rule` (with `ruleId`), `default` or
   `add_employee`.

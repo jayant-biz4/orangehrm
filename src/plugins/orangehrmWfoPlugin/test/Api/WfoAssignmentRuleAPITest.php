@@ -97,7 +97,6 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
             'jobTitleMode' => 'ANY',
             'jobTitleIds' => [],
             'locationIds' => [],
-            'empStatusIds' => [],
         ], $values);
     }
 
@@ -124,7 +123,6 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
             'jobTitleMode' => 'ANY',
             'jobTitleIds' => [],
             'locationIds' => [],
-            'empStatusIds' => [],
             'matches' => 3,
         ], $created);
 
@@ -202,13 +200,21 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
             'subunitIds' => null,
             'jobTitleIds' => null,
             'locationIds' => null,
-            'empStatusIds' => null,
         ]))->normalize();
         $this->assertSame([], $rule['subunitIds']);
         $this->assertSame([], $rule['jobTitleIds']);
         $this->assertSame([], $rule['locationIds']);
-        $this->assertSame([], $rule['empStatusIds']);
         $this->assertEquals(5, $rule['matches']);
+    }
+
+    public function testEmploymentStatusIsNoLongerACriterion(): void
+    {
+        $this->assertInvalidKeys(['empStatusIds'], fn () => $this->call(
+            WfoAssignmentRuleAPI::class,
+            'create',
+            [],
+            $this->body(['empStatusIds' => [1]])
+        ));
     }
 
     /**

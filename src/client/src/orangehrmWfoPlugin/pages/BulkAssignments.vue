@@ -26,7 +26,7 @@
       </oxd-text>
       <oxd-divider />
       <oxd-text tag="p" class="wfo-note">
-        {{ $t('wfo.bulk_one_time_note') }}
+        {{ $t('wfo.bulk_assignments_note') }}
       </oxd-text>
     </div>
     <br />
@@ -40,9 +40,7 @@
       </template>
     </assignment-rule-list>
     <br />
-    <bulk-assign :policy-options="policyOptions" @saved="runsKey++" />
-    <br />
-    <bulk-run-list :key="runsKey" @view="viewRunId = $event" />
+    <bulk-run-list @view="viewRunId = $event" />
     <bulk-run-detail
       v-if="viewRunId"
       :id="viewRunId"
@@ -55,7 +53,6 @@
 import {APIService} from '@/core/util/services/api.service';
 import {navigate} from '@/core/util/helper/navigation';
 import AssignmentRuleList from '@/orangehrmWfoPlugin/components/AssignmentRuleList';
-import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import BulkRunDetail from '@/orangehrmWfoPlugin/components/BulkRunDetail';
 import BulkRunList from '@/orangehrmWfoPlugin/components/BulkRunList';
 
@@ -63,7 +60,6 @@ export default {
   name: 'WfoBulkAssignments',
   components: {
     'assignment-rule-list': AssignmentRuleList,
-    'bulk-assign': BulkAssign,
     'bulk-run-list': BulkRunList,
     'bulk-run-detail': BulkRunDetail,
   },
@@ -72,8 +68,6 @@ export default {
     return {
       // {id, label} of the active policies
       policyOptions: [],
-      // Bumped to reload the runs after a bulk assign
-      runsKey: 0,
       viewRunId: null,
     };
   },

@@ -41,8 +41,7 @@ use OrangeHRM\Wfo\Dao\WfoLookupDao;
 /**
  * Fork patch (WFO)
  * Current employees for the WFO pickers, whatever the caller's PIM access. WfoHr, WfoViewer and Admin read (data
- * group apiv2_wfo_employees). The filters are the ones AssignmentService::assignBulk applies, so a count here is the
- * number of employees a bulk assignment with the same filters reaches.
+ * group apiv2_wfo_employees). The list filters match through WfoLookupDao::getCurrentEmpNumbersMatching().
  */
 class WfoEmployeeLookupAPI extends Endpoint implements CollectionEndpoint
 {

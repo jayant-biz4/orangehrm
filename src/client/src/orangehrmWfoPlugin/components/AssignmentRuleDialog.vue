@@ -66,8 +66,10 @@
         <div v-if="form.jobTitleMode !== 'ANY'" class="wfo-rule-job-titles">
           <oxd-input-field
             v-model="form.jobTitles"
-            type="multiselect"
-            :options="jobTitleOptions"
+            type="autocomplete"
+            :multiple="true"
+            :clear="false"
+            :create-options="searchJobTitles"
             :rules="rules.required"
             required
           />
@@ -81,24 +83,12 @@
         </div>
       </oxd-form-row>
       <oxd-form-row>
-        <oxd-grid :cols="2" class="orangehrm-full-width-grid">
-          <oxd-grid-item>
-            <oxd-input-field
-              v-model="form.locations"
-              type="multiselect"
-              :label="$t('admin.locations')"
-              :options="lookups.locations"
-            />
-          </oxd-grid-item>
-          <oxd-grid-item>
-            <oxd-input-field
-              v-model="form.empStatuses"
-              type="multiselect"
-              :label="$t('wfo.employment_statuses')"
-              :options="lookups.employmentStatuses"
-            />
-          </oxd-grid-item>
-        </oxd-grid>
+        <oxd-input-field
+          v-model="form.locations"
+          type="multiselect"
+          :label="$t('admin.locations')"
+          :options="lookups.locations"
+        />
       </oxd-form-row>
       <oxd-form-row>
         <oxd-input-field
@@ -140,7 +130,7 @@ import {EXEMPT, withExempt} from '@/orangehrmWfoPlugin/util/wfo';
 
 /**
  * Add or edit one assignment rule. An empty list means any; job titles are any, only these, or all
- * except these.
+ * except these. Rules match current employees whatever their employment status.
  */
 export default {
   name: 'WfoAssignmentRuleDialog',
@@ -153,7 +143,7 @@ export default {
       type: Object,
       default: null,
     },
-    // {subunits, jobTitles, employmentStatuses, locations} select options. Sub-units are in tree order with
+    // {subunits, jobTitles, locations} select options. Sub-units are in tree order with
     // their level; each job title has the subunitIds it is used in (none: every sub-unit)
     lookups: {
       type: Object,
@@ -194,7 +184,6 @@ export default {
         jobTitleMode: rule ? rule.jobTitleMode : 'ANY',
         jobTitles: pick(this.lookups.jobTitles, rule?.jobTitleIds),
         locations: pick(this.lookups.locations, rule?.locationIds),
-        empStatuses: pick(this.lookups.employmentStatuses, rule?.empStatusIds),
         policy: !rule
           ? null
           : rule.policy
@@ -252,6 +241,16 @@ export default {
       }
       return inScope;
     },
+    // Type-ahead for the job titles: the listed ones (see jobTitleOptions) whose name contains the
+    // text, without those already chosen
+    searchJobTitles(text) {
+      const term = text.trim().toLowerCase();
+      const chosen = new Set(this.form.jobTitles.map((option) => option.id));
+      return this.jobTitleOptions.filter(
+        (option) =>
+          !chosen.has(option.id) && option.label.toLowerCase().includes(term),
+      );
+    },
     setJobTitleMode(mode) {
       this.form.jobTitleMode = mode;
     },
@@ -266,7 +265,6 @@ export default {
         jobTitleIds:
           this.form.jobTitleMode === 'ANY' ? [] : ids(this.form.jobTitles),
         locationIds: ids(this.form.locations),
-        empStatusIds: ids(this.form.empStatuses),
       };
       this.isSaving = true;
       const request = this.rule

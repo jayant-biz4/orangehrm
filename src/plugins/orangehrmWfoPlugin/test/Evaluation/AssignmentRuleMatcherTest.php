@@ -48,8 +48,7 @@ class AssignmentRuleMatcherTest extends TestCase
             ->setIncludeChildren($values['includeChildren'] ?? true)
             ->setJobTitleMode($values['jobTitleMode'] ?? WfoAssignmentRule::JOB_TITLES_ANY)
             ->setJobTitleIds($values['jobTitleIds'] ?? [])
-            ->setLocationIds($values['locationIds'] ?? [])
-            ->setEmpStatusIds($values['empStatusIds'] ?? []);
+            ->setLocationIds($values['locationIds'] ?? []);
     }
 
     private function employee(array $values = []): array
@@ -60,7 +59,6 @@ class AssignmentRuleMatcherTest extends TestCase
             'subunitRgt' => $subunit['rgt'] ?? null,
             'jobTitleId' => $values['jobTitleId'] ?? null,
             'locationIds' => $values['locationIds'] ?? [],
-            'empStatusId' => $values['empStatusId'] ?? null,
         ];
     }
 
@@ -155,14 +153,6 @@ class AssignmentRuleMatcherTest extends TestCase
         $this->assertTrue($this->decides($rule, $this->employee(['locationIds' => [1, 3]])));
         $this->assertFalse($this->decides($rule, $this->employee(['locationIds' => [1, 2]])));
         $this->assertTrue($this->decides($this->rule(1), $this->employee(['locationIds' => [1, 2]])));
-    }
-
-    public function testEmploymentStatus(): void
-    {
-        $rule = $this->rule(1, ['empStatusIds' => [4]]);
-        $this->assertTrue($this->decides($rule, $this->employee(['empStatusId' => 4])));
-        $this->assertFalse($this->decides($rule, $this->employee(['empStatusId' => 1])));
-        $this->assertFalse($this->decides($rule, $this->employee()));
     }
 
     public function testAllCriteriaMustMatch(): void

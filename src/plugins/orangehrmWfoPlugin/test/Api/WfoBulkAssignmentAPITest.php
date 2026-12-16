@@ -22,9 +22,13 @@ namespace OrangeHRM\Tests\Wfo\Api;
 use DateTime;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Api\V2\Request;
+use OrangeHRM\Entity\User;
+use OrangeHRM\Entity\WfoBulkAssignment;
+use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Framework\Http\Request as HttpRequest;
 use OrangeHRM\Tests\Wfo\Service\AbstractWfoEmployeeSetupTestCase;
 use OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI;
+use OrangeHRM\Wfo\Dao\WfoBulkAssignmentDao;
 use OrangeHRM\Wfo\Service\AssignmentService;
 
 /**
@@ -38,40 +42,61 @@ class WfoBulkAssignmentAPITest extends AbstractWfoEmployeeSetupTestCase
         return new WfoBulkAssignmentAPI(new Request(new HttpRequest($query, [], $attributes)));
     }
 
+    /**
+     * A run of the bulk assign form, which assignment rules replaced: such runs stay viewable
+     */
+    private function manualRun(): WfoBulkAssignment
+    {
+        $run = new WfoBulkAssignment();
+        $run->setPolicy($this->getEntityManager()->getReference(WfoPolicy::class, 1));
+        $run->setEffectiveFrom(new DateTime('2026-12-14'));
+        $run->setFilters(['subunitIds' => [['id' => 2, 'name' => 'HR']]]);
+        $run->setAssignedCount(0);
+        $run->setSkippedCount(1);
+        $run->setCreatedBy($this->getEntityManager()->getReference(User::class, 1));
+        $run->setCreatedAt(new DateTime('2026-12-01 10:00:00'));
+        return (new WfoBulkAssignmentDao())->saveBulkAssignment(
+            $run,
+            [['empNumber' => 1, 'reason' => AssignmentService::SELF_CHANGE_MESSAGE]]
+        );
+    }
+
+    private function ruleRun(): WfoBulkAssignment
+    {
+        $choices = [1 => ['policyId' => 1, 'ruleId' => null], 2 => ['policyId' => 1, 'ruleId' => null]];
+        return (new AssignmentService())->assignByRules($choices, new DateTime('2026-12-14'), [])['bulkAssignment'];
+    }
+
     public function testListIsNewestFirstAndPaged(): void
     {
-        $first = (new AssignmentService())->assignBulk(['subunitIds' => [2]], 1, new DateTime('2026-12-14'));
-        $second = (new AssignmentService())->assignBulk(['subunitIds' => [5, 4]], null, new DateTime('2026-12-21'));
+        $first = $this->manualRun();
+        $second = $this->ruleRun();
 
         $result = $this->api()->getAll();
         $data = $result->normalize();
         $this->assertEquals(['total' => 2], $result->getMeta()->all());
-        $this->assertEquals(
-            [$second['bulkAssignment']->getId(), $first['bulkAssignment']->getId()],
-            array_column($data, 'id')
-        );
+        $this->assertEquals([$second->getId(), $first->getId()], array_column($data, 'id'));
         $this->assertNull($data[0]['policy']);
-        $this->assertEquals(
-            ['subunitIds' => [['id' => 5, 'name' => 'HR Operations'], ['id' => 4, 'name' => 'Platform']]],
-            (array)$data[0]['filters']
-        );
+        $this->assertEquals(AssignmentService::ASSIGNMENT_RULES_FILTERS, (array)$data[0]['filters']);
+        $this->assertEquals('Standard', $data[1]['policy']['name']);
+        $this->assertEquals(['subunitIds' => [['id' => 2, 'name' => 'HR']]], (array)$data[1]['filters']);
         $this->assertEquals(['userName' => 'hema', 'employeeName' => 'Hema Ops'], $data[1]['createdBy']);
-        $this->assertEquals(1, $data[1]['assignedCount']);
-        $this->assertEquals(1, $data[1]['skippedCount']);
+        $this->assertEquals(1, $data[0]['assignedCount']);
+        $this->assertEquals(1, $data[0]['skippedCount']);
 
         $this->assertEquals(
-            [$first['bulkAssignment']->getId()],
+            [$first->getId()],
             array_column($this->api(['limit' => 1, 'offset' => 1])->getAll()->normalize(), 'id')
         );
     }
 
     public function testOneRunListsItsAssignedAndSkippedEmployees(): void
     {
-        $run = (new AssignmentService())->assignBulk(['subunitIds' => [2]], 1, new DateTime('2026-12-14'));
+        $run = $this->ruleRun();
         $this->getEntityManager()->clear();
 
-        $result = $this->api([], ['id' => $run['bulkAssignment']->getId()])->getOne();
-        $this->assertEquals('Standard', $result->normalize()['policy']['name']);
+        $result = $this->api([], ['id' => $run->getId()])->getOne();
+        $this->assertNull($result->normalize()['policy']);
         $this->assertEquals(
             [
                 'assigned' => [['empNumber' => 2, 'name' => 'Ravi Rao', 'employeeId' => 'E002']],
@@ -84,6 +109,17 @@ class WfoBulkAssignmentAPITest extends AbstractWfoEmployeeSetupTestCase
             ],
             $result->getMeta()->all()
         );
+    }
+
+    public function testAManualRunStaysViewable(): void
+    {
+        $run = $this->manualRun();
+        $this->getEntityManager()->clear();
+
+        $result = $this->api([], ['id' => $run->getId()])->getOne();
+        $this->assertEquals('Standard', $result->normalize()['policy']['name']);
+        $this->assertEquals([], $result->getMeta()->all()['assigned']);
+        $this->assertEquals([1], array_column($result->getMeta()->all()['skipped'], 'empNumber'));
     }
 
     public function testUnknownRunIsNotFound(): void

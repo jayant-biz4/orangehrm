@@ -171,7 +171,6 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
             'jobTitleIds' => [],
             'locationIds' => [],
-            'empStatusIds' => [],
         ];
         $service = new AssignmentRuleService();
         return [

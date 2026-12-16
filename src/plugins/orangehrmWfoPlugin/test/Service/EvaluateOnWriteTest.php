@@ -109,7 +109,8 @@ class EvaluateOnWriteTest extends KernelTestCase
     public function testBulkAssignmentEvaluatesOnceAtTheEnd(): void
     {
         $recorder = $this->recordEvaluations();
-        $result = (new AssignmentService())->assignBulk([], 1, new DateTime('2027-01-11'));
+        $choices = array_fill_keys([1, 2, 3, 4, 5, 6], ['policyId' => 1, 'ruleId' => null]);
+        $result = (new AssignmentService())->assignByRules($choices, new DateTime('2027-01-11'), []);
         $this->assertCount(6, $result['assigned']);
         $this->assertSame([[[1, 2, 3, 4, 5, 6], false]], $recorder->calls);
     }

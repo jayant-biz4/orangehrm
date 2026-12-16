@@ -29,10 +29,6 @@ jest.mock('@/orangehrmWfoPlugin/components/AssignmentRuleList', () => ({
     template: '<div><slot name="actions" /></div>',
   },
 }));
-jest.mock('@/orangehrmWfoPlugin/components/BulkAssign', () => ({
-  __esModule: true,
-  default: {template: '<div />'},
-}));
 jest.mock('@/orangehrmWfoPlugin/components/BulkRunList', () => ({
   __esModule: true,
   default: {template: '<div />'},
@@ -92,5 +88,17 @@ describe('orangehrmWfoPlugin/pages/BulkAssignments.vue', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (wrapper.vm as any).onClickApplyRules();
     expect(mockNavigate).toHaveBeenCalledWith('/wfo/applyAssignmentRules');
+  });
+
+  it('has no one-time bulk assign form: the rules replace it', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('bulk-assign-stub').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('wfo.bulk_one_time_note');
+    expect(wrapper.text()).toContain('wfo.bulk_assignments_note');
+  });
+
+  it('keeps the previous runs, the manual ones included', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('bulk-run-list-stub').exists()).toBe(true);
   });
 });

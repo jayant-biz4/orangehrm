@@ -56,7 +56,6 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
             'jobTitleIds' => [],
             'locationIds' => [],
-            'empStatusIds' => [],
         ];
         $service = new AssignmentRuleService();
         $service->createRule(array_merge($values, [
@@ -257,7 +256,6 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
             'jobTitleIds' => [2],
             'locationIds' => [],
-            'empStatusIds' => [],
         ]);
         $ids = array_map(fn (WfoAssignmentRule $rule) => $rule->getId(), $service->getRules());
         $service->reorder(array_merge([$engineers->getId()], array_diff($ids, [$engineers->getId()])));

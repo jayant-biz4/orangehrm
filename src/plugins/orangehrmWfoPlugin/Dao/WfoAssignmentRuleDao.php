@@ -105,7 +105,7 @@ class WfoAssignmentRuleDao extends BaseDao
      * What the rules match on, for one employee, or for every current (not terminated) employee when null.
      * locationIds holds all of the employee's locations.
      *
-     * @return array<int, array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[], empStatusId: ?int}>
+     * @return array<int, array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[]}>
      *     by employee number
      */
     public function getEmployeeFacts(?int $empNumber = null): array
@@ -116,8 +116,7 @@ class WfoAssignmentRuleDao extends BaseDao
                 'employee.empNumber AS empNumber',
                 'subunit.lft AS subunitLft',
                 'subunit.rgt AS subunitRgt',
-                'IDENTITY(employee.jobTitle) AS jobTitleId',
-                'IDENTITY(employee.empStatus) AS empStatusId'
+                'IDENTITY(employee.jobTitle) AS jobTitleId'
             );
         if ($empNumber === null) {
             $q->andWhere('employee.employeeTerminationRecord IS NULL');
@@ -132,7 +131,6 @@ class WfoAssignmentRuleDao extends BaseDao
                 'subunitRgt' => $toInt($row['subunitRgt']),
                 'jobTitleId' => $toInt($row['jobTitleId']),
                 'locationIds' => [],
-                'empStatusId' => $toInt($row['empStatusId']),
             ];
         }
         if ($facts === []) {

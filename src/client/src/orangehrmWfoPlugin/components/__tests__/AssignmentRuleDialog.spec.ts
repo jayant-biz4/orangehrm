@@ -55,7 +55,6 @@ const LOOKUPS = {
     {id: 7, label: 'CTO'},
     {id: 8, label: 'Architect'},
   ],
-  employmentStatuses: [{id: 1, label: 'Full-Time'}],
   locations: [{id: 2, label: 'Pune'}],
 };
 
@@ -120,7 +119,6 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
       jobTitleMode: 'EXCEPT',
       jobTitleIds: [7],
       locationIds: [],
-      empStatusIds: [],
     });
     expect(wrapper.emitted('saved')).toBeTruthy();
   });
@@ -153,7 +151,6 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
       jobTitleMode: 'ONLY',
       jobTitleIds: [8],
       locationIds: [2],
-      empStatusIds: [1],
       matches: 4,
     });
     expect(vm.form.jobTitles).toEqual([LOOKUPS.jobTitles[1]]);
@@ -171,8 +168,23 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
       jobTitleMode: 'ONLY',
       jobTitleIds: [8],
       locationIds: [2],
-      empStatusIds: [1],
     });
+  });
+
+  it('does not ask for employment status', async () => {
+    const {wrapper} = await mountDialog();
+    expect(wrapper.find('[label="wfo.employment_statuses"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('picks job titles with a searchable multi-select', async () => {
+    const {wrapper, vm} = await mountDialog();
+    vm.setJobTitleMode('ONLY');
+    await flushPromises();
+    const field = wrapper.find('.wfo-rule-job-titles [type="autocomplete"]');
+    expect(field.exists()).toBe(true);
+    expect(field.attributes('multiple')).toBe('true');
   });
 });
 
@@ -193,7 +205,6 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue job titles by s
       {id: 13, label: 'Recruiter', subunitIds: [5]},
       {id: 14, label: 'Tech Writer', subunitIds: [2, 5]},
     ],
-    employmentStatuses: [],
     locations: [],
   };
 
@@ -260,10 +271,25 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue job titles by s
       jobTitleMode: 'ONLY',
       jobTitleIds: [11, 13],
       locationIds: [],
-      empStatusIds: [],
       matches: 0,
     });
     expect(ids(vm.form.jobTitles)).toEqual([11, 13]);
     expect(ids(vm.jobTitleOptions)).toEqual([10, 11, 13, 14]);
+  });
+
+  it('searches, as you type, only the titles of the chosen sub-units', async () => {
+    const vm = await mountTree();
+    vm.form.includeChildren = false;
+    vm.form.subunits = subunits(5);
+    // Developer (r) is not used in HR
+    expect(ids(vm.searchJobTitles('R'))).toEqual([13, 14]);
+    expect(ids(vm.searchJobTitles('  writer '))).toEqual([14]);
+    expect(ids(vm.searchJobTitles('zzz'))).toEqual([]);
+  });
+
+  it('leaves the chosen titles out of the suggestions', async () => {
+    const vm = await mountTree();
+    vm.form.jobTitles = [TREE_LOOKUPS.jobTitles[3]];
+    expect(ids(vm.searchJobTitles('r'))).toEqual([11, 12, 14]);
   });
 });

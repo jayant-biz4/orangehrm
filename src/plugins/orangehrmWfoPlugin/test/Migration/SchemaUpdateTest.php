@@ -488,6 +488,39 @@ class SchemaUpdateTest extends KernelTestCase
     }
 
     /**
+     * Employment status is no longer a rule criterion: upgrading clears it from existing rules. The column is kept
+     * for rollback.
+     */
+    public function testEmploymentStatusIsClearedFromRules(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        $c->executeStatement('DELETE FROM ohrm_wfo_assignment_rule');
+        $c->insert('ohrm_wfo_assignment_rule', [
+            'sort_order' => 1,
+            'policy_id' => null,
+            'subunit_ids' => '[]',
+            'include_children' => 1,
+            'job_title_mode' => 'ANY',
+            'job_title_ids' => '[]',
+            'location_ids' => '[2]',
+            'emp_status_ids' => '[1]',
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+
+        try {
+            $this->apply();
+            $this->apply();
+
+            $rule = $c->fetchAssociative('SELECT location_ids, emp_status_ids FROM ohrm_wfo_assignment_rule');
+            $this->assertSame([], json_decode($rule['emp_status_ids'], true));
+            $this->assertSame([2], json_decode($rule['location_ids'], true));
+        } finally {
+            $c->executeStatement('DELETE FROM ohrm_wfo_assignment_rule');
+        }
+    }
+
+    /**
      * Ruling A: the job-title-defaults API is gone, and so is its data group on an installed system
      */
     public function testJobTitleDefaultsDataGroupIsRemoved(): void
