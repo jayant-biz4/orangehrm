@@ -67,7 +67,7 @@
           <oxd-input-field
             v-model="form.jobTitles"
             type="multiselect"
-            :options="lookups.jobTitles"
+            :options="jobTitleOptions"
             :rules="rules.required"
             required
           />
@@ -153,7 +153,8 @@ export default {
       type: Object,
       default: null,
     },
-    // {subunits, jobTitles, employmentStatuses, locations} select options
+    // {subunits, jobTitles, employmentStatuses, locations} select options. Sub-units are in tree order with
+    // their level; each job title has the subunitIds it is used in (none: every sub-unit)
     lookups: {
       type: Object,
       required: true,
@@ -210,6 +211,19 @@ export default {
   },
 
   computed: {
+    // The job titles used in any chosen sub-unit (and those under it when included), and those used
+    // everywhere; all of them while no sub-unit is chosen. The rule's own job titles stay listed.
+    jobTitleOptions() {
+      const chosen = this.subunitIdsInScope();
+      if (chosen.size === 0) return this.lookups.jobTitles;
+      const own = this.rule?.jobTitleIds ?? [];
+      return this.lookups.jobTitles.filter(
+        (option) =>
+          own.includes(option.id) ||
+          !option.subunitIds?.length ||
+          option.subunitIds.some((id) => chosen.has(id)),
+      );
+    },
     // Exempt, the active policies, and an inactive policy the rule already has (it may stay)
     policySelectOptions() {
       const options = withExempt(this.policyOptions, this.$t('wfo.exempt'));
@@ -222,6 +236,22 @@ export default {
   },
 
   methods: {
+    // The chosen sub-units, with the ones under them when they are included
+    subunitIdsInScope() {
+      const chosen = new Set(this.form.subunits.map((option) => option.id));
+      if (!this.form.includeChildren) return chosen;
+      // In tree order, a sub-unit's descendants are the entries after it with a deeper level
+      const inScope = new Set(chosen);
+      let parentLevel = null;
+      for (const option of this.lookups.subunits) {
+        if (parentLevel !== null && option.level > parentLevel) {
+          inScope.add(option.id);
+        } else {
+          parentLevel = chosen.has(option.id) ? option.level : null;
+        }
+      }
+      return inScope;
+    },
     setJobTitleMode(mode) {
       this.form.jobTitleMode = mode;
     },

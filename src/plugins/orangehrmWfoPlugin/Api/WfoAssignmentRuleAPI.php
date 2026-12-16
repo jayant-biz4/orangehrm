@@ -42,7 +42,7 @@ use OrangeHRM\Wfo\Traits\Service\AssignmentRuleServiceTrait;
 
 /**
  * Fork patch (WFO)
- * Assignment rules, edited by Admin. PUT with an id updates a rule; PUT /order (no id) renumbers them.
+ * Assignment rules, edited by Admin and WfoHr. PUT with an id updates a rule; PUT /order (no id) renumbers them.
  */
 class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
 {

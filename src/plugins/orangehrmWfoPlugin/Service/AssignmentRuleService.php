@@ -44,8 +44,8 @@ use Throwable;
  * Fork patch (WFO)
  *
  * Assignment rules: the first rule by sort order that matches an employee gives their policy; when none matches,
- * the default policy setting ("Everyone else") does. Edited by Admin; previewed and applied to current employees
- * by WfoHr.
+ * the default policy setting ("Everyone else") does. Edited by Admin and WfoHr; previewed and applied to current
+ * employees by WfoHr.
  */
 class AssignmentRuleService
 {

@@ -24,12 +24,15 @@
       <oxd-text tag="h6" class="orangehrm-main-title">
         {{ $t('wfo.assignment_rules') }}
       </oxd-text>
-      <oxd-button
-        :label="$t('wfo.add_rule')"
-        icon-name="plus"
-        display-type="secondary"
-        @click="onClickAdd"
-      />
+      <div class="wfo-header-actions">
+        <oxd-button
+          :label="$t('wfo.add_rule')"
+          icon-name="plus"
+          display-type="secondary"
+          @click="onClickAdd"
+        />
+        <slot name="actions"></slot>
+      </div>
     </div>
     <oxd-text tag="p" class="wfo-hint">
       {{ $t('wfo.assignment_rules_hint') }}
@@ -108,18 +111,48 @@
               </td>
               <td></td>
               <td class="wfo-rule-actions">
-                <oxd-icon-button
-                  name="pencil-fill"
-                  @click="$emit('edit-default')"
-                />
+                <oxd-icon-button name="pencil-fill" @click="onEditDefault" />
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </oxd-form>
-    <!-- The "Everyone else" editor -->
-    <slot></slot>
+    <template v-if="isEditingDefault">
+      <oxd-divider />
+      <oxd-form :loading="isSavingDefault" @submit-valid="onSaveDefault">
+        <oxd-form-row>
+          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
+            <oxd-grid-item>
+              <oxd-input-field
+                v-model="defaultChoice"
+                type="select"
+                :label="$t('wfo.everyone_else')"
+                :options="defaultOptions"
+              />
+            </oxd-grid-item>
+          </oxd-grid>
+          <oxd-text tag="p" class="wfo-hint">
+            {{
+              $t(
+                defaultChoice
+                  ? 'wfo.default_policy_hint'
+                  : 'wfo.default_policy_none_hint',
+              )
+            }}
+          </oxd-text>
+        </oxd-form-row>
+        <oxd-divider />
+        <oxd-form-actions>
+          <oxd-button
+            display-type="ghost"
+            :label="$t('general.cancel')"
+            @click="isEditingDefault = false"
+          />
+          <submit-button />
+        </oxd-form-actions>
+      </oxd-form>
+    </template>
     <assignment-rule-dialog
       v-if="dialog"
       :rule="dialog.rule"
@@ -138,12 +171,13 @@ import {APIService} from '@/core/util/services/api.service';
 import AssignmentRuleDialog from '@/orangehrmWfoPlugin/components/AssignmentRuleDialog';
 import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
+import {EXEMPT, withExempt} from '@/orangehrmWfoPlugin/util/wfo';
 
 const RULES_PATH = '/api/v2/wfo/assignment-rules';
 
 /**
- * The assignment rules in order (first match wins), then the fixed "Everyone else" row of the default
- * policy, which the page edits
+ * The assignment rules in order (first match wins), then the fixed "Everyone else" row: the default policy,
+ * edited here. The "actions" slot adds buttons next to Add Rule.
  */
 export default {
   name: 'WfoAssignmentRuleList',
@@ -157,13 +191,7 @@ export default {
       type: Array,
       default: () => [],
     },
-    // The default policy's name, Exempt or None
-    defaultLabel: {
-      type: String,
-      required: true,
-    },
   },
-  emits: ['edit-default'],
 
   setup() {
     const http = new APIService(window.appGlobal.baseUrl, RULES_PATH);
@@ -171,8 +199,13 @@ export default {
       window.appGlobal.baseUrl,
       `${RULES_PATH}/order`,
     );
+    const defaultHttp = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/wfo/default-policy',
+    );
+    defaultHttp.setIgnorePath('/wfo/default-policy');
     const {handleError} = useWfoError();
-    return {http, orderHttp, handleError};
+    return {http, orderHttp, defaultHttp, handleError};
   },
 
   data() {
@@ -191,10 +224,22 @@ export default {
       // {rule} while the dialog is open; rule is null to add
       dialog: null,
       dragIndex: null,
+      // The saved default: {id, label} (EXEMPT for Exempt), or null for none
+      defaultPolicy: null,
+      // The choice being edited
+      defaultChoice: null,
+      isEditingDefault: false,
+      isSavingDefault: false,
     };
   },
 
   computed: {
+    defaultLabel() {
+      return this.defaultPolicy?.label ?? this.$t('wfo.none');
+    },
+    defaultOptions() {
+      return withExempt(this.policyOptions, this.$t('wfo.exempt'));
+    },
     rows() {
       return this.rules.map((rule) => ({
         id: rule.id,
@@ -210,6 +255,7 @@ export default {
 
   created() {
     this.loadRules();
+    this.loadDefault();
     loadWfoLookups().then((lookups) => {
       const byId = (items) =>
         Object.fromEntries(items.map((item) => [item.id, item.name]));
@@ -221,12 +267,18 @@ export default {
         locations: byId(lookups.locations),
       };
       this.lookupOptions = {
+        // In tree order with the level, so the dialog can tell which sub-units are under a chosen one
         subunits: lookups.subunits.map((item) => ({
           id: item.id,
           label: item.name,
           _indent: item.level + 1,
+          level: item.level,
         })),
-        jobTitles: options(lookups.jobTitles),
+        jobTitles: lookups.jobTitles.map((item) => ({
+          id: item.id,
+          label: item.name,
+          subunitIds: item.subunitIds,
+        })),
         employmentStatuses: options(lookups.employmentStatuses),
         locations: options(lookups.locations),
       };
@@ -234,6 +286,49 @@ export default {
   },
 
   methods: {
+    loadDefault() {
+      return this.defaultHttp
+        .getAll()
+        .then(({data}) => this.setDefault(data.data));
+    },
+    setDefault(value) {
+      if (value.exempt) {
+        this.defaultPolicy = {id: EXEMPT, label: this.$t('wfo.exempt')};
+      } else {
+        this.defaultPolicy = value.policy
+          ? {id: value.policy.id, label: value.policy.name}
+          : null;
+      }
+    },
+    onEditDefault() {
+      this.defaultChoice = this.defaultPolicy;
+      this.isEditingDefault = true;
+    },
+    onSaveDefault() {
+      const id = this.defaultChoice?.id ?? null;
+      this.isSavingDefault = true;
+      this.defaultHttp
+        .request({
+          method: 'PUT',
+          data: {
+            policyId: id === null || id === EXEMPT ? null : id,
+            exempt: id === EXEMPT,
+          },
+        })
+        .then(({data}) => {
+          this.setDefault(data.data);
+          this.isEditingDefault = false;
+          this.$toast.saveSuccess();
+        })
+        .catch((error) => {
+          this.handleError(error, {
+            policyId: this.$t('wfo.policy_must_be_active'),
+          });
+        })
+        .finally(() => {
+          this.isSavingDefault = false;
+        });
+    },
     loadRules() {
       this.isLoading = true;
       return this.http

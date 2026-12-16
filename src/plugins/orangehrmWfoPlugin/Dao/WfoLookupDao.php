@@ -23,6 +23,7 @@ use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmploymentStatus;
 use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\JobTitleSubunit;
 use OrangeHRM\Entity\Location;
 use OrangeHRM\Entity\OAuthClient;
 use OrangeHRM\Entity\Subunit;
@@ -35,17 +36,31 @@ use OrangeHRM\Entity\User;
 class WfoLookupDao extends BaseDao
 {
     /**
-     * @return array{id: int, name: string}[]
+     * With the sub-units each job title is used in (fork "job titles by sub-unit"); none means every sub-unit
+     * @return array{id: int, name: string, subunitIds: int[]}[]
      */
     public function getJobTitles(): array
     {
-        return $this->createQueryBuilder(JobTitle::class, 'jobTitle')
+        $jobTitles = $this->createQueryBuilder(JobTitle::class, 'jobTitle')
             ->select('jobTitle.id AS id', 'jobTitle.jobTitleName AS name')
             ->andWhere('jobTitle.isDeleted = :deleted')
             ->setParameter('deleted', false)
             ->addOrderBy('jobTitle.jobTitleName', 'ASC')
             ->getQuery()
             ->getArrayResult();
+        $links = $this->createQueryBuilder(JobTitleSubunit::class, 'link')
+            ->select('IDENTITY(link.jobTitle) AS jobTitleId', 'IDENTITY(link.subunit) AS subunitId')
+            ->addOrderBy('subunitId', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+        $subunitIds = [];
+        foreach ($links as $link) {
+            $subunitIds[(int)$link['jobTitleId']][] = (int)$link['subunitId'];
+        }
+        return array_map(
+            fn (array $jobTitle) => $jobTitle + ['subunitIds' => $subunitIds[$jobTitle['id']] ?? []],
+            $jobTitles
+        );
     }
 
     /**

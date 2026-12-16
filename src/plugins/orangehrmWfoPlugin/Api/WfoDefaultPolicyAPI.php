@@ -34,7 +34,7 @@ use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 
 /**
  * Fork patch (WFO)
- * The policy new employees get. Admin reads and sets it, WfoHr reads it (data group apiv2_wfo_default_policy).
+ * The policy new employees get. Admin and WfoHr read and set it (data group apiv2_wfo_default_policy).
  */
 class WfoDefaultPolicyAPI extends Endpoint implements ResourceEndpoint
 {

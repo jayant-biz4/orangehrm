@@ -28,12 +28,6 @@ jest.mock('@/core/components/dialogs/DeleteConfirmationDialog', () => ({
   default: {template: '<div />'},
 }));
 
-// The rules section has its own spec
-jest.mock('@/orangehrmWfoPlugin/components/AssignmentRuleList', () => ({
-  __esModule: true,
-  default: {template: '<div><slot /></div>'},
-}));
-
 // The real rules load the translator, which loads oxd
 jest.mock('@/core/util/validation/rules', () => ({
   digitsOnly: () => true,
@@ -57,13 +51,28 @@ jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
   default: () => ({formatApiDate: (date: string) => date}),
 }));
 
+const mockDefaultPolicy = jest
+  .fn()
+  .mockReturnValue({set: false, exempt: false, policy: null});
+
 jest.mock('@/core/util/services/api.service', () => ({
   APIService: class {
+    private path: string;
+    constructor(baseUrl: string, path: string) {
+      this.path = path;
+    }
     setIgnorePath() {
       return undefined;
     }
     getAll() {
-      return Promise.resolve({data: {data: []}});
+      return Promise.resolve({
+        data: {
+          data:
+            this.path === '/api/v2/wfo/default-policy'
+              ? mockDefaultPolicy()
+              : [],
+        },
+      });
     }
     create(data: object) {
       return mockCreate(data);
@@ -155,69 +164,31 @@ describe('orangehrmWfoPlugin/pages/Policies.vue versions', () => {
 });
 
 describe('orangehrmWfoPlugin/pages/Policies.vue default policy', () => {
-  beforeEach(() => mockRequest.mockReset());
+  beforeEach(() =>
+    mockDefaultPolicy
+      .mockReset()
+      .mockReturnValue({set: false, exempt: false, policy: null}),
+  );
 
-  const saved = (data: object) => ({data: {data}});
-
-  it('sends Exempt as exempt without a policy', async () => {
-    mockRequest.mockResolvedValue(
-      saved({set: true, exempt: true, policy: null}),
-    );
-    const {vm} = await mountPage();
-    vm.defaultChoice = {id: 0, label: 'wfo.exempt'};
-    vm.onSaveDefault();
-    await flushPromises();
-    expect(mockRequest).toHaveBeenCalledWith({
-      method: 'PUT',
-      data: {policyId: null, exempt: true},
-    });
-    expect(vm.defaultPolicy).toEqual({id: 0, label: 'wfo.exempt'});
+  it('has no assignment rules or default-policy editor: they are on Bulk Assignments', async () => {
+    const {wrapper, vm} = await mountPage();
+    expect(wrapper.find('assignment-rule-list-stub').exists()).toBe(false);
+    expect(vm.onSaveDefault).toBeUndefined();
+    expect(vm.onEditDefault).toBeUndefined();
   });
 
-  it('sends a policy, or neither for none', async () => {
-    mockRequest.mockResolvedValue(
-      saved({set: true, exempt: false, policy: {id: 2, name: 'Managers'}}),
-    );
-    const {vm} = await mountPage();
-    vm.defaultChoice = {id: 2, label: 'Managers'};
-    vm.onSaveDefault();
-    await flushPromises();
-    expect(mockRequest).toHaveBeenLastCalledWith({
-      method: 'PUT',
-      data: {policyId: 2, exempt: false},
+  it('marks the default policy in the list, so a refused deactivate is explained', async () => {
+    mockDefaultPolicy.mockReturnValue({
+      set: true,
+      exempt: false,
+      policy: {id: 2, name: 'Managers'},
     });
+    const {vm} = await mountPage();
     expect(vm.savedDefaultPolicyId).toBe(2);
-
-    mockRequest.mockResolvedValue(
-      saved({set: false, exempt: false, policy: null}),
-    );
-    vm.defaultChoice = null;
-    vm.onSaveDefault();
-    await flushPromises();
-    expect(mockRequest).toHaveBeenLastCalledWith({
-      method: 'PUT',
-      data: {policyId: null, exempt: false},
-    });
-    expect(vm.savedDefaultPolicyId).toBe(null);
-    expect(vm.defaultLabel).toBe('wfo.none');
-  });
-
-  it('shows the saved default, marks it in the list, and closes the editor', async () => {
-    mockRequest.mockResolvedValue(
-      saved({set: true, exempt: false, policy: {id: 2, name: 'Managers'}}),
-    );
-    const {vm} = await mountPage();
     vm.items = [
       {id: 1, name: 'Standard', status: 'general.active'},
       {id: 2, name: 'Managers', status: 'general.active'},
     ];
-    vm.onEditDefault();
-    expect(vm.isEditingDefault).toBe(true);
-    vm.defaultChoice = {id: 2, label: 'Managers'};
-    vm.onSaveDefault();
-    await flushPromises();
-    expect(vm.isEditingDefault).toBe(false);
-    expect(vm.defaultLabel).toBe('Managers');
     expect(vm.tableItems.map((item: {status: string}) => item.status)).toEqual([
       'general.active',
       'general.active · wfo.default',

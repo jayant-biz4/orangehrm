@@ -42,8 +42,8 @@ jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
     Promise.resolve({
       subunits: [{id: 3, name: 'Delivery', level: 0}],
       jobTitles: [
-        {id: 7, name: 'CTO'},
-        {id: 8, name: 'Architect'},
+        {id: 7, name: 'CTO', subunitIds: []},
+        {id: 8, name: 'Architect', subunitIds: [3]},
       ],
       employmentStatuses: [{id: 1, name: 'Full-Time'}],
       locations: [{id: 2, name: 'Pune'}],
@@ -105,10 +105,23 @@ const RULES = [
   rule(13, 3),
 ];
 
-const mountList = async () => {
-  mockGetAll.mockResolvedValue({data: {data: RULES, meta: {total: 3}}});
+const DEFAULT_NOT_SET = {set: false, exempt: false, policy: null};
+
+const mountList = async (defaultPolicy: object = DEFAULT_NOT_SET) => {
+  mockGetAll.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v2/wfo/default-policy'
+        ? {data: {data: defaultPolicy}}
+        : {data: {data: RULES, meta: {total: 3}}},
+    ),
+  );
   const wrapper = shallowMount(AssignmentRuleList, {
-    props: {policies: [], defaultLabel: 'Exempt'},
+    props: {
+      policyOptions: [
+        {id: 1, label: 'Standard'},
+        {id: 2, label: 'Managers'},
+      ],
+    },
     global: {
       mocks: {
         $t: (key: string) => key,
@@ -228,5 +241,93 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
       '/api/v2/wfo/assignment-rules/order',
       {method: 'PUT', data: {ids: [12, 13]}},
     );
+  });
+
+  it('gives the dialog the sub-units in tree order and the sub-units of each job title', async () => {
+    const {vm} = await mountList();
+    expect(vm.lookupOptions.subunits).toEqual([
+      {id: 3, label: 'Delivery', _indent: 1, level: 0},
+    ]);
+    expect(vm.lookupOptions.jobTitles).toEqual([
+      {id: 7, label: 'CTO', subunitIds: []},
+      {id: 8, label: 'Architect', subunitIds: [3]},
+    ]);
+  });
+});
+
+describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue everyone else', () => {
+  beforeEach(() => {
+    mockGetAll.mockReset();
+    mockRequest.mockReset();
+  });
+
+  const saved = (data: object) => ({data: {data}});
+
+  it('shows the saved default policy, or None', async () => {
+    const {vm} = await mountList({
+      set: true,
+      exempt: false,
+      policy: {id: 2, name: 'Managers'},
+    });
+    expect(mockGetAll).toHaveBeenCalledWith('/api/v2/wfo/default-policy');
+    expect(vm.defaultLabel).toBe('Managers');
+
+    const {vm: notSet} = await mountList();
+    expect(notSet.defaultLabel).toBe('wfo.none');
+  });
+
+  it('offers Exempt and the active policies for everyone else', async () => {
+    const {vm} = await mountList();
+    expect(vm.defaultOptions).toEqual([
+      {id: 0, label: 'wfo.exempt'},
+      {id: 1, label: 'Standard'},
+      {id: 2, label: 'Managers'},
+    ]);
+  });
+
+  it('sends Exempt as exempt without a policy', async () => {
+    mockRequest.mockResolvedValue(
+      saved({set: true, exempt: true, policy: null}),
+    );
+    const {vm} = await mountList();
+    vm.onEditDefault();
+    vm.defaultChoice = {id: 0, label: 'wfo.exempt'};
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(mockRequest).toHaveBeenCalledWith('/api/v2/wfo/default-policy', {
+      method: 'PUT',
+      data: {policyId: null, exempt: true},
+    });
+    expect(vm.defaultLabel).toBe('wfo.exempt');
+  });
+
+  it('sends a policy, or neither for none, and closes the editor', async () => {
+    mockRequest.mockResolvedValue(
+      saved({set: true, exempt: false, policy: {id: 2, name: 'Managers'}}),
+    );
+    const {vm} = await mountList();
+    vm.onEditDefault();
+    expect(vm.isEditingDefault).toBe(true);
+    vm.defaultChoice = {id: 2, label: 'Managers'};
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(mockRequest).toHaveBeenLastCalledWith('/api/v2/wfo/default-policy', {
+      method: 'PUT',
+      data: {policyId: 2, exempt: false},
+    });
+    expect(vm.isEditingDefault).toBe(false);
+    expect(vm.defaultLabel).toBe('Managers');
+
+    mockRequest.mockResolvedValue(saved(DEFAULT_NOT_SET));
+    vm.onEditDefault();
+    expect(vm.defaultChoice).toEqual({id: 2, label: 'Managers'});
+    vm.defaultChoice = null;
+    vm.onSaveDefault();
+    await flushPromises();
+    expect(mockRequest).toHaveBeenLastCalledWith('/api/v2/wfo/default-policy', {
+      method: 'PUT',
+      data: {policyId: null, exempt: false},
+    });
+    expect(vm.defaultLabel).toBe('wfo.none');
   });
 });

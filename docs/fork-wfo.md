@@ -47,7 +47,8 @@ silently make the employee Exempt).
 - `ohrm_module` `wfo` (status 0); roles `WfoHr`, `WfoViewer`; `ohrm_i18n_group` `wfo` (before the lang
   strings).
 - Data groups `apiv2_wfo_*` with their API permissions (`permission/api.yaml`) and screens
-  (`permission/screen.yaml`).
+  (`permission/screen.yaml`). A re-run adds what the yaml grants to an existing role row (flags are only
+  added, never removed), so a grant added later reaches installed systems.
 - Menu: side panel **WFO** (My WFO, Schedules, Needs Setup, HR Team) and **Admin → Configuration →
   WFO Policies / WFO Settings**.
 - `ohrm_wfo_setting` defaults (`effective_from` 1970-01-01): `makeup_weeks` 2, `allow_makeup_before` 0,
@@ -96,11 +97,15 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
 - Effective dates must be period starts (Monday / 1st / quarter start); an employee's first assignment
   may instead start on their joining date or the go-live date.
 - Dates are local (`Asia/Kolkata`, `WfoClock`); timestamps are stored in UTC.
-- New employees: Admin picks a **default policy** (a policy, Exempt or none) on WFO Policies
-  (`wfo.default_policy`); it can't be deactivated or deleted while it is the default. While the module is on,
-  every new employee (Add Employee, PIM API, CSV import) gets their job title's default, else the default
-  policy, from their joined date (else today), moved to the go-live date or the policy's first version if
-  later. History marks it `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
+- Assignment rules and the **default policy** ("Everyone else": a policy, Exempt or none,
+  `wfo.default_policy`) are edited on WFO > Bulk Assignments, next to Apply Rules, by `WfoHr` (the API also
+  lets Admin edit them). WFO Policies only marks the default; it can't be deactivated or deleted while it is
+  the default. In the rule dialog, once sub-units are chosen, the job titles listed are those mapped to them
+  (`ohrm_job_title_subunit`, sub-units under them too when included) and those used everywhere; the rule's own
+  job titles stay listed. While the module is on, every new employee (Add Employee, PIM API, CSV import) gets
+  the first matching rule's policy, else the default policy, from their joined date (else today), moved to the
+  go-live date or the policy's first version if later. History marks it `"source": "rule"` (with `ruleId`) or
+  `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
   (pre-filled with the default; `"source": "add_employee"`). No WFO field appears in PIM after creation;
   later changes are made in WFO > Employee Policies. Edits to existing employees assign nothing.
 - Schedule upload (WFO > Schedules, `WfoHr` only): a .xlsx (first sheet; formulas are not calculated, their

@@ -31,6 +31,11 @@
   border-left: 4px solid $oxd-feedback-danger-color;
   background-color: $oxd-background-pastel-white-color;
 }
+.wfo-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 .wfo-rule-table-wrap {
   overflow-x: auto;
 }

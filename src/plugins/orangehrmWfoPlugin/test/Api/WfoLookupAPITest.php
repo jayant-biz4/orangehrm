@@ -29,6 +29,7 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\EmployeeTerminationRecord;
 use OrangeHRM\Entity\EmploymentStatus;
 use OrangeHRM\Entity\JobTitle;
+use OrangeHRM\Entity\JobTitleSubunit;
 use OrangeHRM\Entity\Location;
 use OrangeHRM\Entity\OAuthClient;
 use OrangeHRM\Entity\Subunit;
@@ -71,6 +72,7 @@ class WfoLookupAPITest extends KernelTestCase
             Country::class,
             Employee::class,
             EmployeeTerminationRecord::class,
+            JobTitleSubunit::class,
             JobTitle::class,
             EmploymentStatus::class,
             Subunit::class,
@@ -89,7 +91,11 @@ class WfoLookupAPITest extends KernelTestCase
         $result = (new WfoLookupAPI(new Request(new HttpRequest())))->getOne();
         $this->assertEquals(
             [
-                'jobTitles' => [['id' => 2, 'name' => 'Analyst'], ['id' => 1, 'name' => 'Engineer']],
+                // subunitIds: the sub-units a job title is used in; none means every sub-unit
+                'jobTitles' => [
+                    ['id' => 2, 'name' => 'Analyst', 'subunitIds' => [3, 5]],
+                    ['id' => 1, 'name' => 'Engineer', 'subunitIds' => []],
+                ],
                 'subunits' => [
                     ['id' => 1, 'name' => 'Organization', 'level' => 0],
                     ['id' => 2, 'name' => 'HR', 'level' => 1],

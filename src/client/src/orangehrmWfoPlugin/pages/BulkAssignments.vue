@@ -21,21 +21,24 @@
 <template>
   <div class="orangehrm-background-container">
     <div class="orangehrm-card-container">
-      <div class="orangehrm-header-container">
-        <oxd-text tag="h6" class="orangehrm-main-title">
-          {{ $t('wfo.bulk_assignments') }}
-        </oxd-text>
-        <oxd-button
-          :label="$t('wfo.apply_rules')"
-          display-type="secondary"
-          @click="onClickApplyRules"
-        />
-      </div>
+      <oxd-text tag="h6" class="orangehrm-main-title">
+        {{ $t('wfo.bulk_assignments') }}
+      </oxd-text>
       <oxd-divider />
       <oxd-text tag="p" class="wfo-note">
         {{ $t('wfo.bulk_one_time_note') }}
       </oxd-text>
     </div>
+    <br />
+    <assignment-rule-list :policy-options="policyOptions">
+      <template #actions>
+        <oxd-button
+          :label="$t('wfo.apply_rules')"
+          display-type="secondary"
+          @click="onClickApplyRules"
+        />
+      </template>
+    </assignment-rule-list>
     <br />
     <bulk-assign :policy-options="policyOptions" @saved="runsKey++" />
     <br />
@@ -51,6 +54,7 @@
 <script>
 import {APIService} from '@/core/util/services/api.service';
 import {navigate} from '@/core/util/helper/navigation';
+import AssignmentRuleList from '@/orangehrmWfoPlugin/components/AssignmentRuleList';
 import BulkAssign from '@/orangehrmWfoPlugin/components/BulkAssign';
 import BulkRunDetail from '@/orangehrmWfoPlugin/components/BulkRunDetail';
 import BulkRunList from '@/orangehrmWfoPlugin/components/BulkRunList';
@@ -58,6 +62,7 @@ import BulkRunList from '@/orangehrmWfoPlugin/components/BulkRunList';
 export default {
   name: 'WfoBulkAssignments',
   components: {
+    'assignment-rule-list': AssignmentRuleList,
     'bulk-assign': BulkAssign,
     'bulk-run-list': BulkRunList,
     'bulk-run-detail': BulkRunDetail,

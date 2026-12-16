@@ -56,6 +56,14 @@ use Symfony\Component\Yaml\Yaml;
  */
 class WfoApiGateTest extends KernelTestCase
 {
+    private const ASSIGNMENT_RULE_REQUESTS = [
+        ['GET', '/api/v2/wfo/assignment-rules'],
+        ['POST', '/api/v2/wfo/assignment-rules'],
+        ['DELETE', '/api/v2/wfo/assignment-rules'],
+        ['PUT', '/api/v2/wfo/assignment-rules/{id}'],
+        ['PUT', '/api/v2/wfo/assignment-rules/order'],
+    ];
+
     protected function setUp(): void
     {
         $this->createKernel();
@@ -197,10 +205,19 @@ class WfoApiGateTest extends KernelTestCase
         $this->addToAssertionCount(1);
     }
 
-    public function testWfoHrCanNotSetTheDefaultPolicy(): void
+    /**
+     * "Everyone else" is edited with the rules on Bulk Assignments, a WfoHr page
+     */
+    public function testWfoHrSetsTheDefaultPolicy(): void
+    {
+        $this->dispatchApiRequest(1, 'PUT', '/api/v2/wfo/default-policy');
+        $this->addToAssertionCount(1);
+    }
+
+    public function testEssCanNotSetTheDefaultPolicy(): void
     {
         $this->expectException(ForbiddenException::class);
-        $this->dispatchApiRequest(1, 'PUT', '/api/v2/wfo/default-policy');
+        $this->dispatchApiRequest(7, 'PUT', '/api/v2/wfo/default-policy');
     }
 
     public function testEssCanNotReadTheDefaultPolicy(): void
@@ -225,42 +242,36 @@ class WfoApiGateTest extends KernelTestCase
     }
 
     /**
-     * Assignment rules are edited by Admin only (FR-2.9, as the job-title defaults were)
+     * Assignment rules are edited by Admin and WfoHr (they live on Bulk Assignments, a WfoHr page)
+     * @dataProvider dataProviderForRuleEditors
      */
-    public function testAdminManagesAssignmentRules(): void
+    public function testAdminAndWfoHrManageAssignmentRules(int $userId): void
     {
-        foreach (
-            [
-                ['GET', '/api/v2/wfo/assignment-rules'],
-                ['POST', '/api/v2/wfo/assignment-rules'],
-                ['DELETE', '/api/v2/wfo/assignment-rules'],
-                ['PUT', '/api/v2/wfo/assignment-rules/{id}'],
-                ['PUT', '/api/v2/wfo/assignment-rules/order'],
-            ] as [$method, $path]
-        ) {
-            $this->dispatchApiRequest(5, $method, $path);
+        foreach (self::ASSIGNMENT_RULE_REQUESTS as [$method, $path]) {
+            $this->dispatchApiRequest($userId, $method, $path);
         }
         $this->addToAssertionCount(1);
+    }
+
+    public function dataProviderForRuleEditors(): array
+    {
+        return ['Admin' => [5], 'WfoHr' => [1]];
     }
 
     /**
      * @dataProvider dataProviderForAssignmentRuleRequests
      */
-    public function testWfoHrAndEssCanNotTouchAssignmentRules(int $userId, string $method, string $path): void
+    public function testEssCanNotTouchAssignmentRules(string $method, string $path): void
     {
         $this->expectException(ForbiddenException::class);
-        $this->dispatchApiRequest($userId, $method, $path);
+        $this->dispatchApiRequest(7, $method, $path);
     }
 
     public function dataProviderForAssignmentRuleRequests(): array
     {
         $cases = [];
-        foreach ([1 => 'WfoHr', 7 => 'ESS'] as $userId => $role) {
-            $cases["$role reads"] = [$userId, 'GET', '/api/v2/wfo/assignment-rules'];
-            $cases["$role creates"] = [$userId, 'POST', '/api/v2/wfo/assignment-rules'];
-            $cases["$role updates"] = [$userId, 'PUT', '/api/v2/wfo/assignment-rules/{id}'];
-            $cases["$role reorders"] = [$userId, 'PUT', '/api/v2/wfo/assignment-rules/order'];
-            $cases["$role deletes"] = [$userId, 'DELETE', '/api/v2/wfo/assignment-rules'];
+        foreach (self::ASSIGNMENT_RULE_REQUESTS as [$method, $path]) {
+            $cases["$method $path"] = [$method, $path];
         }
         return $cases;
     }

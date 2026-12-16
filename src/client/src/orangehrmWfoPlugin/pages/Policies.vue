@@ -20,48 +20,6 @@
 <!-- Fork patch (WFO) -->
 <template>
   <div class="orangehrm-background-container">
-    <assignment-rule-list
-      :policy-options="activePolicyOptions"
-      :default-label="defaultLabel"
-      @edit-default="onEditDefault"
-    >
-      <template v-if="isEditingDefault">
-        <oxd-divider />
-        <oxd-form :loading="isSavingDefault" @submit-valid="onSaveDefault">
-          <oxd-form-row>
-            <oxd-grid :cols="3" class="orangehrm-full-width-grid">
-              <oxd-grid-item>
-                <oxd-input-field
-                  v-model="defaultChoice"
-                  type="select"
-                  :label="$t('wfo.everyone_else')"
-                  :options="defaultOptions"
-                />
-              </oxd-grid-item>
-            </oxd-grid>
-            <oxd-text tag="p" class="wfo-hint">
-              {{
-                $t(
-                  defaultChoice
-                    ? 'wfo.default_policy_hint'
-                    : 'wfo.default_policy_none_hint',
-                )
-              }}
-            </oxd-text>
-          </oxd-form-row>
-          <oxd-divider />
-          <oxd-form-actions>
-            <oxd-button
-              display-type="ghost"
-              :label="$t('general.cancel')"
-              @click="isEditingDefault = false"
-            />
-            <submit-button />
-          </oxd-form-actions>
-        </oxd-form>
-      </template>
-    </assignment-rule-list>
-    <br />
     <div class="orangehrm-paper-container">
       <div class="orangehrm-header-container">
         <oxd-button
@@ -236,7 +194,6 @@
 <script>
 import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
 import {APIService} from '@/core/util/services/api.service';
-import AssignmentRuleList from '@/orangehrmWfoPlugin/components/AssignmentRuleList';
 import {
   digitsOnly,
   required,
@@ -247,11 +204,9 @@ import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {
-  EXEMPT,
   getErrorStatus,
   getInvalidParamKeys,
   isMonday,
-  withExempt,
   wfoToday,
 } from '@/orangehrmWfoPlugin/util/wfo';
 
@@ -276,7 +231,6 @@ export default {
   name: 'WfoPolicies',
   components: {
     'delete-confirmation': DeleteConfirmationDialog,
-    'assignment-rule-list': AssignmentRuleList,
   },
 
   setup() {
@@ -288,11 +242,11 @@ export default {
     );
     // 422 is explained here (the API names only the invalid parameter)
     http.setIgnorePath('/wfo/policies');
+    // Read only, to mark the default policy: it is set with the assignment rules on Bulk Assignments
     const defaultHttp = new APIService(
       window.appGlobal.baseUrl,
       '/api/v2/wfo/default-policy',
     );
-    defaultHttp.setIgnorePath('/wfo/default-policy');
     const {showError, handleError} = useWfoError();
     return {
       http,
@@ -306,14 +260,8 @@ export default {
 
   data() {
     return {
-      // The saved default: {id, label} (EXEMPT for Exempt), or null for none
-      defaultPolicy: null,
-      // The choice being edited
-      defaultChoice: null,
-      isEditingDefault: false,
       // Policy id of the saved default, to explain a refused deactivate or delete
       savedDefaultPolicyId: null,
-      isSavingDefault: false,
       isLoading: false,
       isSaving: false,
       isLoadingVersions: false,
@@ -418,9 +366,6 @@ export default {
   },
 
   computed: {
-    defaultLabel() {
-      return this.defaultPolicy?.label ?? this.$t('wfo.none');
-    },
     // The list, with the default policy marked
     tableItems() {
       return this.items.map((item) => ({
@@ -430,14 +375,6 @@ export default {
             ? `${item.status} · ${this.$t('wfo.default')}`
             : item.status,
       }));
-    },
-    activePolicyOptions() {
-      return this.items
-        .filter((item) => item.isActive)
-        .map((item) => ({id: item.id, label: item.name}));
-    },
-    defaultOptions() {
-      return withExempt(this.activePolicyOptions, this.$t('wfo.exempt'));
     },
     periodOptions() {
       return PERIODS.map((id) => ({
@@ -460,48 +397,9 @@ export default {
 
   methods: {
     loadDefault() {
-      return this.defaultHttp
-        .getAll()
-        .then(({data}) => this.setDefault(data.data));
-    },
-    setDefault(value) {
-      this.savedDefaultPolicyId = value.policy ? value.policy.id : null;
-      if (value.exempt) {
-        this.defaultPolicy = {id: EXEMPT, label: this.$t('wfo.exempt')};
-      } else {
-        this.defaultPolicy = value.policy
-          ? {id: value.policy.id, label: value.policy.name}
-          : null;
-      }
-    },
-    onEditDefault() {
-      this.defaultChoice = this.defaultPolicy;
-      this.isEditingDefault = true;
-    },
-    onSaveDefault() {
-      const id = this.defaultChoice?.id ?? null;
-      this.isSavingDefault = true;
-      this.defaultHttp
-        .request({
-          method: 'PUT',
-          data: {
-            policyId: id === null || id === EXEMPT ? null : id,
-            exempt: id === EXEMPT,
-          },
-        })
-        .then(({data}) => {
-          this.setDefault(data.data);
-          this.isEditingDefault = false;
-          this.$toast.saveSuccess();
-        })
-        .catch((error) => {
-          this.handleError(error, {
-            policyId: this.$t('wfo.policy_must_be_active'),
-          });
-        })
-        .finally(() => {
-          this.isSavingDefault = false;
-        });
+      return this.defaultHttp.getAll().then(({data}) => {
+        this.savedDefaultPolicyId = data.data.policy?.id ?? null;
+      });
     },
     loadPolicies() {
       this.isLoading = true;

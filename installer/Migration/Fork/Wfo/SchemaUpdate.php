@@ -784,16 +784,38 @@ class SchemaUpdate
                 ->executeStatement();
         }
         foreach ($api->getPermissions() as $permission) {
-            $exists = $this->connection->createQueryBuilder()
+            $userRoleId = $this->dataGroupHelper->getUserRoleIdByName($permission->getUserRole());
+            $existingId = $this->connection->createQueryBuilder()
                 ->select('permission.id')
                 ->from('ohrm_user_role_data_group', 'permission')
                 ->where('permission.data_group_id = :dataGroupId')
                 ->setParameter('dataGroupId', $dataGroupId)
                 ->andWhere('permission.user_role_id = :userRoleId')
-                ->setParameter('userRoleId', $this->dataGroupHelper->getUserRoleIdByName($permission->getUserRole()))
+                ->setParameter('userRoleId', $userRoleId)
                 ->executeQuery()
-                ->fetchOne() !== false;
-            if (!$exists) {
+                ->fetchOne();
+            if ($existingId !== false) {
+                // A grant added to the yaml later reaches installed systems; flags are only ever added here
+                $this->connection->executeStatement(
+                    'UPDATE ohrm_user_role_data_group
+                     SET can_read = can_read OR :read, can_create = can_create OR :create,
+                         can_update = can_update OR :update, can_delete = can_delete OR :delete
+                     WHERE id = :id',
+                    [
+                        'read' => $permission->canRead(),
+                        'create' => $permission->canCreate(),
+                        'update' => $permission->canUpdate(),
+                        'delete' => $permission->canDelete(),
+                        'id' => $existingId,
+                    ],
+                    [
+                        'read' => ParameterType::BOOLEAN,
+                        'create' => ParameterType::BOOLEAN,
+                        'update' => ParameterType::BOOLEAN,
+                        'delete' => ParameterType::BOOLEAN,
+                    ]
+                );
+            } else {
                 $this->dataGroupHelper->addDataGroupPermissions(
                     $api->getName(),
                     $permission->getUserRole(),

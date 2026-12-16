@@ -47,7 +47,7 @@ class WfoLookupAPI extends Endpoint implements ResourceEndpoint
      * @OA\Get(
      *     path="/api/v2/wfo/lookups",
      *     tags={"WFO/Lookups"},
-     *     summary="Job titles, sub-units, employment statuses and locations",
+     *     summary="Job titles (with the sub-units each is used in), sub-units, employment statuses and locations",
      *     operationId="get-wfo-lookups",
      *     @OA\Response(
      *         response="200",

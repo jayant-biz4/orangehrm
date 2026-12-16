@@ -367,16 +367,62 @@ class SchemaUpdateTest extends KernelTestCase
             . ' FROM ohrm_user_role_data_group urdg'
             . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
             . ' JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
-            . ' WHERE dg.name = :name',
+            . ' WHERE dg.name = :name ORDER BY ur.name',
             ['name' => $dataGroup]
         );
         $this->assertEquals(
-            [['name' => 'Admin', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1]],
+            [
+                ['name' => 'Admin', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1],
+                ['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1],
+            ],
             $permissions('apiv2_wfo_assignment_rules')
+        );
+        $this->assertEquals(
+            [
+                ['name' => 'Admin', 'can_read' => 1, 'can_create' => 0, 'can_update' => 1, 'can_delete' => 0],
+                ['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 0, 'can_update' => 1, 'can_delete' => 0],
+            ],
+            $permissions('apiv2_wfo_default_policy')
         );
         $this->assertEquals(
             [['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 0]],
             $permissions('apiv2_wfo_assignment_rules_apply')
+        );
+    }
+
+    /**
+     * An installed system already has a WfoHr row for the default policy (read only) and may have one for the
+     * rules: re-running grants what the yaml now gives, and keeps the row's other flags
+     */
+    public function testReapplyGrantsWfoHrTheRulesAndTheDefaultPolicyOnAnInstalledSystem(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        $roleRow = fn (string $dataGroup) => 'UPDATE ohrm_user_role_data_group urdg'
+            . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+            . ' JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
+            . " SET urdg.can_read = :read, urdg.can_create = 0, urdg.can_update = 0, urdg.can_delete = 0, urdg.self = 1"
+            . " WHERE dg.name = '$dataGroup' AND ur.name = 'WfoHr'";
+        $c->executeStatement($roleRow('apiv2_wfo_default_policy'), ['read' => 1]);
+        $c->executeStatement($roleRow('apiv2_wfo_assignment_rules'), ['read' => 0]);
+
+        $this->apply();
+
+        $flags = fn (string $dataGroup) => $c->fetchAssociative(
+            'SELECT urdg.can_read, urdg.can_create, urdg.can_update, urdg.can_delete, urdg.self'
+            . ' FROM ohrm_user_role_data_group urdg'
+            . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+            . ' JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
+            . " WHERE dg.name = :name AND ur.name = 'WfoHr'",
+            ['name' => $dataGroup]
+        );
+        $this->assertEquals(
+            ['can_read' => 1, 'can_create' => 0, 'can_update' => 1, 'can_delete' => 0, 'self' => 1],
+            $flags('apiv2_wfo_default_policy')
+        );
+        $this->assertEquals(
+            ['can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1, 'self' => 1],
+            $flags('apiv2_wfo_assignment_rules')
         );
     }
 

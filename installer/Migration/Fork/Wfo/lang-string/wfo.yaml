@@ -183,7 +183,7 @@ langStrings:
     value: 'Bulk Assignments'
     unitId: bulk_assignments
   -
-    value: 'Bulk assign is a one-time action. It gives the policy to the current employees who match these filters on the day you save. It is not a standing rule: employees who join later get the default policy automatically, and employees who move do not change policy automatically. Use Employee Policies for them.'
+    value: 'Bulk assign is a one-time action. It gives the policy to the current employees who match these filters on the day you save. It is not a standing rule: employees who join later get their policy from the assignment rules automatically, and employees who move do not change policy automatically. Use Employee Policies for them.'
     unitId: bulk_one_time_note
   -
     value: 'Previous Runs'
@@ -436,7 +436,7 @@ langStrings:
     value: 'Assignment Rules'
     unitId: assignment_rules
   -
-    value: 'Checked from top to bottom: the first rule that matches an employee decides their policy. New employees get it automatically. Existing employees change only when the rules are applied (WFO > Bulk Assignments > Apply Rules).'
+    value: 'Checked from top to bottom: the first rule that matches an employee decides their policy. New employees get it automatically. Existing employees change only when you click Apply Rules.'
     unitId: assignment_rules_hint
   -
     value: 'Add Rule'

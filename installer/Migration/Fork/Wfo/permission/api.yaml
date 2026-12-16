@@ -21,7 +21,7 @@ apiv2_wfo_default_policy:
     delete: false
   permissions:
     - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }
-    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoHr, permission: { read: true, create: false, update: true, delete: false } }
 
 apiv2_wfo_policies:
   description: 'API-v2 WFO - Policies'
@@ -210,6 +210,7 @@ apiv2_wfo_assignment_rules:
     delete: true
   permissions:
     - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
+    - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
 
 apiv2_wfo_assignment_rules_apply:
   description: 'API-v2 WFO - Apply Assignment Rules'

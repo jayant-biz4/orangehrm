@@ -175,3 +175,95 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
     });
   });
 });
+
+describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue job titles by sub-unit', () => {
+  // Tree order: Engineering > (Platform > Infra), then HR
+  const TREE_LOOKUPS = {
+    subunits: [
+      {id: 1, label: 'Engineering', _indent: 1, level: 0},
+      {id: 2, label: 'Platform', _indent: 2, level: 1},
+      {id: 4, label: 'Infra', _indent: 3, level: 2},
+      {id: 5, label: 'HR', _indent: 1, level: 0},
+    ],
+    // No sub-units: used everywhere
+    jobTitles: [
+      {id: 10, label: 'Analyst', subunitIds: []},
+      {id: 11, label: 'Developer', subunitIds: [1]},
+      {id: 12, label: 'SRE', subunitIds: [4]},
+      {id: 13, label: 'Recruiter', subunitIds: [5]},
+      {id: 14, label: 'Tech Writer', subunitIds: [2, 5]},
+    ],
+    employmentStatuses: [],
+    locations: [],
+  };
+
+  const mountTree = async (rule: object | null = null) => {
+    const wrapper = shallowMount(AssignmentRuleDialog, {
+      props: {rule, lookups: TREE_LOOKUPS, policyOptions: []},
+      global: {
+        mocks: {$t: (key: string) => key, $toast: {saveSuccess: jest.fn()}},
+        stubs: {'oxd-dialog': false},
+      },
+    });
+    await flushPromises();
+    // The component's own proxy: changes made through it are reactive, so the options follow them
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (wrapper.vm as any).$.proxy;
+  };
+  const subunits = (...ids: number[]) =>
+    TREE_LOOKUPS.subunits.filter((option) => ids.includes(option.id));
+  const ids = (options: {id: number}[]) => options.map((option) => option.id);
+
+  it('lists every job title while no sub-unit is chosen', async () => {
+    const vm = await mountTree();
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 11, 12, 13, 14]);
+  });
+
+  it('lists the titles used in a chosen sub-unit, and those used everywhere', async () => {
+    const vm = await mountTree();
+    vm.form.includeChildren = false;
+    vm.form.subunits = subunits(5);
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 13, 14]);
+  });
+
+  it('lists the titles of any of the chosen sub-units', async () => {
+    const vm = await mountTree();
+    vm.form.includeChildren = false;
+    vm.form.subunits = subunits(1, 5);
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 11, 13, 14]);
+  });
+
+  it('counts titles of sub-units under a chosen one when they are included', async () => {
+    const vm = await mountTree();
+    vm.form.subunits = subunits(1);
+    vm.form.includeChildren = true;
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 11, 12, 14]);
+
+    vm.form.includeChildren = false;
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 11]);
+  });
+
+  it('stops at the end of the chosen sub-unit', async () => {
+    const vm = await mountTree();
+    vm.form.subunits = subunits(4);
+    vm.form.includeChildren = true;
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 12]);
+  });
+
+  it("keeps the rule's own job titles listed and chosen outside the sub-units", async () => {
+    const vm = await mountTree({
+      id: 30,
+      sortOrder: 1,
+      policy: null,
+      subunitIds: [5],
+      includeChildren: false,
+      jobTitleMode: 'ONLY',
+      jobTitleIds: [11, 13],
+      locationIds: [],
+      empStatusIds: [],
+      matches: 0,
+    });
+    expect(ids(vm.form.jobTitles)).toEqual([11, 13]);
+    expect(ids(vm.jobTitleOptions)).toEqual([10, 11, 13, 14]);
+  });
+});
