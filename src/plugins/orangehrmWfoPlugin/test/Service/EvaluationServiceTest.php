@@ -187,6 +187,26 @@ class EvaluationServiceTest extends KernelTestCase
         $this->assertSame([0, 0], $this->countRows(2));
     }
 
+    /**
+     * Ruling E: a NOT_EVALUATED / NO_PRESENCE_SOURCE day (18 characters) is stored in strict SQL mode
+     */
+    public function testNoPresenceSourceDayIsStoredInStrictMode(): void
+    {
+        $connection = $this->connection();
+        // no active presence source, none ever switched off: past days without presence are not evaluated
+        $connection->update('ohrm_module', ['status' => 0], ['name' => 'essl_device']);
+        $mode = $connection->fetchOne('SELECT @@SESSION.sql_mode');
+        $connection->executeStatement("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+        try {
+            $this->assertSame(1, (new EvaluationService())->evaluate([3]));
+        } finally {
+            $connection->executeStatement('SET SESSION sql_mode = ?', [$mode]);
+            $connection->update('ohrm_module', ['status' => 1], ['name' => 'essl_device']);
+        }
+        $tue5 = $this->day(3, '2027-01-05');
+        $this->assertSame(['NOT_EVALUATED', 'NO_PRESENCE_SOURCE'], [$tue5['status'], $tue5['reason']]);
+    }
+
     public function testReRunReplacesRows(): void
     {
         $service = new EvaluationService();

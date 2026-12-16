@@ -21,9 +21,12 @@ namespace OrangeHRM\Tests\Wfo\Migration;
 
 use Doctrine\DBAL\Connection;
 use OrangeHRM\Config\Config;
+use OrangeHRM\Entity\WfoDayResult;
+use OrangeHRM\Entity\WfoPeriodResult;
 use OrangeHRM\Installer\Migration\Fork\Wfo\SchemaUpdate;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
+use ReflectionClass;
 
 /**
  * @group Wfo
@@ -181,6 +184,59 @@ class SchemaUpdateTest extends KernelTestCase
                 ),
                 $title
             );
+        }
+    }
+
+    private function columnLength(string $table, string $column): int
+    {
+        return (int)$this->connection()->createSchemaManager()->listTableColumns($table)[$column]->getLength();
+    }
+
+    /**
+     * Ruling E: result status and reason columns are 32 wide, on a fresh install and after upgrading from 16
+     */
+    public function testResultStatusAndReasonColumnsAre32Wide(): void
+    {
+        $columns = [['ohrm_wfo_day_result', 'status'], ['ohrm_wfo_day_result', 'reason'], ['ohrm_wfo_period_result', 'status']];
+        $c = $this->connection();
+        $c->executeStatement('DROP TABLE ohrm_wfo_day_result');
+        $c->executeStatement('DROP TABLE ohrm_wfo_period_result');
+        $this->apply();
+        foreach ($columns as [$table, $column]) {
+            $this->assertSame(32, $this->columnLength($table, $column), "fresh $table.$column");
+        }
+
+        $c->executeStatement('ALTER TABLE ohrm_wfo_day_result MODIFY status VARCHAR(16) NOT NULL, MODIFY reason VARCHAR(16) NULL DEFAULT NULL');
+        $c->executeStatement('ALTER TABLE ohrm_wfo_period_result MODIFY status VARCHAR(16) NOT NULL');
+        $this->apply();
+        $this->apply();
+        foreach ($columns as [$table, $column]) {
+            $this->assertSame(32, $this->columnLength($table, $column), "upgraded $table.$column");
+        }
+        $dayColumns = $c->createSchemaManager()->listTableColumns('ohrm_wfo_day_result');
+        $this->assertTrue($dayColumns['status']->getNotnull());
+        $this->assertFalse($dayColumns['reason']->getNotnull());
+    }
+
+    /**
+     * Every result constant fits its column
+     */
+    public function testResultConstantsFitTheirColumns(): void
+    {
+        $this->apply();
+        $prefixes = [
+            [WfoDayResult::class, 'ohrm_wfo_day_result', ['STATUS_' => 'status', 'REASON_' => 'reason',
+                'EXPECTED_' => 'expected', 'SOURCE_' => 'present_source']],
+            [WfoPeriodResult::class, 'ohrm_wfo_period_result', ['STATUS_' => 'status', 'PACE_' => 'pace']],
+        ];
+        foreach ($prefixes as [$class, $table, $columns]) {
+            foreach ((new ReflectionClass($class))->getConstants() as $name => $value) {
+                foreach ($columns as $prefix => $column) {
+                    if (str_starts_with($name, $prefix)) {
+                        $this->assertLessThanOrEqual($this->columnLength($table, $column), strlen($value), "$class::$name");
+                    }
+                }
+            }
         }
     }
 

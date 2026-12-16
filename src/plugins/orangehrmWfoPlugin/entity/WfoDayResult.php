@@ -88,12 +88,12 @@ class WfoDayResult
     private bool $makeupNamed = false;
 
     /**
-     * @ORM\Column(name="status", type="string", length=16)
+     * @ORM\Column(name="status", type="string", length=32)
      */
     private string $status;
 
     /**
-     * @ORM\Column(name="reason", type="string", length=16, nullable=true)
+     * @ORM\Column(name="reason", type="string", length=32, nullable=true)
      */
     private ?string $reason = null;
 

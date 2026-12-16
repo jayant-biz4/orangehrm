@@ -188,6 +188,16 @@ class ReportServiceTest extends KernelTestCase
         $this->assertSame(['EXCUSED', 'LEAVE'], [$rows[4]['status'], $rows[4]['statusReason']]);
     }
 
+    public function testPastNonFinalRowWithNotInOfficeCorrectionKeepsItsStatus(): void
+    {
+        // employee 2 has a device record on Thu 7; the correction says not in office
+        $this->day(2, '2027-01-07', ['status' => 'MISSED_OPEN']);
+        self::insertCorrection($this->connection(), 2, '2027-01-07', false);
+
+        $row = $this->rows('2027-01-07')[0];
+        $this->assertSame(['MISSED_OPEN', false], [$row['status'], $row['correction']['present']]);
+    }
+
     /**
      * Review Focus 1
      */

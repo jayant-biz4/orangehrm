@@ -111,7 +111,7 @@ class WfoPeriodResult
     private ?string $pace = null;
 
     /**
-     * @ORM\Column(name="status", type="string", length=16)
+     * @ORM\Column(name="status", type="string", length=32)
      */
     private string $status;
 

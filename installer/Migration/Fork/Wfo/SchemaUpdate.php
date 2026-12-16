@@ -66,6 +66,10 @@ class SchemaUpdate
     public const EMPLOYMENT_GAP_TABLE = 'ohrm_wfo_employment_gap';
     public const DAY_RESULT_TABLE = 'ohrm_wfo_day_result';
     public const PERIOD_RESULT_TABLE = 'ohrm_wfo_period_result';
+    /**
+     * Width of the result status and reason columns (ruling E)
+     */
+    public const RESULT_CODE_LENGTH = 32;
     public const ASSIGNMENT_RULE_TABLE = 'ohrm_wfo_assignment_rule';
     // Set once the job-title defaults were converted into assignment rules
     public const CONFIG_ASSIGNMENT_RULES_MIGRATED = 'wfo.assignment_rules_migrated';
@@ -141,6 +145,7 @@ class SchemaUpdate
         $this->createEmploymentGapTable();
         $this->createDayResultTable();
         $this->createPeriodResultTable();
+        $this->widenResultCodeColumns();
         $this->createAssignmentRuleTable();
 
         $this->seedModule();
@@ -430,8 +435,12 @@ class SchemaUpdate
                 ->addColumn('policy_version_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
                 ->addColumn('expected', Types::STRING, ['Length' => 16])
                 ->addColumn('makeup_named', Types::BOOLEAN, ['Default' => false])
-                ->addColumn('status', Types::STRING, ['Length' => 16])
-                ->addColumn('reason', Types::STRING, ['Length' => 16, 'Notnull' => false, 'Default' => null])
+                ->addColumn('status', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
+                ->addColumn('reason', Types::STRING, [
+                    'Length' => self::RESULT_CODE_LENGTH,
+                    'Notnull' => false,
+                    'Default' => null,
+                ])
                 ->addColumn('present_source', Types::STRING, ['Length' => 16, 'Notnull' => false, 'Default' => null])
                 ->addColumn('web_punch_only', Types::BOOLEAN, ['Default' => false])
                 ->addColumn('device_in', Types::TIME_MUTABLE, ['Notnull' => false, 'Default' => null])
@@ -485,7 +494,7 @@ class SchemaUpdate
                 // BLOCK policies only
                 ->addColumn('coverage', Types::INTEGER, ['Notnull' => false, 'Default' => null])
                 ->addColumn('pace', Types::STRING, ['Length' => 16, 'Notnull' => false, 'Default' => null])
-                ->addColumn('status', Types::STRING, ['Length' => 16])
+                ->addColumn('status', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
                 ->addColumn('is_final', Types::BOOLEAN, ['Default' => false])
                 ->addColumn('location_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
                 ->addColumn('subunit_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
@@ -507,6 +516,23 @@ class SchemaUpdate
                 'SET NULL'
             ),
         ]);
+    }
+
+    /**
+     * Ruling E: installed systems got 16-character status and reason columns, too short for NO_PRESENCE_SOURCE
+     */
+    private function widenResultCodeColumns(): void
+    {
+        $columns = [
+            [self::DAY_RESULT_TABLE, 'status'],
+            [self::DAY_RESULT_TABLE, 'reason'],
+            [self::PERIOD_RESULT_TABLE, 'status'],
+        ];
+        foreach ($columns as [$table, $column]) {
+            if ($this->schemaHelper->getTableColumn($table, $column)->getLength() < self::RESULT_CODE_LENGTH) {
+                $this->schemaHelper->changeColumn($table, $column, ['Length' => self::RESULT_CODE_LENGTH]);
+            }
+        }
     }
 
     /**
