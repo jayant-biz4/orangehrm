@@ -234,6 +234,10 @@ Update:
       core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
     hooks:
       preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    # Fork patch (back-dated punch out): own punch outs are checked against now
+    now:
+      datetime: '2022-01-24 23:00:00'
+      timezone: 'Asia/Colombo'
     body:
       date: '2022-01-24'
       time: '17:29'
@@ -279,6 +283,10 @@ Update:
       core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
     hooks:
       preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    # Fork patch (back-dated punch out): own punch outs are checked against now
+    now:
+      datetime: '2022-01-25 23:00:00'
+      timezone: 'Asia/Colombo'
     body:
       date: '2022-01-25'
       time: '17:45'
@@ -324,6 +332,10 @@ Update:
       core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
     hooks:
       preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    # Fork patch (back-dated punch out): own punch outs are checked against now
+    now:
+      datetime: '2022-01-24 23:00:00'
+      timezone: 'Asia/Colombo'
     body:
       date: '2022-01-24'
       time: '19:28'
@@ -369,6 +381,10 @@ Update:
       core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
     hooks:
       preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    # Fork patch (back-dated punch out): own punch outs are checked against now
+    now:
+      datetime: '2022-01-24 23:00:00'
+      timezone: 'Asia/Colombo'
     body:
       date: '2022-01-24'
       time: '13:24'
@@ -411,6 +427,10 @@ Update:
       core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
     hooks:
       preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    # Fork patch (back-dated punch out): own punch outs are checked against now
+    now:
+      datetime: '2022-01-24 23:00:00'
+      timezone: 'Asia/Colombo'
     body:
       date: '2022-01-24'
       time: '14:30'
@@ -432,6 +452,10 @@ Update:
       core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
     hooks:
       preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    # Fork patch (back-dated punch out): own punch outs are checked against now
+    now:
+      datetime: '2011-04-27 23:00:00'
+      timezone: 'Asia/Colombo'
     body:
       date: '2011-04-27'
       time: '15:40'
@@ -531,6 +555,187 @@ Update:
     exception:
       class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
       message: 'Provided Date And Time Invalid'
+
+  # Fork patch (back-dated punch out): the punch in (record 5, 2022-01-24 14:53 +05:30) is still open on a later day
+  'Back-dated punch out - user can not change time - punch in from a previous day':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    now:
+      datetime: '2022-01-25 10:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-24'
+      time: '18:00'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'Forgot to punch out'
+    data:
+      id: 5
+      punchIn:
+        utcDate: '2022-01-24'
+        utcTime: '09:23'
+        userDate: '2022-01-24'
+        userTime: '14:53'
+        timezoneOffset: '5.5'
+        note: 'Im punched In'
+      punchOut:
+        utcDate: '2022-01-24'
+        utcTime: '12:30'
+        userDate: '2022-01-24'
+        userTime: '18:00'
+        timezoneOffset: '5.5'
+        note: 'Forgot to punch out'
+      state:
+        id: 'PUNCHED OUT'
+        name: 'Punched Out'
+      employee:
+        empNumber: 4
+        lastName: 'Sherin'
+        firstName: 'Sherin'
+        middleName: 'Sherin'
+        employeeId: 'E004'
+        terminationId: null
+    meta: [ ]
+
+  'Back-dated punch out - user can not change time - punch in from today, punch out 2 hours ago':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    now:
+      datetime: '2022-01-24 19:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-24'
+      time: '17:00'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Provided Date And Time Invalid'
+
+  'Back-dated punch out - user can not change time - before the punch in':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    now:
+      datetime: '2022-01-25 10:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-24'
+      time: '14:00'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Punch Out Time Should Be Later Than Punch In Time'
+
+  'Back-dated punch out - user can not change time - same time as the punch in':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    now:
+      datetime: '2022-01-25 10:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-24'
+      time: '14:53'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Punch Out Time Should Be Later Than Punch In Time'
+
+  'Back-dated punch out - user can not change time - in the future':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    now:
+      datetime: '2022-01-25 10:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-25'
+      time: '11:00'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Punch Out Time Should Not Be in the Future'
+
+  'Back-dated punch out - user can change time - in the future':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    hooks:
+      preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    now:
+      datetime: '2022-01-24 17:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-24'
+      time: '18:00'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Punch Out Time Should Not Be in the Future'
+
+  'Back-dated punch out - user can not change time - punch out overlap found':
+    userId: 6
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    now:
+      datetime: '2011-04-28 10:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2011-04-27'
+      time: '15:40'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Punch-Out Overlap Found'
 
 Delete:
   'Delete self(Admin) - Config Disabled':

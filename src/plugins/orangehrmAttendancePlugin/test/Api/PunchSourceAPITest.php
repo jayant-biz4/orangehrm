@@ -71,10 +71,12 @@ class PunchSourceAPITest extends EndpointIntegrationTestCase
         string $casesFile,
         string $section,
         array $attributes = [],
-        array $body = []
+        array $body = [],
+        ?string $case = null
     ): Endpoint {
+        $cases = $this->getTestCases($casesFile, $section);
         /** @var TestCaseParams $params */
-        $params = array_values($this->getTestCases($casesFile, $section))[0][0];
+        $params = ($case === null ? array_values($cases)[0] : $cases[$case])[0];
         $params->setAttributes(array_merge($params->getAttributes() ?? [], $attributes));
         $params->setBody(array_merge($params->getBody() ?? [], $body));
 
@@ -285,6 +287,38 @@ class PunchSourceAPITest extends EndpointIntegrationTestCase
             $record = $this->getEntityManager()->getRepository(AttendanceRecord::class)->find(2);
             $this->assertEquals('16:00', $record->getPunchInUserTime()->format('H:i'));
         }
+    }
+
+    private function myPunchOut(string $case): Endpoint
+    {
+        return $this->getApi(
+            MyAttendanceRecordAPI::class,
+            'MyAttendanceRecord.yaml',
+            'MyAttendanceRecordAPITestCases.yaml',
+            'Update',
+            [],
+            [],
+            $case
+        );
+    }
+
+    /**
+     * Fork patch (back-dated punch out): a punch out entered for an earlier day is marked edited
+     */
+    public function testOwnBackDatedPunchOutIsWebAndEdited(): void
+    {
+        $this->myPunchOut('Back-dated punch out - user can not change time - punch in from a previous day')->update();
+        $this->assertEquals(['punchIn' => 'unknown', 'punchOut' => 'web'], $this->getSourceKeys(5));
+        $this->assertNotNull($this->getSourceRow(5)['punch_out_edited_at']);
+    }
+
+    public function testOwnLivePunchOutIsNotEdited(): void
+    {
+        $this->myPunchOut(
+            'Punch out my attendance Record - user can not change time - |punchOutDateTime - currentDateTime| < 180'
+        )->update();
+        $this->assertEquals(['punchIn' => 'unknown', 'punchOut' => 'web'], $this->getSourceKeys(5));
+        $this->assertNull($this->getSourceRow(5)['punch_out_edited_at']);
     }
 
     public function testGetAllMetaShowsSources(): void

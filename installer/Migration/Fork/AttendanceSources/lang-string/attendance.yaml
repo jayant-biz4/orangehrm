@@ -26,3 +26,10 @@ langStrings:
   -
     value: 'Punched In Source'
     unitId: punched_in_source
+  # Fork patch (back-dated punch out)
+  -
+    value: 'Your punch in on {date} {time} is still open. Enter when you punched out.'
+    unitId: punch_in_still_open
+  -
+    value: 'Punch Out Time Should Not Be in the Future'
+    unitId: punch_out_cannot_be_in_the_future
