@@ -669,7 +669,8 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
             if (is_null($lastPunchInRecord)) {
                 throw AttendanceServiceException::punchOutAlreadyExist();
             }
-            $punchOutDateTime = $this->extractPunchDateTime($date . ' ' . $time, $timezoneOffset);
+            // Fork patch (back-dated punch out): the open punch in decides which punch out times are allowed
+            $punchOutDateTime = $this->extractPunchOutDateTime($date . ' ' . $time, $timezoneOffset, $lastPunchInRecord);
             $punchOutUTCDateTime = (clone $punchOutDateTime)->setTimezone(
                 new DateTimeZone(DateTimeHelperService::TIMEZONE_UTC)
             );
@@ -689,7 +690,10 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
                 $note
             );
             $attendanceRecord = $this->getAttendanceService()
-                ->savePunchRecord($lastPunchInRecord, new SourceChange(null, $origin));
+                ->savePunchRecord(
+                    $lastPunchInRecord,
+                    new SourceChange(null, $origin, false, $this->isPunchOutTimeEntered($punchOutUTCDateTime))
+                );
             $this->commitTransaction();
             return new EndpointResourceResult(AttendanceRecordModel::class, $attendanceRecord);
         } catch (AttendanceServiceException $e) {
@@ -699,6 +703,27 @@ class EmployeeAttendanceRecordAPI extends Endpoint implements CrudEndpoint
             $this->rollBackTransaction();
             throw $e;
         }
+    }
+
+    /**
+     * Fork patch (back-dated punch out): a proxy punch out takes the given time as before
+     * @throws Exception
+     */
+    protected function extractPunchOutDateTime(
+        string $dateTime,
+        float $timezoneOffset,
+        AttendanceRecord $punchInRecord
+    ): DateTime {
+        return $this->extractPunchDateTime($dateTime, $timezoneOffset);
+    }
+
+    /**
+     * Fork patch (back-dated punch out): whether the punch out time was typed in rather than captured live, which
+     * marks the punch out edited. Proxy punch outs are not marked.
+     */
+    protected function isPunchOutTimeEntered(DateTime $punchOutUtcDateTime): bool
+    {
+        return false;
     }
 
     /**
