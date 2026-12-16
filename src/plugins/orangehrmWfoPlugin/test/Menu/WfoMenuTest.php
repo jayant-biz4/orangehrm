@@ -184,13 +184,26 @@ class WfoMenuTest extends KernelTestCase
         $this->assertArrayNotHasKey('active', $this->find($children, 'WFO Policies'));
     }
 
-    public function testWfoHrSeesSchedulesNeedsSetupAndHrTeam(): void
+    public function testWfoHrSeesTheFullWfoMenu(): void
     {
         [$sidePanel, $top] = $this->getMenuItems(self::HR, '/wfo/viewSchedules');
 
         $this->assertContains('WFO', $this->names($sidePanel));
         $this->assertTrue($this->find($sidePanel, 'WFO')['active']);
-        $this->assertSame(['My WFO', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team'], $this->names($top));
+        $this->assertSame(
+            [
+                'My WFO',
+                'Apply for Exception',
+                'Requests',
+                'Compliance Report',
+                'Employee Policies',
+                'Bulk Assignments',
+                'Schedules',
+                'Needs Setup',
+                'HR Team',
+            ],
+            $this->names($top)
+        );
         $this->assertTrue($this->find($top, 'Schedules')['active']);
         $this->assertArrayNotHasKey('active', $this->find($top, 'Employee Policies'));
         $this->assertSame('/wfo/viewHrTeam', $this->find($top, 'HR Team')['url']);
@@ -203,12 +216,12 @@ class WfoMenuTest extends KernelTestCase
         $this->assertSame('/wfo/viewPolicyAssignments', $this->find($top, 'Employee Policies')['url']);
     }
 
-    public function testPlainEssUserSeesOnlyMyWfo(): void
+    public function testPlainEssUserSeesOnlyMyWfoAndApplyForException(): void
     {
         [$sidePanel, $top] = $this->getMenuItems(self::ESS, '/wfo/viewMyWfo');
 
         $this->assertContains('WFO', $this->names($sidePanel));
-        $this->assertSame(['My WFO'], $this->names($top));
+        $this->assertSame(['My WFO', 'Apply for Exception'], $this->names($top));
         $this->assertTrue($this->find($top, 'My WFO')['active']);
     }
 
@@ -226,7 +239,20 @@ class WfoMenuTest extends KernelTestCase
         foreach ($top as $item) {
             $labels = array_merge($labels, $this->names($item['children'] ?? []));
         }
-        foreach (['My WFO', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team', 'WFO Policies', 'WFO Settings'] as $title) {
+        $titles = [
+            'My WFO',
+            'Apply for Exception',
+            'Requests',
+            'Compliance Report',
+            'Employee Policies',
+            'Bulk Assignments',
+            'Schedules',
+            'Needs Setup',
+            'HR Team',
+            'WFO Policies',
+            'WFO Settings',
+        ];
+        foreach ($titles as $title) {
             $this->assertNotContains($title, $labels);
         }
     }
