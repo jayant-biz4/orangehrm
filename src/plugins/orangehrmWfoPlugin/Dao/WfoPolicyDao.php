@@ -24,6 +24,7 @@ use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoAssignmentRule;
+use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 
@@ -103,6 +104,19 @@ class WfoPolicyDao extends BaseDao
     public function deletePolicy(WfoPolicy $policy): void
     {
         $this->remove($policy);
+    }
+
+    /**
+     * Legacy job title defaults keep a RESTRICT foreign key to the policy; nothing reads them now
+     */
+    public function deleteJobTitleDefaults(int $policyId): void
+    {
+        $this->createQueryBuilder(WfoJobTitleDefault::class, 'jobTitleDefault')
+            ->delete()
+            ->andWhere('jobTitleDefault.policy = :policyId')
+            ->setParameter('policyId', $policyId)
+            ->getQuery()
+            ->execute();
     }
 
     /**

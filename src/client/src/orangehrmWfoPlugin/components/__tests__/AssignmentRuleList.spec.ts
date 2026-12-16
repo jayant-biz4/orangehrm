@@ -21,6 +21,8 @@ import AssignmentRuleList from '../AssignmentRuleList.vue';
 const mockGetAll = jest.fn();
 const mockRequest = jest.fn();
 const mockDeleteAll = jest.fn();
+const mockSetIgnorePath = jest.fn();
+const mockHandleError = jest.fn();
 
 jest.mock('@/core/components/dialogs/DeleteConfirmationDialog', () => ({
   __esModule: true,
@@ -35,7 +37,7 @@ jest.mock('@/orangehrmWfoPlugin/components/AssignmentRuleDialog', () => ({
 }));
 jest.mock('@/orangehrmWfoPlugin/util/useWfoError', () => ({
   __esModule: true,
-  default: () => ({showError: jest.fn(), handleError: jest.fn()}),
+  default: () => ({showError: jest.fn(), handleError: mockHandleError}),
 }));
 jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
   loadWfoLookups: () =>
@@ -55,8 +57,8 @@ jest.mock('@/core/util/services/api.service', () => ({
     constructor(baseUrl: string, path: string) {
       this.path = path;
     }
-    setIgnorePath() {
-      return undefined;
+    setIgnorePath(ignorePath: string) {
+      mockSetIgnorePath(this.path, ignorePath);
     }
     getAll() {
       return mockGetAll(this.path);
@@ -149,6 +151,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
     mockGetAll.mockReset();
     mockRequest.mockReset();
     mockDeleteAll.mockReset();
+    mockHandleError.mockReset();
   });
 
   it('lists the rules in order with their criteria in words', async () => {
@@ -225,6 +228,26 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
       '/api/v2/wfo/assignment-rules/order',
       {method: 'PUT', data: {ids: [13, 11, 12]}},
     );
+  });
+
+  it('toasts a rejected rule call once, by its own error handler', async () => {
+    const {vm} = await mountList();
+    // the API service leaves 422 and 400 of the rule paths to handleError
+    expect(mockSetIgnorePath).toHaveBeenCalledWith(
+      '/api/v2/wfo/assignment-rules',
+      '/wfo/assignment-rules',
+    );
+    expect(mockSetIgnorePath).toHaveBeenCalledWith(
+      '/api/v2/wfo/assignment-rules/order',
+      '/wfo/assignment-rules',
+    );
+    const error = {response: {status: 422}};
+    mockRequest.mockRejectedValue(error);
+
+    vm.moveDown(0);
+    await flushPromises();
+    expect(mockHandleError).toHaveBeenCalledTimes(1);
+    expect(mockHandleError).toHaveBeenCalledWith(error);
   });
 
   it('renumbers the rules left after a delete', async () => {

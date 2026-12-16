@@ -31,6 +31,7 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoAssignmentRule;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Framework\Services;
@@ -227,6 +228,18 @@ class PolicyServiceTest extends KernelTestCase
         $this->assertNull($this->getEntityManager()->find(WfoPolicy::class, 2));
         $this->assertCount(0, $this->getEntityManager()->getRepository(WfoPolicyVersion::class)->findAll());
         $this->assertEquals(1, $this->historyCount('policy', WfoHistory::ACTION_DELETE));
+    }
+
+    public function testDeletePolicyWithLegacyJobTitleDefaultSucceeds(): void
+    {
+        TestDataService::truncateSpecificTables([WfoJobTitleDefault::class]);
+        $this->getEntityManager()->getConnection()->insert(
+            'ohrm_wfo_job_title_default',
+            ['job_title_id' => 1, 'policy_id' => 2]
+        );
+        $this->service->deletePolicy(2);
+        $this->assertNull($this->getEntityManager()->find(WfoPolicy::class, 2));
+        $this->assertCount(0, $this->getEntityManager()->getRepository(WfoJobTitleDefault::class)->findAll());
     }
 
     private function addRuleFor(int $policyId): int

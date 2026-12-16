@@ -504,7 +504,7 @@ Entities :
           - {match: employee}
         parameters:
           - {field: "date", class: 'FormatWithDate'}
-          - {field: "present"}
+          - {field: "present", getter: 'isPresent'}
           - {field: "reason"}
 
   WfoEmploymentGap:

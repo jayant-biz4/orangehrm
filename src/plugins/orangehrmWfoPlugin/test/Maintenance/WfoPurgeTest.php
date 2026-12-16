@@ -24,7 +24,11 @@ use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
+use OrangeHRM\Entity\WfoCorrection;
+use OrangeHRM\Entity\WfoDayResult;
+use OrangeHRM\Entity\WfoEmploymentGap;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoPeriodResult;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Maintenance\Service\PurgeService;
@@ -57,6 +61,10 @@ class WfoPurgeTest extends KernelTestCase
         $this->assertCount(0, $this->getRepository(WfoSchedule::class)->findBy(['employee' => 1]));
         $this->assertCount(0, $this->getRepository(WfoClientPosting::class)->findBy(['employee' => 1]));
         $this->assertCount(0, $this->getRepository(WfoHistory::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoDayResult::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoPeriodResult::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoCorrection::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoEmploymentGap::class)->findBy(['employee' => 1]));
         $this->assertCount(1, $this->getRepository(WfoAssignment::class)->findBy(['employee' => 2]));
     }
 

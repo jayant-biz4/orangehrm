@@ -239,6 +239,7 @@ class PolicyService
             foreach ($dao->getPolicyVersions($id) as $version) {
                 $this->removeVersion($version);
             }
+            $dao->deleteJobTitleDefaults($id);
             $snapshot = $this->getPolicySnapshot($policy);
             $dao->deletePolicy($policy);
             $this->recordPolicy($policy, WfoHistory::ACTION_DELETE, $snapshot, null, $id);

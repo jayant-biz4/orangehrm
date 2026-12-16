@@ -111,7 +111,7 @@ class EvaluationService
      * Replaces each employee's day and period rows with a fresh evaluation of their whole history. An
      * employee with no assignment (or before go-live is set) is left with no rows. Skipped and not counted:
      * a locked employee (warning), an employee re-evaluated since their batch was loaded (ruling R), and an
-     * employee whose evaluation failed (error; their old rows stay).
+     * employee whose evaluation failed or whose batch failed to load (error; their old rows stay).
      * @param int[] $empNumbers
      * @return int employees evaluated
      */
@@ -133,8 +133,17 @@ class EvaluationService
             // Ruling R: stored rows carry the moment their inputs were loaded (evaluated_at). Rows stored later
             // than this batch's come from a write's own, fresher evaluation and are kept.
             $loadedAt = $clock->nowUtc()->format('Y-m-d H:i:s');
-            $inputs = $loader->load($batch, $today);
-            $facts = $loader->getWfoInputDao()->getEmployeeFacts(array_keys($inputs));
+            try {
+                $inputs = $loader->load($batch, $today);
+                $facts = $loader->getWfoInputDao()->getEmployeeFacts(array_keys($inputs));
+            } catch (Throwable $e) {
+                // A batch that fails to load is skipped (its employees keep their old rows), not the run
+                $this->getLogger()->error(
+                    'WFO evaluation failed to load a batch',
+                    ['empNumbers' => $batch, 'exception' => $e->getMessage()]
+                );
+                continue;
+            }
             foreach ($batch as $empNumber) {
                 try {
                     $result = isset($inputs[$empNumber])

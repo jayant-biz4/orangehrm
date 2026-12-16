@@ -303,6 +303,28 @@ class EvaluationServiceTest extends KernelTestCase
         $this->assertNotSame([0, 0], $this->countRows(2));
     }
 
+    public function testFailedBatchLoadDoesNotStopTheRun(): void
+    {
+        $loader = new class () extends WfoInputLoader {
+            public function load(array $empNumbers, string $today): array
+            {
+                if (in_array(2, $empNumbers, true)) {
+                    throw new RuntimeException('load failed');
+                }
+                return parent::load($empNumbers, $today);
+            }
+        };
+        $service = $this->getMockBuilder(EvaluationService::class)->onlyMethods(['getWfoInputLoader'])->getMock();
+        $service->method('getWfoInputLoader')->willReturn($loader);
+        $service->setBatchSize(1);
+
+        $this->assertSame(2, $service->evaluate([1, 2, 3]));
+
+        $this->assertNotSame([0, 0], $this->countRows(1));
+        $this->assertSame([0, 0], $this->countRows(2));
+        $this->assertNotSame([0, 0], $this->countRows(3));
+    }
+
     public function testRowsOfTheSameSecondAreReplaced(): void
     {
         // a second write in the same second as the first must not be skipped

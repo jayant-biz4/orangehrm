@@ -199,6 +199,9 @@ export default {
       window.appGlobal.baseUrl,
       `${RULES_PATH}/order`,
     );
+    // 422 and 400 are toasted by handleError
+    http.setIgnorePath('/wfo/assignment-rules');
+    orderHttp.setIgnorePath('/wfo/assignment-rules');
     const defaultHttp = new APIService(
       window.appGlobal.baseUrl,
       '/api/v2/wfo/default-policy',

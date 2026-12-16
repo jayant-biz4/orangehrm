@@ -19,7 +19,8 @@
 import {APIService} from '@/core/util/services/api.service';
 
 export interface WfoLookups {
-  jobTitles: {id: number; name: string}[];
+  // the sub-units each job title is used in (none: every sub-unit)
+  jobTitles: {id: number; name: string; subunitIds: number[]}[];
   subunits: {id: number; name: string; level: number}[];
   employmentStatuses: {id: number; name: string}[];
   locations: {id: number; name: string}[];

@@ -23,3 +23,15 @@ WfoClientPosting:
 
 WfoHistory:
   - {id: 1, entity: 'assignment', entity_id: 1, emp_number: 1, action: 'CREATE', created_at: '2026-12-01 00:00:00'}
+
+WfoDayResult:
+  - {id: 1, emp_number: 1, date: '2026-12-08', expected: 'OFFICE', status: 'MET', present_source: 'essl', device_in: '09:05:00', device_out: '18:00:00', is_final: 1, evaluated_at: '2026-12-09 00:00:00'}
+
+WfoPeriodResult:
+  - {id: 1, emp_number: 1, period_start: '2026-12-07', period_end: '2026-12-13', status: 'MET', is_final: 1, evaluated_at: '2026-12-14 00:00:00'}
+
+WfoCorrection:
+  - {id: 1, emp_number: 1, date: '2026-12-09', present: 1, reason: 'Badge forgotten', created_at: '2026-12-10 00:00:00'}
+
+WfoEmploymentGap:
+  - {id: 1, emp_number: 1, terminated_on: '2026-06-01', reactivated_on: '2026-07-01'}
