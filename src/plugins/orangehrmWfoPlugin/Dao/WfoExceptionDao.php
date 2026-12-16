@@ -1,0 +1,95 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Wfo\Dao;
+
+use DateTimeInterface;
+use Doctrine\DBAL\Types\Types;
+use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\WfoException;
+
+/**
+ * Fork patch (WFO): exceptions (FR-7), and the stored day rows their rules read
+ */
+class WfoExceptionDao extends BaseDao
+{
+    public function getExceptionById(int $id): ?WfoException
+    {
+        return $this->getRepository(WfoException::class)->find($id);
+    }
+
+    public function saveException(WfoException $exception): WfoException
+    {
+        $this->persist($exception);
+        return $exception;
+    }
+
+    /**
+     * Whether the employee has an active (pending or approved) exception for the date
+     */
+    public function hasActiveExceptionOn(int $empNumber, DateTimeInterface $date): bool
+    {
+        return $this->countActive($empNumber, 'date', $date, null) > 0;
+    }
+
+    /**
+     * Whether another active exception of the employee names the date as its make-up date (S23)
+     */
+    public function isMakeupDateNamed(int $empNumber, DateTimeInterface $makeupDate, ?int $excludeId): bool
+    {
+        return $this->countActive($empNumber, 'makeupDate', $makeupDate, $excludeId) > 0;
+    }
+
+    /**
+     * The stored day row, or null
+     * @return array{expected: string, window_end: ?string}|null
+     */
+    public function getDayResult(int $empNumber, string $date): ?array
+    {
+        $row = $this->getEntityManager()->getConnection()->fetchAssociative(
+            'SELECT expected, window_end FROM ohrm_wfo_day_result WHERE emp_number = ? AND date = ?',
+            [$empNumber, $date]
+        );
+        return $row === false ? null : $row;
+    }
+
+    public function hasDayResults(int $empNumber): bool
+    {
+        return $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT 1 FROM ohrm_wfo_day_result WHERE emp_number = ? LIMIT 1',
+            [$empNumber]
+        ) !== false;
+    }
+
+    private function countActive(int $empNumber, string $field, DateTimeInterface $date, ?int $excludeId): int
+    {
+        $q = $this->createQueryBuilder(WfoException::class, 'exception')
+            ->select('COUNT(exception.id)')
+            ->andWhere('exception.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere("exception.$field = :date")
+            ->setParameter('date', $date, Types::DATE_MUTABLE)
+            ->andWhere('exception.status IN (:statuses)')
+            ->setParameter('statuses', WfoException::ACTIVE_STATUSES);
+        if ($excludeId !== null) {
+            $q->andWhere('exception.id != :excludeId')->setParameter('excludeId', $excludeId);
+        }
+        return (int)$q->getQuery()->getSingleScalarResult();
+    }
+}

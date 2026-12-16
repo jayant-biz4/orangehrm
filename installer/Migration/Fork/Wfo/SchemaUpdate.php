@@ -71,6 +71,10 @@ class SchemaUpdate
      */
     public const RESULT_CODE_LENGTH = 32;
     public const ASSIGNMENT_RULE_TABLE = 'ohrm_wfo_assignment_rule';
+    public const EXCEPTION_TABLE = 'ohrm_wfo_exception';
+    public const ATTACHMENT_TABLE = 'ohrm_wfo_attachment';
+    public const ATTACHMENT_ACCESS_TABLE = 'ohrm_wfo_attachment_access';
+    public const REMINDER_TABLE = 'ohrm_wfo_reminder';
     // Set once the job-title defaults were converted into assignment rules
     public const CONFIG_ASSIGNMENT_RULES_MIGRATED = 'wfo.assignment_rules_migrated';
 
@@ -147,6 +151,9 @@ class SchemaUpdate
         $this->createPeriodResultTable();
         $this->widenResultCodeColumns();
         $this->createAssignmentRuleTable();
+        $this->createExceptionTable();
+        $this->createAttachmentTables();
+        $this->createReminderTable();
 
         $this->seedModule();
         $this->seedUserRoles();
@@ -558,6 +565,105 @@ class SchemaUpdate
             [$this->foreignKey('wfo_assignment_rule_policy_id', 'policy_id', self::POLICY_TABLE, 'id', null)],
             $this->auditForeignKeys('wfo_assignment_rule')
         ));
+    }
+
+    /**
+     * Exceptions (FR-7): one day each; status, category and decision as in technical spec 4.3
+     */
+    private function createExceptionTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::EXCEPTION_TABLE])) {
+            $table = $this->newTable(self::EXCEPTION_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('date', Types::DATE_MUTABLE)
+                ->addColumn('category', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
+                ->addColumn('reason', Types::STRING, ['Length' => 1000])
+                ->addColumn('makeup_date', Types::DATE_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('status', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
+                ->addColumn('cancel_reason', Types::STRING, ['Length' => 1000, 'Notnull' => false, 'Default' => null])
+                ->addColumn('raised_by_hr', Types::BOOLEAN, ['Default' => false])
+                ->addColumn('decided_by', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // UTC
+                ->addColumn('decided_at', Types::DATETIME_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('decision_comment', Types::STRING, [
+                    'Length' => 1000,
+                    'Notnull' => false,
+                    'Default' => null,
+                ]);
+            $table->addIndex(['emp_number', 'date'], 'wfo_exception_emp_date');
+            $table->addIndex(['status'], 'wfo_exception_status');
+            $this->createWithAuditColumns($table);
+        }
+        $this->addForeignKeys(self::EXCEPTION_TABLE, array_merge(
+            [
+                $this->employeeForeignKey('wfo_exception_emp_number'),
+                $this->foreignKey('wfo_exception_decided_by', 'decided_by', 'ohrm_user', 'id', 'SET NULL'),
+            ],
+            $this->auditForeignKeys('wfo_exception')
+        ));
+    }
+
+    /**
+     * Files of exceptions and home-town requests, stored like ohrm_claim_attachment (NFR-10), and who read them
+     */
+    private function createAttachmentTables(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::ATTACHMENT_TABLE])) {
+            $table = $this->newTable(self::ATTACHMENT_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('owner_type', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
+                ->addColumn('owner_id', Types::INTEGER)
+                ->addColumn('file_name', Types::STRING, ['Length' => 100])
+                // from finfo, never the client's
+                ->addColumn('file_type', Types::STRING, ['Length' => 100])
+                ->addColumn('file_size', Types::INTEGER)
+                ->addColumn('content', Types::BLOB, ['Length' => 4294967295]);
+            $table->addIndex(['owner_type', 'owner_id'], 'wfo_attachment_owner');
+            $this->createWithAuditColumns($table);
+        }
+        $this->addForeignKeys(self::ATTACHMENT_TABLE, array_merge(
+            [$this->employeeForeignKey('wfo_attachment_emp_number')],
+            $this->auditForeignKeys('wfo_attachment')
+        ));
+
+        if (!$this->schemaHelper->tableExists([self::ATTACHMENT_ACCESS_TABLE])) {
+            $this->newTable(self::ATTACHMENT_ACCESS_TABLE)
+                ->addColumn('attachment_id', Types::INTEGER)
+                ->addColumn('user_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('action', Types::STRING, ['Length' => 16])
+                // UTC
+                ->addColumn('accessed_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id'])
+                ->create();
+        }
+        $this->addForeignKeys(self::ATTACHMENT_ACCESS_TABLE, [
+            $this->foreignKey(
+                'wfo_attachment_access_attachment_id',
+                'attachment_id',
+                self::ATTACHMENT_TABLE,
+                'id',
+                'CASCADE'
+            ),
+            $this->foreignKey('wfo_attachment_access_user_id', 'user_id', 'ohrm_user', 'id', 'SET NULL'),
+        ]);
+    }
+
+    /**
+     * One make-up reminder per miss (FR-10.3, T-R36)
+     */
+    private function createReminderTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::REMINDER_TABLE])) {
+            $table = $this->newTable(self::REMINDER_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('miss_date', Types::DATE_MUTABLE)
+                // UTC
+                ->addColumn('sent_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id']);
+            $table->addUniqueIndex(['emp_number', 'miss_date'], 'wfo_reminder_emp_miss_date');
+            $table->create();
+        }
+        $this->addForeignKeys(self::REMINDER_TABLE, [$this->employeeForeignKey('wfo_reminder_emp_number')]);
     }
 
     private function newTable(string $name): Table

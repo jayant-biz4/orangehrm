@@ -35,3 +35,16 @@ WfoCorrection:
 
 WfoEmploymentGap:
   - {id: 1, emp_number: 1, terminated_on: '2026-06-01', reactivated_on: '2026-07-01'}
+
+WfoException:
+  - {id: 1, emp_number: 1, date: '2026-12-08', category: 'ILLNESS', reason: 'Fever', makeup_date: '2026-12-11', status: 'APPROVED_MAKEUP', raised_by_hr: 1, decision_comment: 'Get well', created_at: '2026-12-08 00:00:00'}
+  - {id: 2, emp_number: 2, date: '2026-12-08', category: 'PERSONAL', reason: 'Errand', status: 'PENDING', decided_by: 1, created_at: '2026-12-08 00:00:00'}
+
+WfoAttachment:
+  - {id: 1, emp_number: 1, owner_type: 'EXCEPTION', owner_id: 1, file_name: 'note.pdf', file_type: 'application/pdf', file_size: 4, content: 'test', created_at: '2026-12-08 01:00:00'}
+
+WfoAttachmentAccess:
+  - {id: 1, attachment_id: 1, user_id: 1, action: 'VIEW', accessed_at: '2026-12-08 02:00:00'}
+
+WfoReminder:
+  - {id: 1, emp_number: 1, miss_date: '2026-12-08', sent_at: '2026-12-20 00:00:00'}

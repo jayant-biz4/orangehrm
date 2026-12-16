@@ -73,4 +73,26 @@ class WfoAccessTest extends KernelTestCase
         $this->assertEquals('2026-06-01', $result['WfoEmploymentGap'][0]['terminatedOn']);
         $this->assertEquals('2026-07-01', $result['WfoEmploymentGap'][0]['reactivatedOn']);
     }
+
+    public function testAccessEmployeeDataIncludesExceptionsAttachmentsAndReminders(): void
+    {
+        $result = (new MaintenanceService())->accessEmployeeData(1);
+
+        $this->assertCount(1, $result['WfoException']);
+        $exception = $result['WfoException'][0];
+        $this->assertEquals('2026-12-08', $exception['date']);
+        $this->assertEquals('ILLNESS', $exception['category']);
+        $this->assertEquals('Fever', $exception['reason']);
+        $this->assertEquals('2026-12-11', $exception['makeupDate']);
+        $this->assertEquals('APPROVED_MAKEUP', $exception['status']);
+        $this->assertTrue($exception['raisedByHr']);
+        $this->assertEquals('Get well', $exception['decisionComment']);
+
+        $this->assertEquals('note.pdf', $result['WfoAttachment'][0]['fileName']);
+        $this->assertEquals('application/pdf', $result['WfoAttachment'][0]['fileType']);
+        $this->assertEquals(4, $result['WfoAttachment'][0]['fileSize']);
+        $this->assertArrayNotHasKey('content', $result['WfoAttachment'][0]);
+
+        $this->assertEquals('2026-12-08', $result['WfoReminder'][0]['missDate']);
+    }
 }

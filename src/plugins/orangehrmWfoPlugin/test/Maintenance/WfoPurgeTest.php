@@ -23,12 +23,16 @@ use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\WfoAssignment;
+use OrangeHRM\Entity\WfoAttachment;
+use OrangeHRM\Entity\WfoAttachmentAccess;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoCorrection;
 use OrangeHRM\Entity\WfoDayResult;
 use OrangeHRM\Entity\WfoEmploymentGap;
+use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPeriodResult;
+use OrangeHRM\Entity\WfoReminder;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Maintenance\Service\PurgeService;
@@ -66,6 +70,21 @@ class WfoPurgeTest extends KernelTestCase
         $this->assertCount(0, $this->getRepository(WfoCorrection::class)->findBy(['employee' => 1]));
         $this->assertCount(0, $this->getRepository(WfoEmploymentGap::class)->findBy(['employee' => 1]));
         $this->assertCount(1, $this->getRepository(WfoAssignment::class)->findBy(['employee' => 2]));
+    }
+
+    public function testPurgeEmployeeRemovesExceptionsAttachmentsAndReminders(): void
+    {
+        (new PurgeService())->purgeEmployeeData(1);
+
+        $this->getEntityManager()->clear();
+        $this->assertCount(0, $this->getRepository(WfoException::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoAttachment::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoAttachmentAccess::class)->findAll());
+        $this->assertCount(0, $this->getRepository(WfoReminder::class)->findBy(['employee' => 1]));
+        // another employee's exception decided by the purged user stays, without its decider
+        $other = $this->getRepository(WfoException::class)->find(2);
+        $this->assertNotNull($other);
+        $this->assertNull($other->getDecidedBy());
     }
 
     public function testPurgeEmployeeWhoEditedRecordsSucceeds(): void

@@ -305,3 +305,21 @@ Entities:
       Destroy:
         match_by:
           - { match: employee }
+
+  WfoException:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoAttachment:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoReminder:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }

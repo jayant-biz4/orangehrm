@@ -515,3 +515,38 @@ Entities :
         parameters:
           - {field: "terminatedOn", class: 'FormatWithDate'}
           - {field: "reactivatedOn", class: 'FormatWithDate'}
+
+  WfoException:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "date", class: 'FormatWithDate'}
+          - {field: "category"}
+          - {field: "reason"}
+          - {field: "makeupDate", class: 'FormatWithDate'}
+          - {field: "status"}
+          - {field: "raisedByHr", getter: 'isRaisedByHr'}
+          - {field: "decisionComment"}
+          - {field: "cancelReason"}
+
+  WfoAttachment:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "fileName"}
+          - {field: "fileType"}
+          - {field: "fileSize"}
+          - {field: "createdAt", class: 'FormatWithDateTime'}
+
+  WfoReminder:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "missDate", class: 'FormatWithDate'}
+          - {field: "sentAt", class: 'FormatWithDateTime'}

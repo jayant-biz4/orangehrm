@@ -38,6 +38,10 @@ All tables are prefixed `ohrm_wfo_`. Rules:
 | `ohrm_wfo_correction` | emp, `date`, `present`, `reason`, audit. Unique (emp, `date`) |
 | `ohrm_wfo_employment_gap` | emp, `terminated_on`, `reactivated_on` (NULL = still terminated) |
 | `ohrm_wfo_assignment_rule` | `sort_order`, `policy_id` (NULL = Exempt, RESTRICT), `subunit_ids`, `include_children`, `job_title_mode` (`ANY`/`ONLY`/`EXCEPT`), `job_title_ids`, `location_ids` (JSON int lists; empty = any), `emp_status_ids` (no longer used: always `[]`, kept for rollback), audit |
+| `ohrm_wfo_exception` | emp, `date`, `category` (`PERSONAL`/`ILLNESS`/`OFFICIAL`/`OTHER`), `reason` (≤ 1000), `makeup_date` (NULL), `status` (`PENDING`/`APPROVED_MAKEUP`/`APPROVED_WAIVED`/`REJECTED`/`CANCELLED`), `cancel_reason`, `raised_by_hr`, `decided_by` (SET NULL), `decided_at`, `decision_comment`, audit. Indexes (emp, `date`), (`status`). One active (pending or approved) per emp and date, checked by `ExceptionService` under the employee lock |
+| `ohrm_wfo_attachment` | emp, `owner_type` (`EXCEPTION`/`HOMETOWN`), `owner_id`, `file_name`, `file_type` (from finfo), `file_size`, `content` (LONGBLOB), audit. Index (`owner_type`, `owner_id`) |
+| `ohrm_wfo_attachment_access` | `attachment_id` (CASCADE), `user_id` (SET NULL), `action` (`VIEW`/`DOWNLOAD`), `accessed_at` (UTC) |
+| `ohrm_wfo_reminder` | emp, `miss_date`, `sent_at` (UTC). Unique (emp, `miss_date`) |
 
 Policy FKs are RESTRICT: a policy in use is deactivated, not deleted (SET NULL on an assignment would
 silently make the employee Exempt).
@@ -253,7 +257,8 @@ The last HR rule cannot be removed. Roles are computed per request, never assign
 Restore the code first, then (FK-safe order):
 
 ```sql
-DROP TABLE IF EXISTS ohrm_wfo_assignment_rule, ohrm_wfo_day_result, ohrm_wfo_period_result, ohrm_wfo_correction,
+DROP TABLE IF EXISTS ohrm_wfo_attachment_access, ohrm_wfo_attachment, ohrm_wfo_exception, ohrm_wfo_reminder,
+  ohrm_wfo_assignment_rule, ohrm_wfo_day_result, ohrm_wfo_period_result, ohrm_wfo_correction,
   ohrm_wfo_employment_gap, ohrm_wfo_history, ohrm_wfo_bulk_assignment_skip, ohrm_wfo_bulk_assignment,
   ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
   ohrm_wfo_assignment, ohrm_wfo_job_title_default, ohrm_wfo_policy_version, ohrm_wfo_policy,
@@ -311,6 +316,14 @@ The evaluation tables `ohrm_wfo_day_result`, `ohrm_wfo_period_result`, `ohrm_wfo
 `ohrm_wfo_employment_gap` are in the DROP list above, and the data groups `apiv2_wfo_corrections` and
 `apiv2_wfo_evaluations` fall under the same `apiv2\_wfo\_%` statements. Rolling back the evaluation also
 means removing the `orangehrm:wfo:evaluate` schedule: it goes with the code.
+Step 3 added `ohrm_wfo_exception`, `ohrm_wfo_attachment`, `ohrm_wfo_attachment_access` (before
+`ohrm_wfo_attachment`, which it points at) and `ohrm_wfo_reminder`, all in the DROP list above. To roll back only
+these, restore the code first, then:
+
+```sql
+DROP TABLE IF EXISTS ohrm_wfo_attachment_access, ohrm_wfo_attachment, ohrm_wfo_exception, ohrm_wfo_reminder;
+DELETE FROM ohrm_wfo_history WHERE entity = 'exception';
+```
 
 To roll back only the assignment rules (keeping the rest of WFO), restore the code first, then:
 

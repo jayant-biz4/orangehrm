@@ -486,7 +486,7 @@ class MaintenanceServiceTest extends KernelTestCase
     public function testGetPurgeableEntities(): void
     {
         $purgeableEntities = $this->maintenanceService->getPurgeableEntities('gdpr_access_employee_strategy');
-        $this->assertCount(44, $purgeableEntities);
+        $this->assertCount(47, $purgeableEntities);
         $this->assertArrayHasKey("Employee", $purgeableEntities);
         $this->assertArrayHasKey("EmpPicture", $purgeableEntities);
         $this->assertArrayHasKey("EmployeeAttachment", $purgeableEntities);
@@ -520,6 +520,9 @@ class MaintenanceServiceTest extends KernelTestCase
         $this->assertArrayHasKey("WfoSchedule", $purgeableEntities);
         $this->assertArrayHasKey("WfoClientPosting", $purgeableEntities);
         $this->assertArrayHasKey("WfoHistory", $purgeableEntities);
+        $this->assertArrayHasKey("WfoException", $purgeableEntities);
+        $this->assertArrayHasKey("WfoAttachment", $purgeableEntities);
+        $this->assertArrayHasKey("WfoReminder", $purgeableEntities);
     }
 
     public function testGetAccessStrategy(): void

@@ -1,0 +1,482 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Tests\Wfo\Service;
+
+use DateTime;
+use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
+use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
+use OrangeHRM\Entity\WfoException;
+use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Tests\Util\KernelTestCase;
+use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Wfo\Service\AssignmentService;
+use OrangeHRM\Wfo\Service\EvaluationService;
+use OrangeHRM\Wfo\Service\ExceptionService;
+
+/**
+ * Fixture WfoEvaluation.yaml: employees 1-5 are expected Tue and Thu from Mon 2027-01-04, makeup_weeks 2, work
+ * week Mon-Fri. Employee 3 is never present. Now is Tue 2027-01-12 23:30 in India (today = asOf = 2027-01-12),
+ * so stored rows reach Tue 2027-02-09. Employee 3's stored rows exist unless a test removes them. Employee 6
+ * (no assignment) acts as WFO HR.
+ * @group Wfo
+ * @group Service
+ */
+class ExceptionServiceTest extends KernelTestCase
+{
+    public const NOW_UTC = '2027-01-12 18:00:00';
+    private const HR = 6;
+    private const EMPLOYEE = 3;
+
+    protected function setUp(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        EvaluationServiceTest::populate($connection);
+        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class]);
+        CorrectionServiceTest::actAs($this, self::EMPLOYEE, self::NOW_UTC);
+        (new EvaluationService())->evaluate([self::EMPLOYEE]);
+    }
+
+    protected function tearDown(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        EvaluationServiceTest::cleanUp($connection);
+        $connection->executeStatement("DELETE FROM ohrm_wfo_setting WHERE name = 'allow_makeup_before'");
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.exception_backdate_days'");
+        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class]);
+        parent::tearDown();
+    }
+
+    private function actAs(int $empNumber): void
+    {
+        CorrectionServiceTest::actAs($this, $empNumber, self::NOW_UTC);
+    }
+
+    private function apply(
+        string $date,
+        ?string $makeupDate = null,
+        int $empNumber = self::EMPLOYEE,
+        bool $byHr = false,
+        string $reason = 'Doctor visit',
+        string $category = WfoException::CATEGORY_PERSONAL
+    ): WfoException {
+        return (new ExceptionService())->apply($empNumber, [
+            'date' => new DateTime($date),
+            'category' => $category,
+            'reason' => $reason,
+            'makeupDate' => $makeupDate === null ? null : new DateTime($makeupDate),
+        ], $byHr);
+    }
+
+    private function decide(int $id, string $decision, ?string $comment = null, ?string $makeupDate = null): WfoException
+    {
+        return (new ExceptionService())->decide(
+            $id,
+            $decision,
+            $comment,
+            $makeupDate === null ? null : new DateTime($makeupDate)
+        );
+    }
+
+    private function assertInvalid(callable $fn, string $param, ?string $message = null): void
+    {
+        try {
+            $fn();
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $bag = $e->getErrorBag();
+            $this->assertArrayHasKey($param, $bag);
+            if ($message !== null) {
+                $this->assertSame($message, $bag[$param]->getMessage());
+            }
+        }
+    }
+
+    private function assertForbidden(callable $fn, ?string $message = null): void
+    {
+        try {
+            $fn();
+            $this->fail('ForbiddenException expected');
+        } catch (ForbiddenException $e) {
+            $this->assertInstanceOf(ForbiddenException::class, $e);
+            if ($message !== null) {
+                $this->assertSame($message, $e->getMessage());
+            }
+        }
+    }
+
+    private function setAllowMakeupBefore(): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_setting', [
+            'effective_from' => '1970-01-01',
+            'name' => 'allow_makeup_before',
+            'value' => '1',
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+    }
+
+    /**
+     * Fri 2027-01-08 is an org-wide holiday; employee 3 is on full-day leave Mon 2027-01-11 and on a half day
+     * Wed 2027-01-13. EvaluationServiceTest::populate() clears them again
+     */
+    private function loadLeaveAndHoliday(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('ohrm_holiday', ['description' => 'Founders day', 'date' => '2027-01-08', 'recurring' => 0, 'length' => 0]);
+        $connection->executeStatement("INSERT IGNORE INTO ohrm_leave_type (id, name, deleted) VALUES (1, 'Casual', 0)");
+        $connection->insert('ohrm_leave_request', ['id' => 1, 'leave_type_id' => 1, 'date_applied' => '2027-01-01', 'emp_number' => 3]);
+        $leave = ['leave_request_id' => 1, 'leave_type_id' => 1, 'emp_number' => 3, 'status' => 2];
+        $connection->insert('ohrm_leave', $leave + ['date' => '2027-01-11', 'length_hours' => 8, 'length_days' => 1, 'duration_type' => 0]);
+        $connection->insert('ohrm_leave', $leave + ['date' => '2027-01-13', 'length_hours' => 4, 'length_days' => 0.5, 'duration_type' => 1]);
+    }
+
+    private function windowEnd(string $date, int $empNumber = self::EMPLOYEE): ?string
+    {
+        return (new ExceptionService())->getMakeupWindowEnd($empNumber, new DateTime($date))?->format('Y-m-d');
+    }
+
+    public function testApplyIsPendingAndRecorded(): void
+    {
+        $exception = $this->apply('2027-01-07', '2027-01-08');
+
+        $this->getEntityManager()->clear();
+        $stored = $this->getEntityManager()->find(WfoException::class, $exception->getId());
+        $this->assertSame(WfoException::STATUS_PENDING, $stored->getStatus());
+        $this->assertSame('2027-01-07', $stored->getDate()->format('Y-m-d'));
+        $this->assertSame('2027-01-08', $stored->getMakeupDate()->format('Y-m-d'));
+        $this->assertSame(WfoException::CATEGORY_PERSONAL, $stored->getCategory());
+        $this->assertSame('Doctor visit', $stored->getReason());
+        $this->assertFalse($stored->isRaisedByHr());
+        $this->assertSame(self::EMPLOYEE, $stored->getEmployee()->getEmpNumber());
+    }
+
+    public function testDateMustBeAnExpectedDay(): void
+    {
+        // Wed: not scheduled; stored range and beyond it (Tue 9 Feb is the last stored day)
+        $this->assertInvalid(fn () => $this->apply('2027-01-06'), 'date', ExceptionService::NOT_EXPECTED_MESSAGE);
+        $this->assertInvalid(fn () => $this->apply('2027-03-03'), 'date', ExceptionService::NOT_EXPECTED_MESSAGE);
+        // a future scheduled day, stored as NOT_YET, and one beyond the stored range
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-01-14')->getStatus());
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-03-04')->getStatus());
+    }
+
+    public function testExpectedDayIsFoundWithoutStoredRows(): void
+    {
+        EvaluationServiceTest::cleanUp($this->getEntityManager()->getConnection());
+        $this->assertInvalid(fn () => $this->apply('2027-01-06'), 'date', ExceptionService::NOT_EXPECTED_MESSAGE);
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-01-07')->getStatus());
+    }
+
+    public function testDateAtMostBackdateDaysAgo(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.exception_backdate_days'");
+        $connection->insert('hs_hr_config', ['name' => 'wfo.exception_backdate_days', 'value' => '6']);
+        $this->assertInvalid(
+            fn () => $this->apply('2027-01-05'),
+            'date',
+            sprintf(ExceptionService::TOO_OLD_MESSAGE, 6)
+        );
+        $connection->update('hs_hr_config', ['value' => '7'], ['name' => 'wfo.exception_backdate_days']);
+        $this->getEntityManager()->clear();
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-01-05')->getStatus());
+    }
+
+    public function testBackdateDefaultsToSevenDays(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "DELETE FROM hs_hr_config WHERE name = 'wfo.exception_backdate_days'"
+        );
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-01-05')->getStatus());
+    }
+
+    public function testReasonAndCategory(): void
+    {
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', null, self::EMPLOYEE, false, '  '), 'reason', ExceptionService::REASON_MESSAGE);
+        $this->assertInvalid(
+            fn () => $this->apply('2027-01-07', null, self::EMPLOYEE, false, str_repeat('x', 1001)),
+            'reason',
+            ExceptionService::REASON_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => $this->apply('2027-01-07', null, self::EMPLOYEE, false, 'x', 'HOLIDAY'),
+            'category',
+            ExceptionService::CATEGORY_MESSAGE
+        );
+        $exception = $this->apply('2027-01-07', null, self::EMPLOYEE, false, str_repeat('x', 1000), WfoException::CATEGORY_OFFICIAL);
+        $this->assertSame(WfoException::CATEGORY_OFFICIAL, $exception->getCategory());
+    }
+
+    public function testOneActiveExceptionPerDate(): void
+    {
+        $first = $this->apply('2027-01-07');
+        $this->assertInvalid(fn () => $this->apply('2027-01-07'), 'date', ExceptionService::ACTIVE_EXISTS_MESSAGE);
+
+        $this->actAs(self::HR);
+        $this->decide($first->getId(), WfoException::STATUS_APPROVED_WAIVED);
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', null, self::EMPLOYEE, true), 'date', ExceptionService::ACTIVE_EXISTS_MESSAGE);
+
+        (new ExceptionService())->cancel($first->getId(), 'Applied by mistake', true);
+        $this->actAs(self::EMPLOYEE);
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-01-07')->getStatus());
+    }
+
+    public function testMakeupDateMustComeAfterUnlessTheSettingAllowsBefore(): void
+    {
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-04'), 'makeupDate', ExceptionService::MAKEUP_AFTER_MESSAGE);
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-07'), 'makeupDate', ExceptionService::MAKEUP_AFTER_MESSAGE);
+
+        $this->setAllowMakeupBefore();
+        $this->assertSame('2027-01-04', $this->apply('2027-01-07', '2027-01-04')->getMakeupDate()->format('Y-m-d'));
+    }
+
+    public function testMakeupDateMustBeAFreeWorkDay(): void
+    {
+        $this->loadLeaveAndHoliday();
+        // Sat, Tue (expected), Fri 8 (holiday), Mon 11 (full-day leave)
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-09'), 'makeupDate', ExceptionService::MAKEUP_NOT_WORK_DAY_MESSAGE);
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-12'), 'makeupDate', ExceptionService::MAKEUP_EXPECTED_MESSAGE);
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-08'), 'makeupDate', ExceptionService::MAKEUP_HOLIDAY_MESSAGE);
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-11'), 'makeupDate', ExceptionService::MAKEUP_LEAVE_MESSAGE);
+        // an expected day beyond the stored range
+        $this->assertInvalid(fn () => $this->apply('2027-03-04', '2027-03-09'), 'makeupDate', ExceptionService::MAKEUP_EXPECTED_MESSAGE);
+        // half-day leave does not block it
+        $this->assertSame('2027-01-13', $this->apply('2027-01-07', '2027-01-13')->getMakeupDate()->format('Y-m-d'));
+    }
+
+    public function testMakeupDateMustBeInsideTheWindow(): void
+    {
+        // Thu 7: Sun 10 + 2 weeks = Sun 24; Mon 25 is outside
+        $this->assertInvalid(
+            fn () => $this->apply('2027-01-07', '2027-01-25'),
+            'makeupDate',
+            sprintf(ExceptionService::MAKEUP_WINDOW_MESSAGE, '2027-01-24')
+        );
+        $this->assertSame('2027-01-22', $this->apply('2027-01-07', '2027-01-22')->getMakeupDate()->format('Y-m-d'));
+        // a future miss beyond the stored range: Thu 4 Mar → Sun 21 Mar
+        $this->assertInvalid(fn () => $this->apply('2027-03-04', '2027-03-22'), 'makeupDate');
+        $this->assertSame('2027-03-19', $this->apply('2027-03-04', '2027-03-19')->getMakeupDate()->format('Y-m-d'));
+    }
+
+    /**
+     * Review Focus 2 (S23): a make-up date named by two exceptions; the second is refused
+     */
+    public function testMakeupDateNamedByAnotherActiveExceptionIsRefused(): void
+    {
+        $first = $this->apply('2027-01-05', '2027-01-08');
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-08'), 'makeupDate', ExceptionService::MAKEUP_TAKEN_MESSAGE);
+
+        (new ExceptionService())->cancel($first->getId(), null, false);
+        $this->assertSame('2027-01-08', $this->apply('2027-01-07', '2027-01-08')->getMakeupDate()->format('Y-m-d'));
+    }
+
+    public function testMakeupWindowEnd(): void
+    {
+        // stored misses
+        $this->assertSame('2027-01-24', $this->windowEnd('2027-01-07'));
+        $this->assertSame('2027-01-31', $this->windowEnd('2027-01-12'));
+        // NOT_YET in the stored range, and beyond it: evaluated in memory
+        $this->assertSame('2027-01-31', $this->windowEnd('2027-01-14'));
+        $this->assertSame('2027-03-21', $this->windowEnd('2027-03-04'));
+        // not an expected day
+        $this->assertNull($this->windowEnd('2027-01-06'));
+        // nothing is written by the in-memory evaluation
+        $count = $this->getEntityManager()->getConnection()
+            ->fetchOne('SELECT COUNT(*) FROM ohrm_wfo_day_result WHERE date > ?', ['2027-02-09']);
+        $this->assertSame(0, (int)$count);
+    }
+
+    public function testMakeupWindowEndIsEvaluatedWhenNotStored(): void
+    {
+        EvaluationServiceTest::cleanUp($this->getEntityManager()->getConnection());
+        $this->loadLeaveAndHoliday();
+        // Fri 8 holiday and Mon 11 leave inside the window: + 2 work days
+        $this->assertSame('2027-01-26', $this->windowEnd('2027-01-07'));
+    }
+
+    public function testExemptEmployeeCanNotApply(): void
+    {
+        $this->getEntityManager()->getConnection()->update('ohrm_wfo_assignment', ['policy_id' => null], ['id' => 5]);
+        $this->actAs(5);
+        $this->assertForbidden(fn () => $this->apply('2027-01-07', null, 5), ExceptionService::EXEMPT_MESSAGE);
+    }
+
+    public function testEmployeeAppliesOnlyForThemselves(): void
+    {
+        $this->assertForbidden(fn () => $this->apply('2027-01-07', null, 2), ExceptionService::OWN_ONLY_MESSAGE);
+    }
+
+    public function testHrRaisesOnBehalf(): void
+    {
+        $this->actAs(self::HR);
+        $exception = $this->apply('2027-01-07', '2027-01-08', self::EMPLOYEE, true);
+        $this->assertTrue($exception->isRaisedByHr());
+        $this->assertSame(WfoException::STATUS_PENDING, $exception->getStatus());
+        // same validation
+        $this->assertInvalid(fn () => $this->apply('2027-01-06', null, self::EMPLOYEE, true), 'date');
+        // and may approve it at once
+        $this->assertSame(
+            WfoException::STATUS_APPROVED_MAKEUP,
+            $this->decide($exception->getId(), WfoException::STATUS_APPROVED_MAKEUP)->getStatus()
+        );
+    }
+
+    public function testSelfDecisionIsRefused(): void
+    {
+        $exception = $this->apply('2027-01-07');
+        // the employee (as if WfoHr) on their own record
+        $this->assertForbidden(fn () => $this->decide($exception->getId(), WfoException::STATUS_APPROVED_WAIVED), AssignmentService::SELF_CHANGE_MESSAGE);
+        $this->assertForbidden(fn () => $this->apply('2027-01-14', null, self::EMPLOYEE, true), AssignmentService::SELF_CHANGE_MESSAGE);
+
+        $this->actAs(self::HR);
+        $this->decide($exception->getId(), WfoException::STATUS_APPROVED_WAIVED);
+        $this->actAs(self::EMPLOYEE);
+        $this->assertForbidden(fn () => (new ExceptionService())->cancel($exception->getId(), 'Mine', true), AssignmentService::SELF_CHANGE_MESSAGE);
+        $this->assertSame(
+            WfoException::STATUS_APPROVED_WAIVED,
+            $this->getEntityManager()->getConnection()
+                ->fetchOne('SELECT status FROM ohrm_wfo_exception WHERE id = ?', [$exception->getId()])
+        );
+    }
+
+    public function testDecisions(): void
+    {
+        $makeup = $this->apply('2027-01-05', '2027-01-08');
+        $waived = $this->apply('2027-01-07', '2027-01-11');
+        $rejected = $this->apply('2027-01-12');
+        $this->actAs(self::HR);
+
+        $approved = $this->decide($makeup->getId(), WfoException::STATUS_APPROVED_MAKEUP, 'Fine', '2027-01-13');
+        $this->assertSame(WfoException::STATUS_APPROVED_MAKEUP, $approved->getStatus());
+        $this->assertSame('2027-01-13', $approved->getMakeupDate()->format('Y-m-d'));
+        $this->assertSame('Fine', $approved->getDecisionComment());
+        $this->assertNotNull($approved->getDecidedAt());
+
+        $this->assertInvalid(
+            fn () => $this->decide($waived->getId(), WfoException::STATUS_APPROVED_WAIVED, null, '2027-01-13'),
+            'makeupDate'
+        );
+        $done = $this->decide($waived->getId(), WfoException::STATUS_APPROVED_WAIVED);
+        $this->assertSame(WfoException::STATUS_APPROVED_WAIVED, $done->getStatus());
+        $this->assertNull($done->getMakeupDate());
+
+        $this->assertInvalid(fn () => $this->decide($rejected->getId(), WfoException::STATUS_REJECTED), 'comment', ExceptionService::REJECT_COMMENT_MESSAGE);
+        $this->assertInvalid(fn () => $this->decide($rejected->getId(), WfoException::STATUS_CANCELLED, 'x'), 'decision');
+        $this->assertSame(
+            WfoException::STATUS_REJECTED,
+            $this->decide($rejected->getId(), WfoException::STATUS_REJECTED, 'No')->getStatus()
+        );
+        $this->expectException(RecordNotFoundException::class);
+        $this->decide(999, WfoException::STATUS_REJECTED, 'No');
+    }
+
+    public function testChangedMakeupDateIsValidatedAgainstOtherExceptions(): void
+    {
+        $this->apply('2027-01-05', '2027-01-08');
+        $other = $this->apply('2027-01-07');
+        $this->actAs(self::HR);
+        $this->assertInvalid(
+            fn () => $this->decide($other->getId(), WfoException::STATUS_APPROVED_MAKEUP, null, '2027-01-08'),
+            'makeupDate',
+            ExceptionService::MAKEUP_TAKEN_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => $this->decide($other->getId(), WfoException::STATUS_APPROVED_MAKEUP, null, '2027-01-09'),
+            'makeupDate',
+            ExceptionService::MAKEUP_NOT_WORK_DAY_MESSAGE
+        );
+    }
+
+    public function testStatusTransitions(): void
+    {
+        $exception = $this->apply('2027-01-07');
+        $this->actAs(self::HR);
+        // HR cancels only an approved one
+        $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), 'x', true), 'status', ExceptionService::TRANSITION_MESSAGE);
+        $this->decide($exception->getId(), WfoException::STATUS_APPROVED_MAKEUP);
+        // decided once
+        $this->assertInvalid(fn () => $this->decide($exception->getId(), WfoException::STATUS_REJECTED, 'x'), 'status', ExceptionService::TRANSITION_MESSAGE);
+
+        // the employee can't cancel an approved one
+        $this->actAs(self::EMPLOYEE);
+        $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), null, false), 'status', ExceptionService::TRANSITION_MESSAGE);
+
+        $this->actAs(self::HR);
+        $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), '  ', true), 'reason', ExceptionService::CANCEL_REASON_MESSAGE);
+        $cancelled = (new ExceptionService())->cancel($exception->getId(), 'Was in office', true);
+        $this->assertSame(WfoException::STATUS_CANCELLED, $cancelled->getStatus());
+        $this->assertSame('Was in office', $cancelled->getCancelReason());
+        $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), 'again', true), 'status');
+    }
+
+    public function testEmployeeCancelsOnlyTheirOwnPending(): void
+    {
+        $exception = $this->apply('2027-01-07');
+        $this->actAs(2);
+        try {
+            (new ExceptionService())->cancel($exception->getId(), null, false);
+            $this->fail('RecordNotFoundException expected');
+        } catch (RecordNotFoundException $e) {
+            $this->assertTrue(true);
+        }
+        $this->actAs(self::EMPLOYEE);
+        $cancelled = (new ExceptionService())->cancel($exception->getId(), null, false);
+        $this->assertSame(WfoException::STATUS_CANCELLED, $cancelled->getStatus());
+        $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), null, false), 'status');
+    }
+
+    public function testHistoryIsWritten(): void
+    {
+        $id = $this->apply('2027-01-07', '2027-01-08')->getId();
+        $this->actAs(self::HR);
+        $this->decide($id, WfoException::STATUS_APPROVED_MAKEUP);
+        (new ExceptionService())->cancel($id, 'Was in office', true);
+
+        $this->getEntityManager()->clear();
+        $rows = $this->getEntityManager()->getRepository(WfoHistory::class)->findBy([], ['id' => 'ASC']);
+        $this->assertSame(
+            [
+                [ExceptionService::HISTORY_ENTITY, $id, WfoHistory::ACTION_CREATE],
+                [ExceptionService::HISTORY_ENTITY, $id, WfoHistory::ACTION_UPDATE],
+                [ExceptionService::HISTORY_ENTITY, $id, WfoHistory::ACTION_UPDATE],
+            ],
+            array_map(fn (WfoHistory $row) => [$row->getEntity(), $row->getEntityId(), $row->getAction()], $rows)
+        );
+        $this->assertSame(self::EMPLOYEE, $rows[0]->getEmployee()->getEmpNumber());
+        $this->assertNull($rows[0]->getOldValue());
+        $this->assertSame('PENDING', $rows[0]->getNewValue()['status']);
+        $this->assertSame('2027-01-08', $rows[0]->getNewValue()['makeupDate']);
+        $this->assertSame('APPROVED_MAKEUP', $rows[1]->getNewValue()['status']);
+        $this->assertSame('PENDING', $rows[1]->getOldValue()['status']);
+        $this->assertSame('CANCELLED', $rows[2]->getNewValue()['status']);
+        $this->assertSame('Was in office', $rows[2]->getNewValue()['cancelReason']);
+    }
+
+    public function testEachWriteEvaluatesTheEmployee(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('DELETE FROM ohrm_wfo_day_result');
+        $this->apply('2027-01-07');
+        $this->assertGreaterThan(0, (int)$connection->fetchOne(
+            'SELECT COUNT(*) FROM ohrm_wfo_day_result WHERE emp_number = ?',
+            [self::EMPLOYEE]
+        ));
+    }
+}

@@ -219,6 +219,50 @@ class SchemaUpdateTest extends KernelTestCase
     }
 
     /**
+     * Step 3 tables: created when missing (with their keys), and a second run changes nothing
+     */
+    public function testExceptionAttachmentAndReminderTables(): void
+    {
+        $c = $this->connection();
+        $c->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            foreach (['ohrm_wfo_attachment_access', 'ohrm_wfo_attachment', 'ohrm_wfo_exception', 'ohrm_wfo_reminder'] as $table) {
+                $c->executeStatement("DROP TABLE IF EXISTS $table");
+            }
+        } finally {
+            $c->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
+        }
+        $this->apply();
+        $this->apply();
+
+        $schemaManager = $c->createSchemaManager();
+        $foreignKeys = fn (string $table) => array_map(
+            fn ($fk) => [$fk->getForeignTableName(), $fk->getOption('onDelete')],
+            array_values($schemaManager->listTableForeignKeys($table))
+        );
+        $this->assertSame(32, $this->columnLength('ohrm_wfo_exception', 'status'));
+        $this->assertSame(32, $this->columnLength('ohrm_wfo_exception', 'category'));
+        $this->assertSame(1000, $this->columnLength('ohrm_wfo_exception', 'reason'));
+        $this->assertContains(['hs_hr_employee', 'CASCADE'], $foreignKeys('ohrm_wfo_exception'));
+        $this->assertContains(['ohrm_user', 'SET NULL'], $foreignKeys('ohrm_wfo_exception'));
+        $this->assertCount(4, $foreignKeys('ohrm_wfo_exception'));
+        $this->assertSame(
+            'longblob',
+            strtolower($c->fetchOne(
+                "SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+                 AND TABLE_NAME = 'ohrm_wfo_attachment' AND COLUMN_NAME = 'content'"
+            ))
+        );
+        $this->assertEqualsCanonicalizing(
+            [['ohrm_wfo_attachment', 'CASCADE'], ['ohrm_user', 'SET NULL']],
+            $foreignKeys('ohrm_wfo_attachment_access')
+        );
+        $reminderIndexes = $schemaManager->listTableIndexes('ohrm_wfo_reminder');
+        $this->assertTrue($reminderIndexes['wfo_reminder_emp_miss_date']->isUnique());
+        $this->assertSame(['emp_number', 'miss_date'], $reminderIndexes['wfo_reminder_emp_miss_date']->getColumns());
+    }
+
+    /**
      * Every result constant fits its column
      */
     public function testResultConstantsFitTheirColumns(): void
