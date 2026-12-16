@@ -1,0 +1,17 @@
+<p>Hi {{ recipientFirstName }},</p>
+<p>Your WFO exception for {{ date }} is now: {{ status }}.</p>
+<p>
+    Decided by: {{ performerName }}<br>
+{% if makeupDate %}
+    Make-up date: {{ makeupDate }}<br>
+{% endif %}
+{% if comment %}
+    Comment: {{ comment }}<br>
+{% endif %}
+</p>
+{% if link %}
+<p><a href="{{ link }}">Open My WFO</a></p>
+{% else %}
+<p>Open WFO &gt; My WFO in OrangeHRM for details.</p>
+{% endif %}
+<p>This is an automated notification.</p>

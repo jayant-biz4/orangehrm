@@ -1,0 +1,141 @@
+<?php
+
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace OrangeHRM\Wfo\Mail;
+
+use DateTimeInterface;
+use InvalidArgumentException;
+use OrangeHRM\Core\Mail\AbstractRecipient;
+use OrangeHRM\Core\Mail\MailProcessor;
+use OrangeHRM\Core\Traits\Service\ConfigServiceTrait;
+use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\WfoException;
+use OrangeHRM\Entity\WfoRoleRule;
+use OrangeHRM\Framework\Event\Event;
+use OrangeHRM\Wfo\Dao\WfoRoleRuleDao;
+
+/**
+ * Fork patch (WFO)
+ * Recipients and template values of the WFO emails (technical spec §10, plan ruling 5):
+ * - `hr`: the HR role rules expanded to employees with a work email, each once, without the person who acted;
+ * - `employee`: the employee the request or miss belongs to, when they have a work email.
+ * Links are absolute only when `instance.base_url` is set; the templates say where to go otherwise.
+ */
+class WfoMailProcessor implements MailProcessor
+{
+    use ConfigServiceTrait;
+
+    public const RECIPIENT_HR = 'hr';
+    public const RECIPIENT_EMPLOYEE = 'employee';
+
+    public const MY_WFO_PATH = '/wfo/viewMyWfo';
+    // WFO › Requests (step 3 Task 8)
+    public const REQUESTS_PATH = '/wfo/viewRequests';
+    public const DATE_FORMAT = 'D, j M Y';
+
+    private const STATUS_LABELS = [
+        WfoException::STATUS_PENDING => 'Pending',
+        WfoException::STATUS_APPROVED_MAKEUP => 'Approved (make-up)',
+        WfoException::STATUS_APPROVED_WAIVED => 'Approved (waived)',
+        WfoException::STATUS_REJECTED => 'Rejected',
+        WfoException::STATUS_CANCELLED => 'Cancelled',
+    ];
+
+    private ?WfoRoleRuleDao $wfoRoleRuleDao = null;
+
+    public function getWfoRoleRuleDao(): WfoRoleRuleDao
+    {
+        return $this->wfoRoleRuleDao ??= new WfoRoleRuleDao();
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRecipients(string $emailName, string $recipientRole, string $performerRole, Event $event): array
+    {
+        $event = $this->assertEvent($event);
+        switch ($recipientRole) {
+            case self::RECIPIENT_HR:
+                $performerEmpNumber = $event->getPerformer()?->getEmpNumber();
+                $employees = array_filter(
+                    $this->getWfoRoleRuleDao()->getEmployeesWithRole(WfoRoleRule::ROLE_HR),
+                    fn (Employee $employee) => $employee->getEmpNumber() !== $performerEmpNumber
+                );
+                break;
+            case self::RECIPIENT_EMPLOYEE:
+                $employees = (string)$event->getEmployee()->getWorkEmail() === '' ? [] : [$event->getEmployee()];
+                break;
+            default:
+                $employees = [];
+        }
+        return array_values(array_map(fn (Employee $employee) => new WfoRecipient($employee), $employees));
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getReplacements(
+        string $emailName,
+        AbstractRecipient $recipient,
+        string $recipientRole,
+        string $performerRole,
+        Event $event
+    ): array {
+        $event = $this->assertEvent($event);
+        $status = $event->getDetail('status');
+        $category = $event->getDetail('category');
+        return [
+            'recipientFirstName' => $recipient instanceof WfoRecipient ? $recipient->getFirstName() : $recipient->getName(),
+            'recipientFullName' => $recipient->getName(),
+            'employeeName' => $event->getEmployee()->getDecorator()->getFirstAndLastNames(),
+            'performerName' => $event->getPerformer()?->getDecorator()->getFirstAndLastNames() ?? 'WFO HR',
+            'date' => $this->formatDate($event->getDate()),
+            'category' => $category === null ? null : ucfirst(strtolower($category)),
+            'reason' => $event->getDetail('reason'),
+            'status' => self::STATUS_LABELS[$status] ?? $status,
+            'comment' => $event->getDetail('comment'),
+            'makeupDate' => $this->formatDate($event->getDetail('makeupDate')),
+            'raisedByHr' => (bool)$event->getDetail('raisedByHr'),
+            'windowEnd' => $this->formatDate($event->getDetail('windowEnd')),
+            'daysLeft' => $event->getDetail('daysLeft'),
+            'link' => $this->getLink($recipientRole === self::RECIPIENT_HR ? self::REQUESTS_PATH : self::MY_WFO_PATH),
+        ];
+    }
+
+    private function getLink(string $path): ?string
+    {
+        $baseUrl = $this->getConfigService()->getInstanceBaseUrl();
+        return $baseUrl === null ? null : rtrim($baseUrl, '/') . $path;
+    }
+
+    private function formatDate(?DateTimeInterface $date): ?string
+    {
+        return $date?->format(self::DATE_FORMAT);
+    }
+
+    private function assertEvent(Event $event): WfoMailEvent
+    {
+        if (!$event instanceof WfoMailEvent) {
+            throw new InvalidArgumentException(
+                'Expected instance of `' . WfoMailEvent::class . '` got `' . get_class($event) . '`'
+            );
+        }
+        return $event;
+    }
+}

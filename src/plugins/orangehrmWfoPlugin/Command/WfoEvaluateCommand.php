@@ -19,16 +19,19 @@
 
 namespace OrangeHRM\Wfo\Command;
 
+use OrangeHRM\Core\Service\EmailQueueService;
 use OrangeHRM\Framework\Console\Command;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Service\WfoEmploymentGapService;
+use OrangeHRM\Wfo\Service\WfoReminderService;
 use OrangeHRM\Wfo\Traits\Service\EvaluationServiceTrait;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Fork patch (WFO): the nightly evaluation (technical spec §5.3), scheduled at 23:30 India time
+ * Fork patch (WFO): the nightly evaluation (technical spec §5.3), scheduled at 23:30 India time. The full run then
+ * queues the make-up reminders and sends the email queue itself (FR-10.3, FR-10.5)
  */
 class WfoEvaluateCommand extends Command
 {
@@ -39,6 +42,30 @@ class WfoEvaluateCommand extends Command
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
 
     private ?WfoEmploymentGapService $wfoEmploymentGapService = null;
+
+    private ?WfoReminderService $wfoReminderService = null;
+
+    private ?EmailQueueService $emailQueueService = null;
+
+    public function getWfoReminderService(): WfoReminderService
+    {
+        return $this->wfoReminderService ??= new WfoReminderService();
+    }
+
+    public function setWfoReminderService(WfoReminderService $service): void
+    {
+        $this->wfoReminderService = $service;
+    }
+
+    public function getEmailQueueService(): EmailQueueService
+    {
+        return $this->emailQueueService ??= new EmailQueueService();
+    }
+
+    public function setEmailQueueService(EmailQueueService $service): void
+    {
+        $this->emailQueueService = $service;
+    }
 
     public function getWfoEmploymentGapService(): WfoEmploymentGapService
     {
@@ -94,6 +121,12 @@ class WfoEvaluateCommand extends Command
             ? $this->getEvaluationService()->evaluateAll()
             : $this->getEvaluationService()->evaluate([(int)$emp]);
         $this->getIO()->success(sprintf('Evaluated %d employee(s)', $count));
+        if ($emp === null) {
+            $reminders = $this->getWfoReminderService()->sendReminders();
+            $this->getIO()->note(sprintf('Queued %d make-up reminder(s)', $reminders));
+            // FR-10.5: no web request follows a cron run, so nothing else would send the queue
+            $this->getEmailQueueService()->sendAllPendingMails();
+        }
         return self::SUCCESS;
     }
 }

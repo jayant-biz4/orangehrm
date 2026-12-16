@@ -1,0 +1,19 @@
+<p>Hi {{ recipientFirstName }},</p>
+{% if raisedByHr %}
+<p>{{ performerName }} raised a WFO exception for {{ employeeName }}.</p>
+{% else %}
+<p>{{ employeeName }} applied for a WFO exception.</p>
+{% endif %}
+<p>
+    Date: {{ date }}<br>
+    Category: {{ category }}<br>
+    Reason: {{ reason }}<br>
+    Make-up date: {{ makeupDate ?: 'None' }}<br>
+    Status: {{ status }}
+</p>
+{% if link %}
+<p><a href="{{ link }}">Open WFO Requests</a></p>
+{% else %}
+<p>Open WFO &gt; Requests in OrangeHRM to review it.</p>
+{% endif %}
+<p>This is an automated notification.</p>

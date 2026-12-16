@@ -42,6 +42,7 @@ use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
 use OrangeHRM\Wfo\Evaluation\EngineSupport;
 use OrangeHRM\Wfo\Evaluation\WfoEngine;
 use OrangeHRM\Wfo\Evaluation\WfoInputLoader;
+use OrangeHRM\Wfo\Mail\WfoMailer;
 use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use Throwable;
@@ -53,7 +54,8 @@ use Throwable;
  * cancels an approved one, with a reason. Nobody decides, raises or cancels as HR on their own record (T-R25).
  * Which days are expected, and a miss's make-up window, come from the stored day rows up to today + 28; beyond
  * them, or before the employee was evaluated, from an in-memory evaluation of the employee (plan ruling A).
- * Each write is recorded (history entity `exception`) and evaluates the employee after it commits.
+ * Each write is recorded (history entity `exception`) and, after it commits, evaluates the employee and queues
+ * the emails (plan ruling 5): a new exception to WFO HR, an HR decision or cancel to the employee.
  */
 class ExceptionService
 {
@@ -102,6 +104,7 @@ class ExceptionService
     private ?WfoSettingsService $wfoSettingsService = null;
     private ?WfoInputLoader $wfoInputLoader = null;
     private ?WfoEngine $wfoEngine = null;
+    private ?WfoMailer $wfoMailer = null;
 
     /**
      * In-memory evaluations of this request, by "empNumber|asOf|today"
@@ -142,6 +145,11 @@ class ExceptionService
     public function getWfoEngine(): WfoEngine
     {
         return $this->wfoEngine ??= new WfoEngine();
+    }
+
+    public function getWfoMailer(): WfoMailer
+    {
+        return $this->wfoMailer ??= new WfoMailer();
     }
 
     /**
@@ -209,6 +217,7 @@ class ExceptionService
         $create = $this->prepareCreate($empNumber, $data, $byHr);
         $exception = $this->getWfoEmployeeLock()->run($empNumber, $create);
         $this->evaluateAfterWrite([$empNumber]);
+        $this->getWfoMailer()->queueExceptionSubmitted($exception, $this->getAuthUser()->getEmpNumber());
         return $exception;
     }
 
@@ -246,6 +255,11 @@ class ExceptionService
             throw $e;
         }
         $this->evaluateAfterWrite([$empNumber]);
+        $performer = $this->getAuthUser()->getEmpNumber();
+        $this->getWfoMailer()->queueExceptionSubmitted($exception, $performer);
+        if ($decision !== null) {
+            $this->getWfoMailer()->queueExceptionDecided($exception, $performer);
+        }
         return $exception;
     }
 
@@ -333,6 +347,7 @@ class ExceptionService
             $decide($exception);
         });
         $this->evaluateAfterWrite([$empNumber]);
+        $this->getWfoMailer()->queueExceptionDecided($exception, $this->getAuthUser()->getEmpNumber());
         return $exception;
     }
 
@@ -425,6 +440,9 @@ class ExceptionService
             $this->record($exception, WfoHistory::ACTION_UPDATE, $old);
         });
         $this->evaluateAfterWrite([$empNumber]);
+        if ($byHr) {
+            $this->getWfoMailer()->queueExceptionDecided($exception, $this->getAuthUser()->getEmpNumber());
+        }
         return $exception;
     }
 

@@ -101,6 +101,33 @@ class SchemaUpdate
     public const DEFAULT_POLICIES = ['Standard', 'Managers', 'Remote – quarterly block'];
 
     /**
+     * Emails of this step (plan ruling 5): name => recipient role => [subject, body], paths under the plugins dir.
+     * Home-town, block-plan and roles emails come in later steps
+     */
+    public const EMAILS = [
+        'wfo.exception.submitted' => [
+            'hr' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/exceptionSubmittedSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/exceptionSubmittedBody.html.twig',
+            ],
+        ],
+        'wfo.exception.decided' => [
+            'employee' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/exceptionDecidedSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/exceptionDecidedBody.html.twig',
+            ],
+        ],
+        'wfo.makeup.reminder' => [
+            'employee' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/makeupReminderSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/makeupReminderBody.html.twig',
+            ],
+        ],
+    ];
+    public const EMAIL_PROCESSOR = 'OrangeHRM\\Wfo\\Mail\\WfoMailProcessor';
+    public const EMAIL_LOCALE = 'en_US';
+
+    /**
      * Menu title => screen URL, in display order
      */
     private const WFO_MENU_ITEMS = [
@@ -166,6 +193,7 @@ class SchemaUpdate
         $this->seedSettings();
         $this->seedConfig();
         $this->seedPolicies();
+        $this->seedEmails();
         $this->convertJobTitleDefaultsToRules();
         $this->clearEmploymentStatusFromRules();
         $this->invalidateCachedMenuItems();
@@ -1145,6 +1173,47 @@ class SchemaUpdate
                 ->setParameter('name', $name)
                 ->setParameter('value', $value)
                 ->executeStatement();
+        }
+    }
+
+    /**
+     * ohrm_email by name, then its processor and its en_US template per recipient role, each when missing. Public
+     * so the mail tests can seed them after other suites truncate the email tables
+     */
+    public function seedEmails(): void
+    {
+        foreach (self::EMAILS as $name => $templates) {
+            $emailId = $this->connection->fetchOne('SELECT id FROM ohrm_email WHERE name = ?', [$name]);
+            if ($emailId === false) {
+                $this->connection->insert('ohrm_email', ['name' => $name]);
+                $emailId = $this->connection->lastInsertId();
+            }
+            $hasProcessor = $this->connection->fetchOne(
+                'SELECT id FROM ohrm_email_processor WHERE email_id = ?',
+                [$emailId]
+            ) !== false;
+            if (!$hasProcessor) {
+                $this->connection->insert('ohrm_email_processor', [
+                    'email_id' => $emailId,
+                    'class_name' => self::EMAIL_PROCESSOR,
+                ]);
+            }
+            foreach ($templates as $recipientRole => [$subject, $body]) {
+                $hasTemplate = $this->connection->fetchOne(
+                    'SELECT id FROM ohrm_email_template WHERE email_id = ? AND locale = ? AND recipient_role = ?',
+                    [$emailId, self::EMAIL_LOCALE, $recipientRole]
+                ) !== false;
+                if (!$hasTemplate) {
+                    $this->connection->insert('ohrm_email_template', [
+                        'email_id' => $emailId,
+                        'locale' => self::EMAIL_LOCALE,
+                        'performer_role' => null,
+                        'recipient_role' => $recipientRole,
+                        'subject' => $subject,
+                        'body' => $body,
+                    ]);
+                }
+            }
         }
     }
 

@@ -21,6 +21,7 @@ namespace OrangeHRM\Wfo\Dao;
 
 use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\JobTitle;
 use OrangeHRM\Entity\OAuthClient;
 use OrangeHRM\Entity\Subunit;
@@ -127,6 +128,43 @@ class WfoRoleRuleDao extends BaseDao
             ->setParameter('subunitType', WfoRoleRule::RULE_TYPE_SUBUNIT)
             ->setMaxResults(1);
         return $q->getQuery()->getArrayResult() !== [];
+    }
+
+    /**
+     * Employees with a work email who resolve to this role through an active user, matched the same way as
+     * hasActiveUserWithRole: user not deleted, employee not terminated, no client-credentials user, and a USER,
+     * JOB_TITLE or SUBUNIT (with descendants) rule. Each employee once, however many users or rules match
+     *
+     * @return Employee[]
+     */
+    public function getEmployeesWithRole(string $role): array
+    {
+        $q = $this->createQueryBuilder(Employee::class, 'employee')
+            ->leftJoin('employee.jobTitle', 'jobTitle')
+            ->leftJoin('employee.subDivision', 'empSubunit')
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->andWhere('employee.workEmail IS NOT NULL')
+            ->andWhere("employee.workEmail <> ''")
+            ->andWhere(
+                'EXISTS (SELECT user.id FROM ' . User::class . ' user'
+                . ' WHERE user.employee = employee AND user.deleted = :deleted'
+                . ' AND NOT EXISTS (SELECT client.id FROM ' . OAuthClient::class . ' client'
+                . ' WHERE client.clientCredentialsUserId = user.id)'
+                . ' AND EXISTS (SELECT roleRule.id FROM ' . WfoRoleRule::class . ' roleRule'
+                . ' LEFT JOIN ' . Subunit::class . ' ruleSubunit'
+                . ' WITH roleRule.ruleType = :subunitType AND ruleSubunit.id = roleRule.refId'
+                . ' WHERE roleRule.role = :role AND ('
+                . '(roleRule.ruleType = :userType AND roleRule.refId = user.id)'
+                . ' OR (roleRule.ruleType = :jobTitleType AND roleRule.refId = jobTitle.id)'
+                . ' OR (ruleSubunit.lft <= empSubunit.lft AND ruleSubunit.rgt >= empSubunit.rgt))))'
+            )
+            ->setParameter('deleted', false)
+            ->setParameter('role', $role)
+            ->setParameter('userType', WfoRoleRule::RULE_TYPE_USER)
+            ->setParameter('jobTitleType', WfoRoleRule::RULE_TYPE_JOB_TITLE)
+            ->setParameter('subunitType', WfoRoleRule::RULE_TYPE_SUBUNIT)
+            ->addOrderBy('employee.empNumber', 'ASC');
+        return $q->getQuery()->execute();
     }
 
     /**

@@ -262,6 +262,32 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertSame(['emp_number', 'miss_date'], $reminderIndexes['wfo_reminder_emp_miss_date']->getColumns());
     }
 
+    public function testEmailsTemplatesAndProcessorSeededOnce(): void
+    {
+        $this->apply();
+        $this->apply();
+
+        $names = ['wfo.exception.submitted', 'wfo.exception.decided', 'wfo.makeup.reminder'];
+        foreach ($names as $name) {
+            $this->assertEquals(1, $this->countRows('SELECT COUNT(*) FROM ohrm_email WHERE name = ?', [$name]));
+            $this->assertEquals(1, $this->countRows(
+                "SELECT COUNT(*) FROM ohrm_email_processor p JOIN ohrm_email e ON e.id = p.email_id
+                 WHERE e.name = ? AND p.class_name = 'OrangeHRM\\\\Wfo\\\\Mail\\\\WfoMailProcessor'",
+                [$name]
+            ));
+            $templates = $this->connection()->fetchAllAssociative(
+                "SELECT t.* FROM ohrm_email_template t JOIN ohrm_email e ON e.id = t.email_id WHERE e.name = ?",
+                [$name]
+            );
+            $this->assertCount(1, $templates);
+            $this->assertSame('en_US', $templates[0]['locale']);
+            $this->assertNull($templates[0]['performer_role']);
+            foreach (['subject', 'body'] as $file) {
+                $this->assertFileExists(Config::get(Config::PLUGINS_DIR) . $templates[0][$file]);
+            }
+        }
+    }
+
     /**
      * Every result constant fits its column
      */

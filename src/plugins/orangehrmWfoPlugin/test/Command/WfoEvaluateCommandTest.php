@@ -19,9 +19,11 @@
 
 namespace OrangeHRM\Tests\Wfo\Command;
 
+use OrangeHRM\Core\Service\EmailQueueService;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Wfo\Service\EvaluationServiceTest;
 use OrangeHRM\Wfo\Command\WfoEvaluateCommand;
+use OrangeHRM\Wfo\Service\WfoReminderService;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -59,10 +61,32 @@ class WfoEvaluateCommandTest extends KernelTestCase
         $this->assertSame('orangehrm:wfo:evaluate', (new WfoEvaluateCommand())->getCommandName());
     }
 
+    /**
+     * A command whose reminders and queue flush must run $times times, reminders first
+     */
+    private function commandExpectingMail(int $times, array &$calls = []): WfoEvaluateCommand
+    {
+        $reminderService = $this->getMockBuilder(WfoReminderService::class)->onlyMethods(['sendReminders'])->getMock();
+        $reminderService->expects($this->exactly($times))->method('sendReminders')
+            ->willReturnCallback(function () use (&$calls) {
+                $calls[] = 'reminders';
+                return 0;
+            });
+        $queueService = $this->getMockBuilder(EmailQueueService::class)->onlyMethods(['sendAllPendingMails'])->getMock();
+        $queueService->expects($this->exactly($times))->method('sendAllPendingMails')
+            ->willReturnCallback(function () use (&$calls) {
+                $calls[] = 'send';
+            });
+        $command = new WfoEvaluateCommand();
+        $command->setWfoReminderService($reminderService);
+        $command->setEmailQueueService($queueService);
+        return $command;
+    }
+
     public function testModuleOffDoesNothing(): void
     {
         $this->setWfoModuleStatus(0);
-        $tester = new CommandTester(new WfoEvaluateCommand());
+        $tester = new CommandTester($this->commandExpectingMail(0));
 
         $this->assertSame(0, $tester->execute([]));
         $this->assertStringContainsString('WFO module is off', $tester->getDisplay());
@@ -82,6 +106,16 @@ class WfoEvaluateCommandTest extends KernelTestCase
                 'SELECT DISTINCT emp_number FROM ohrm_wfo_period_result ORDER BY emp_number'
             ))
         );
+    }
+
+    public function testNightlyRunSendsRemindersThenItsQueue(): void
+    {
+        $this->setWfoModuleStatus(1);
+        $calls = [];
+        $tester = new CommandTester($this->commandExpectingMail(1, $calls));
+
+        $this->assertSame(0, $tester->execute([]));
+        $this->assertSame(['reminders', 'send'], $calls);
     }
 
     public function testOneEmployee(): void

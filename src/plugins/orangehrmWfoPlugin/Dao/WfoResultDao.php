@@ -20,7 +20,9 @@
 namespace OrangeHRM\Wfo\Dao;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\WfoDayResult;
 
 /**
  * Fork patch (WFO): the stored evaluation results (ohrm_wfo_day_result, ohrm_wfo_period_result), through DBAL
@@ -30,6 +32,7 @@ class WfoResultDao extends BaseDao
 {
     public const DAY_TABLE = 'ohrm_wfo_day_result';
     public const PERIOD_TABLE = 'ohrm_wfo_period_result';
+    public const REMINDER_TABLE = 'ohrm_wfo_reminder';
     public const INSERT_CHUNK = 500;
 
     /**
@@ -129,6 +132,42 @@ class WfoResultDao extends BaseDao
                 . implode(', ', array_fill(0, count($chunk), $placeholders)),
                 $params
             );
+        }
+    }
+
+    /**
+     * Final MISSED_OPEN days whose make-up window ends between $from and $to (inclusive) and that have no reminder
+     * yet (FR-10.3)
+     * @return array<int, array{emp_number: int, date: string, window_end: string}> by employee, then date
+     */
+    public function getMissesDueForReminder(string $from, string $to): array
+    {
+        $rows = $this->getConnection()->fetchAllAssociative(
+            'SELECT day.emp_number, day.date, day.window_end FROM ' . self::DAY_TABLE . ' day
+            LEFT JOIN ' . self::REMINDER_TABLE . ' reminder
+                ON reminder.emp_number = day.emp_number AND reminder.miss_date = day.date
+            WHERE day.status = :status AND day.is_final = 1 AND day.window_end BETWEEN :from AND :to
+                AND reminder.id IS NULL
+            ORDER BY day.emp_number, day.date',
+            ['status' => WfoDayResult::STATUS_MISSED_OPEN, 'from' => $from, 'to' => $to]
+        );
+        return array_map(fn (array $row) => ['emp_number' => (int)$row['emp_number']] + $row, $rows);
+    }
+
+    /**
+     * Records the reminder of the miss; false when one was already recorded (unique on employee and miss date)
+     */
+    public function addReminder(int $empNumber, string $missDate, string $sentAtUtc): bool
+    {
+        try {
+            $this->getConnection()->insert(self::REMINDER_TABLE, [
+                'emp_number' => $empNumber,
+                'miss_date' => $missDate,
+                'sent_at' => $sentAtUtc,
+            ]);
+            return true;
+        } catch (UniqueConstraintViolationException $e) {
+            return false;
         }
     }
 
