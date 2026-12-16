@@ -69,6 +69,13 @@ const container = defineComponent({
     return h('div', this.$slots.default?.());
   },
 });
+// Mirrors the oxd form state the page reaches through its ref
+const FormStub = defineComponent({
+  data: () => ({fieldset: [] as unknown[], errorbag: [] as unknown[]}),
+  render() {
+    return h('form', this.$slots.default?.());
+  },
+});
 const field = (name: string) =>
   defineComponent({
     name,
@@ -116,7 +123,7 @@ const mountPage = async (previous: object, isEditable = false) => {
           params ? `${key} ${JSON.stringify(params)}` : key,
       },
       components: {
-        'oxd-form': container,
+        'oxd-form': FormStub,
         'oxd-form-row': container,
         'oxd-grid': container,
         'oxd-grid-item': container,
@@ -237,6 +244,42 @@ describe('RecordAttendance punch out of a punch in from an earlier day', () => {
     expect(validate(wrapper, 'date')).toBe(
       'attendance.punch_out_cannot_be_in_the_future',
     );
+  });
+
+  it('announces the open punch in to assistive technology', async () => {
+    const wrapper = await mountPage(punchIn(1));
+    expect(
+      wrapper.find('.orangehrm-attendance-open-punch-in').attributes('role'),
+    ).toBe('status');
+  });
+
+  it('re-validates the other field when date or time changes', async () => {
+    const previous = punchIn(1);
+    const wrapper = await mountPage(previous);
+    await setDateTime(wrapper, previous.userDate, '08:00');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const form = wrapper.findComponent(FormStub).vm as any;
+    const check = (cid: number) =>
+      jest.fn().mockResolvedValue({cid, errors: []});
+    form.fieldset = [
+      {cid: 1, label: 'general.date', validate: check(1)},
+      {cid: 2, label: 'general.time', validate: check(2)},
+    ];
+    const stale = {cid: 2, errors: ['stale']};
+    form.errorbag = [stale];
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (wrapper.vm as any).$.data.attendanceRecord.date = ymd(new Date());
+    await flushPromises();
+    expect(form.fieldset[1].validate).toHaveBeenCalled();
+    expect(form.errorbag).toEqual([]);
+
+    form.errorbag = [{cid: 1, errors: ['stale']}];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (wrapper.vm as any).$.data.attendanceRecord.time = '08:30';
+    await flushPromises();
+    expect(form.fieldset[0].validate).toHaveBeenCalled();
+    expect(form.errorbag).toEqual([]);
   });
 
   it('keeps the entered time instead of following the clock', async () => {

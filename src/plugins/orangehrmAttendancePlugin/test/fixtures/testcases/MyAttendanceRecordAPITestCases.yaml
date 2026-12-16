@@ -737,6 +737,54 @@ Update:
       class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
       message: 'Punch-Out Overlap Found'
 
+  'Back-dated punch out - user can change time - same day, typed 4 minutes back':
+    userId: 4
+    services:
+      attendance.attendance_service: \OrangeHRM\Attendance\Service\AttendanceService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    hooks:
+      preAssertValidTestCase: [ '\OrangeHRM\Tests\Attendance\Api\MyAttendanceRecordAPITest', 'enableUserCanChangeCurrentTimePreHook' ]
+    now:
+      datetime: '2022-01-24 18:00:00'
+      timezone: 'Asia/Colombo'
+    body:
+      date: '2022-01-24'
+      time: '17:56'
+      timezoneOffset: 5.5
+      timezoneName: 'Asia/Colombo'
+      note: 'punch out'
+    data:
+      id: 5
+      punchIn:
+        utcDate: '2022-01-24'
+        utcTime: '09:23'
+        userDate: '2022-01-24'
+        userTime: '14:53'
+        timezoneOffset: '5.5'
+        note: 'Im punched In'
+      punchOut:
+        utcDate: '2022-01-24'
+        utcTime: '12:26'
+        userDate: '2022-01-24'
+        userTime: '17:56'
+        timezoneOffset: '5.5'
+        note: 'punch out'
+      state:
+        id: 'PUNCHED OUT'
+        name: 'Punched Out'
+      employee:
+        empNumber: 4
+        lastName: 'Sherin'
+        firstName: 'Sherin'
+        middleName: 'Sherin'
+        employeeId: 'E004'
+        terminationId: null
+    meta: [ ]
+
 Delete:
   'Delete self(Admin) - Config Disabled':
     userId: 1

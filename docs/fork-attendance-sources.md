@@ -19,7 +19,8 @@ lang string `attendance.source_<key>`. Rows are never deleted.
 CASCADE), `punch_in_source_id`, `punch_out_source_id` (null while punched in),
 `punch_in_client_id` / `punch_out_client_id` (OAuth client that sent the punch, no FK),
 `punch_in_edited_at` / `punch_out_edited_at` (UTC, set when someone changes that punch's date or
-time).
+time; for an own punch out of a punch in left open on an earlier day (the employee enters the time):
+punch_out_edited_at is set).
 
 Read rules: no row → both punches `unknown`; a punch out without a source → `unknown`.
 
@@ -47,10 +48,26 @@ Upstream paths:
 |---|---|
 | Own and proxy punch in/out | resolved; a disabled source → 403; an office-presence plugin's client → 403 (it must use its plugin) |
 | Edit (`AttendanceRecordAPI` PUT) | both kept; `*_edited_at` set when that punch's time changes (not for a note-only edit) |
+| Own punch out of a punch in left open on an earlier day | resolved as above; `punch_out_edited_at` set when the entered time is more than 180 s before now |
 | Delete | database cascade |
 
 All writes go through `AttendanceService::savePunchRecord(record, SourceChange)`, in the caller's
 transaction (the proxy punch out and the edit gained one).
+
+## Back-dated punch out
+
+An employee whose open punch in is from an earlier day enters the punch out's date and time on the
+Punch Out page (date defaults to the punch in's date), whether or not "employee can change current
+time" is on. Proxy punch outs are unchanged.
+
+- Earlier day: the punch in's user date (its own timezone) is before today in the timezone the punch
+  out is sent with (`timezoneOffset` of the request; the page sends the browser's).
+- `MyAttendanceRecordAPI` accepts a punch out after the punch in and not later than now + 180 s,
+  setting on or off. Any own punch out later than now + 180 s is refused ("Punch Out Time Should Not
+  Be in the Future"). A same-day punch in keeps the usual rules.
+- Deploy: two lang strings (`attendance.punch_in_still_open`,
+  `attendance.punch_out_cannot_be_in_the_future`) come with `Fork/AttendanceSources`. On an instance
+  that already ran it: `php bin/console orangehrm:attendance:sources-schema`, then `cache:clear`.
 
 ## Plugins
 

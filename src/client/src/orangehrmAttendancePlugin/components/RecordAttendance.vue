@@ -26,11 +26,12 @@
   >
     Punch in/out is not available on mobile phones. Please use a computer.
   </oxd-text>
-  <oxd-form v-else :loading="isLoading" @submit-valid="onSave">
+  <oxd-form v-else ref="formRef" :loading="isLoading" @submit-valid="onSave">
     <!-- Fork patch (back-dated punch out) -->
     <oxd-text
       v-if="isBackDated"
       tag="p"
+      role="status"
       class="orangehrm-attendance-open-punch-in"
     >
       {{
@@ -281,6 +282,15 @@ export default {
       );
     },
   },
+  watch: {
+    // Fork patch (back-dated punch out): the rule on each field reads the other one
+    'attendanceRecord.date'() {
+      this.revalidateField(this.$t('general.time'), this.attendanceRecord.time);
+    },
+    'attendanceRecord.time'() {
+      this.revalidateField(this.$t('general.date'), this.attendanceRecord.date);
+    },
+  },
   beforeMount() {
     if (this.isPhoneBlocked) return;
     this.isLoading = true;
@@ -423,6 +433,22 @@ export default {
         return this.$t('attendance.punch_out_cannot_be_in_the_future');
       }
       return true;
+    },
+    // Fork patch (back-dated punch out): re-runs a filled field's rules, so a stale error clears. After the next tick:
+    // the date input is re-created when the time changes.
+    revalidateField(label, value) {
+      if (!this.isBackDated || !value) return;
+      this.$nextTick(() => {
+        const form = this.$refs.formRef;
+        const field = form?.fieldset.find((item) => item.label === label);
+        if (!field) return;
+        field.validate().then((result) => {
+          form.errorbag = [
+            ...form.errorbag.filter((item) => item.cid !== result.cid),
+            ...(result.errors.length > 0 ? [result] : []),
+          ];
+        });
+      });
     },
     validateDate() {
       if (!this.attendanceRecord.date || !this.attendanceRecord.time) {

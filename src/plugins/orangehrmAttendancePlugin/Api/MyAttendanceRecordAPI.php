@@ -41,6 +41,9 @@ class MyAttendanceRecordAPI extends EmployeeAttendanceRecordAPI
     public const MOBILE_USER_AGENT_PATTERN =
         '/Mobi|Android|iPhone|iPod|iPad|Windows Phone|Opera Mini|IEMobile|BlackBerry|webOS/i';
 
+    // Fork patch (back-dated punch out): set by extractPunchOutDateTime()
+    private bool $punchOutBackDated = false;
+
     /**
      * @inheritDoc
      */
@@ -87,7 +90,8 @@ class MyAttendanceRecordAPI extends EmployeeAttendanceRecordAPI
         AttendanceRecord $punchInRecord
     ): DateTime {
         $timezone = $this->getDateTimeHelper()->getTimezoneByTimezoneOffset($timezoneOffset);
-        if (!$this->isPunchInFromEarlierDay($punchInRecord, $timezone)) {
+        $this->punchOutBackDated = $this->isPunchInFromEarlierDay($punchInRecord, $timezone);
+        if (!$this->punchOutBackDated) {
             $punchOutDateTime = $this->extractPunchDateTime($dateTime, $timezoneOffset);
             $this->throwIfPunchOutInFuture($punchOutDateTime);
             return $punchOutDateTime;
@@ -124,12 +128,14 @@ class MyAttendanceRecordAPI extends EmployeeAttendanceRecordAPI
     }
 
     /**
-     * Fork patch (back-dated punch out): more than 180 seconds before now means the time was entered
+     * Fork patch (back-dated punch out): only a back-dated punch out's time is entered by the employee; more than
+     * 180 seconds before now tells it from one entered as the current time. Same-day punch outs stay unmarked.
      * @inheritDoc
      */
     protected function isPunchOutTimeEntered(DateTime $punchOutUtcDateTime): bool
     {
-        return $this->getDateTimeHelper()->getNow()->getTimestamp() - $punchOutUtcDateTime->getTimestamp() > 180;
+        return $this->punchOutBackDated
+            && $this->getDateTimeHelper()->getNow()->getTimestamp() - $punchOutUtcDateTime->getTimestamp() > 180;
     }
 
     /**

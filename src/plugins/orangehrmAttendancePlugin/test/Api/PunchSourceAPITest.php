@@ -321,6 +321,13 @@ class PunchSourceAPITest extends EndpointIntegrationTestCase
         $this->assertNull($this->getSourceRow(5)['punch_out_edited_at']);
     }
 
+    public function testOwnSameDayPunchOutWithTimeEnteredIsNotEdited(): void
+    {
+        $this->myPunchOut('Back-dated punch out - user can change time - same day, typed 4 minutes back')->update();
+        $this->assertEquals(['punchIn' => 'unknown', 'punchOut' => 'web'], $this->getSourceKeys(5));
+        $this->assertNull($this->getSourceRow(5)['punch_out_edited_at']);
+    }
+
     public function testGetAllMetaShowsSources(): void
     {
         $api = $this->getApi(
