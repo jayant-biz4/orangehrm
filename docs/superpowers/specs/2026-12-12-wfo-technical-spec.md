@@ -100,7 +100,7 @@ Rules (T-R10, T-R32, T-R34):
 | `ohrm_wfo_role_rule` | id, `role` (`HR`\|`VIEWER`), `rule_type` (`SUBUNIT`\|`JOB_TITLE`\|`USER`), `ref_id`, audit columns. Unique (`role`, `rule_type`, `ref_id`) | Who holds `WfoHr` and `WfoViewer` (Q1, Q31, Q32). **HR rules can be changed only by a `WfoHr` user, or by an Admin while no HR rule exists** (bootstrap, Q33). Every change writes history and emails WFO HR (T-R31) |
 | `ohrm_wfo_policy` | id, `name` UNIQUE, `description`, `is_active`, audit columns | FR-2.1 |
 | `ohrm_wfo_policy_version` | id, `policy_id`, `effective_from`, `period` (`W`\|`M`\|`Q`), `schedule_type` (`FIXED`\|`FLEX`\|`BLOCK`), `required_days`, audit columns. Unique (`policy_id`, `effective_from`) | FR-2.5. The service checks: FIXED ⇒ W; BLOCK ⇒ M or Q; `effective_from` is a period start (FR-2.8) |
-| `ohrm_wfo_job_title_default` | `job_title_id` PK (FK, CASCADE), `policy_id` | FR-2.9 |
+| `ohrm_wfo_job_title_default` | `job_title_id` PK (FK, CASCADE), `policy_id` | FR-2.9. |
 
 ### 4.2 Per-employee setup (all HR-only)
 
@@ -144,7 +144,7 @@ Rules (T-R10, T-R32, T-R34):
 | Work week | The single `ohrm_work_week` row. Full, half and non-working days |
 | Holidays | Through one DAO method using `HolidayDao` semantics for the employee's location (org-wide plus location). It **expands recurring holidays** per year and keeps half days. Optional holidays aren't read (T-R16) |
 | Leave | `ohrm_leave` by `emp_number` and `date`, grouped per date. **Full day** if any row with status 2 or 3 has `duration_type = FULL_DAY`, or SUM(`length_days`) over status 2 and 3 is ≥ 1. **Half** if 2–3 rows exist but aren't full. **Pending** if a status-1 row exists and no excusing row. Statuses 4 and 5 are ignored (T-R20) |
-| Presence | Through `AttendanceQueryService` (attendance sources): the employee's records punched in or out from any source in `wfo.presence_sources` (default `["essl"]`), whatever that source's module status now: records made while it was on stay evidence. Edited punches count. Work day = the day start of the source, from the attendance source registry (eSSL 08:00), **the same rule as the import** (T-R51). `device_in` and `device_out` are the min and max presence-source times across the day's records, shown only. `web_punch_only` = records exist but none is from a presence source (T-R19 unchanged) |
+| Presence | Through `AttendanceQueryService` (attendance sources): the employee's records punched in or out from any source in `wfo.presence_sources` (default `["essl"]`), whatever that source's module status now: records made while it was on stay evidence. Edited punches count. Work day = the day start of the source, from the attendance source registry (eSSL 08:00), **the same rule as the import** (T-R51). `device_in` and `device_out` are the min and max presence-source times across the day's records, shown only. `web_punch_only` = records exist but none is from a presence source (T-R19 unchanged). `getRecordsFromSources($keys, ...)` returns the records of **all** sources; `$keys` only names the presence sources the caller looks for (it filters by them itself, so it can also tell web-only days) |
 
 **No active presence source.** For days on or after the date the last configured presence source
 became inactive (from the attendance source status log), the day is `NOT_EVALUATED` with reason
@@ -187,6 +187,8 @@ settings). Re-evaluating a non-final day uses today's list; the WFO history keep
      - `end += calendar days in (m, end] with the module off`;
      - `end += k work days`, where *k* = work days in (m, end] that are excused (home town,
        holiday, full-day leave) or under a client posting, and not counted before.
+   - The loop stops once `end` passes the end of the evaluated range (today + 28); an open-ended
+     client posting would otherwise never settle. The miss then stays MISSED_OPEN (plan ruling 7).
    - BLOCK misses are also capped at the end of their quarter (FR-5.3).
    - With requirement dates: S15 gives 31 Jan; S21 gives Fri 29 Jan.
 6. **Make-up matching** (FR-5.2; T-R14).
@@ -200,7 +202,10 @@ settings). Re-evaluating a non-final day uses today's list; the WFO history keep
        before the candidate date.
    - Each candidate is used at most once. Under FLEX a candidate may also count towards `achieved`
      (T-R22).
-7. **Status.**
+7. **Status.** (Plan rulings 1 and 6: *asOf* is today once local time is 23:30, else yesterday; days
+   up to *asOf* are past. While none of the configured presence sources is active, an expected day
+   that isn't present, corrected or excused is NOT_EVALUATED/NO_PRESENCE_SOURCE, never final, and never a
+   VIOLATION.)
    - MADE_UP when matched.
    - VIOLATION when `window_end` < today, the miss is final, and every day up to `window_end` is
      final.
@@ -209,6 +214,10 @@ settings). Re-evaluating a non-final day uses today's list; the WFO history keep
    - Future expected days → NOT_YET.
    - `flag_no_approval` when no APPROVED_* exception exists for the date.
 8. **Finality.** A day is final when today is at least `settling_work_days` work days after it.
+   (Plan ruling 2: work-week days, full or half, in (*d*, *asOf*].)
+   FIXED weeks with no valid schedule write no day rows; the week's period is NOT_EVALUATED with
+   `required` 0 (plan ruling 3). Until exceptions exist (step 3), every miss has `flag_no_approval`, and
+   `allow_makeup_before` has no effect.
 9. **Periods** (T-R17, T-R24). Definitions:
    - `total` = work-week days in the period where the employee is employed, the module is on, and
      there's no client posting;
@@ -251,6 +260,10 @@ settings). Re-evaluating a non-final day uses today's list; the WFO history keep
   rows. Leave and holiday changes reach the results at the next write or nightly run; the pages say
   "results update nightly".
 
+Step 2a notes: settings and policy-version edits don't evaluate on write; the nightly run or
+`POST /evaluations` covers them. An employee is skipped in a batch when their stored `evaluated_at` is
+later than the batch's load time. Clearing the go-live date makes the next run delete the stored results.
+
 ### 5.4 Side effects outside the engine (T-R45)
 
 - **Approving a home-town period** (`HomeTownService`), in one transaction under the employee lock:
@@ -280,6 +293,8 @@ Bodies are JSON. Files are base64 attachments (`RequestParams::getAttachmentOrNu
 | `/role-rules` | GET; POST, DELETE: VIEWER rules Admin; HR rules WfoHr (Admin only while none exist) | Admin, WfoHr | Q33 |
 | `/policies`, `/policies/{id}`, `/policies/{id}/versions` | CRUD (delete only when unused) | Admin | FR-2.1–2.5 |
 | `/job-title-defaults` | GET, PUT | Admin | FR-2.9 |
+| `/corrections` | GET, POST, DELETE | WfoHr | FR-4.5 |
+| `/evaluations` | POST `{empNumber?}` | WfoHr | §5.3 |
 | `/assignments` | GET, POST (single or bulk by filter) | WfoHr | FR-2.6–2.8 |
 | `/employees/{empNumber}/schedules` | GET, POST | WfoHr (viewers GET) | FR-3.1–3.3 |
 | `/client-postings` | GET, POST, PUT (end), DELETE | WfoHr | FR-2.11 |

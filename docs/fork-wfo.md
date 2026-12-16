@@ -47,8 +47,9 @@ silently make the employee Exempt).
 - `ohrm_module` `wfo` (status 0); roles `WfoHr`, `WfoViewer`; `ohrm_i18n_group` `wfo` (before the lang
   strings).
 - Data groups `apiv2_wfo_*` with their API permissions (`permission/api.yaml`) and screens
-  (`permission/screen.yaml`). A re-run adds what the yaml grants to an existing role row (flags are only
-  added, never removed), so a grant added later reaches installed systems.
+  (`permission/screen.yaml`). Added with evaluation: `apiv2_wfo_corrections` (WfoHr: read, create,
+  delete), `apiv2_wfo_evaluations` (WfoHr: create), `apiv2_wfo_default_policy` is Admin and WfoHr read/update. A re-run adds what the yaml grants to an existing role row. Flags are only added, never
+  removed: a flag revoked by hand comes back on the next schema run.
 - Menu: side panel **WFO** (My WFO, Schedules, Needs Setup, HR Team) and **Admin → Configuration →
   WFO Policies / WFO Settings**.
 - `ohrm_wfo_setting` defaults (`effective_from` 1970-01-01): `makeup_weeks` 2, `allow_makeup_before` 0,
@@ -70,6 +71,9 @@ silently make the employee Exempt).
    Run it from the new release (e.g. its directory, or in maintenance mode) before switching traffic to it. Until the
    tables exist, the WfoHr/WfoViewer roles are not granted to anyone.
 3. `php bin/console cache:clear`.
+   For this release, the order is: copy the code, `composer dump-autoload`
+   (in `src`), `php bin/console orm:generate-proxies`, `php bin/console orangehrm:wfo:schema`,
+   `php bin/console cache:clear`, then one `php bin/console orangehrm:wfo:evaluate` to fill the results.
 4. Install a fresh `src/vendor` (a `git pull` + `composer install` can skip packages) and rebuild the
    frontend (`yarn build` in `src/client`).
    **WFO libraries:** the plugin has its own `composer.json` (PhpSpreadsheet, for the schedule upload),
@@ -90,7 +94,7 @@ Test DB note: the test DB is a dump of the test-env source DB. After schema chan
 Step 1 only records who is expected to come in; nothing is evaluated yet.
 
 - Admin configures: module switch, `/settings`, `/policies` (+ versions), `/job-title-defaults`, VIEWER
-  role rules.
+  role rules. 
 - HR operates (`WfoHr`): assignments (policy or Exempt), weekday schedules, client postings, HR role
   rules, the Needs Setup list. A `WfoHr` user cannot change their own assignment, schedule or posting
   (403).
@@ -130,6 +134,64 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   changes are in the settings history.
 - WFO data of a purged employee is destroyed and included in the GDPR access export
   (`orangehrmMaintenancePlugin/config/gdpr_*_employee_strategy`); user FKs become NULL.
+
+## Evaluation
+
+Code: `src/plugins/orangehrmWfoPlugin/Evaluation/` (pure engine), `Service/EvaluationService.php`.
+
+**What is evaluated.** Per employee with an assignment, from the later of go-live and the first assignment, up to
+today + 28 days: weekly FIXED policies only (fixed weekdays). FLEX and BLOCK versions are not evaluated yet:
+no expected days, no period rows. Present work days on them still count as make-up candidates. A FIXED week
+with no valid schedule gets no day rows, and its period is `NOT_EVALUATED` (the employee is on Needs Setup).
+Exceptions do not exist yet, so every miss is flagged "no approval".
+
+**Day statuses.** `ATTENDED`, `ATTENDED_MANUAL` (HR correction), `EXCUSED` (holiday, leave, home town,
+waived), `EXCUSED_PENDING` (leave not decided), `MISSED_OPEN`, `MADE_UP`, `VIOLATION`, `NOT_EVALUATED`
+(no schedule, terminated, no presence source), `EXTRA` (office day that was not expected), `NOT_YET`.
+Period statuses: `IN_PROGRESS`, `COMPLIANT`, `VIOLATION`, `NOT_EVALUATED`. A period with a pending-leave day
+is not `COMPLIANT`; a week with 0 required days is `COMPLIANT`.
+
+**asOf.** Days up to `asOf` are past. `asOf` is today once local time (`Asia/Kolkata`) is 23:30 or later,
+else yesterday. Later days are `ATTENDED` if present, else `NOT_YET`.
+
+**Finality.** A day is final when at least `settling_work_days` work-week days lie between it and `asOf`.
+A final day keeps its location, sub-unit and job-title snapshot when rewritten.
+
+**Make-up windows.** A miss can be made up by an extra office day until the end of the week
+that is `makeup_weeks` weeks after the miss's week. Days the module is off, and excused or client-posting work
+days, push the end out (the extension stops at the end of the evaluated range). Each extra day goes to the
+open miss with the earliest window end, once. A miss becomes `VIOLATION` when its window is over and the days up
+to it are final. No `VIOLATION` is raised while no presence source can record.
+
+**When it runs.**
+- Nightly: `php bin/console orangehrm:wfo:evaluate` (`--emp=<emp_number>` for one employee). The plugin
+  registers it for 23:30 `Asia/Kolkata`; it runs through `orangehrm:run-schedule`, which system cron must call
+  every minute. The test server has no such cron: run the command by hand there. It does nothing while the
+  module is off. It first syncs employment gaps, then evaluates every employee with an assignment or stored
+  rows (rows of an employee with no assignment, or while go-live is empty, are deleted).
+- On write, after commit: assignment, schedule, schedule upload (once per employee, after a real save),
+  client posting, bulk assign, rule apply, correction, and an employment-gap change.
+- `POST /api/v2/wfo/evaluations` (WfoHr, body `{empNumber?}`): one employee, or all.
+- `/api/v2/wfo/corrections` (WfoHr; GET, POST, DELETE): HR marks an employee present or absent on a date, with
+  a reason. A correction wins over the presence sources. Nobody can correct their own days. Each write
+  evaluates the employee.
+
+**Not evaluated on write.** Edits to settings (`/settings`) and to policy versions. Results catch up at
+the nightly run or a `POST /evaluations`. Clearing the go-live date also changes nothing at once: the next
+evaluation deletes the stored results (accepted while WFO has not started).
+
+**Employment gaps.** `ohrm_wfo_employment_gap` records terminations that PIM forgets on re-activation.
+`WfoEmploymentGapService` updates them when an employee is saved, and the nightly run syncs all employees as a
+safety net. The termination date itself is still an employed day; days between termination and
+re-activation are not.
+
+**Concurrency.** Writing results takes the per-employee lock. A locked employee is skipped (logged).
+Race rule: after a batch of 50 is loaded, an employee is skipped when their stored `evaluated_at` is later
+than the batch's load time (strict `>`): a write re-evaluated them with fresher data. One employee's failure
+keeps their old rows and the run goes on. Only the same-second case is not covered; the next run repairs it.
+
+Presence: `AttendanceQueryService::getRecordsFromSources` returns records of all sources; the sources
+passed are the ones the evaluation looks for, not a filter.
 
 ## Roles
 
@@ -206,6 +268,10 @@ Added since that rehearsal: the bulk-run tables `ohrm_wfo_bulk_assignment` and `
 Added later: `ohrm_wfo_assignment_rule` (dropped above, before `ohrm_wfo_policy`), the data groups
 `apiv2_wfo_assignment_rules` and `apiv2_wfo_assignment_rules_apply`, and the `wfo.assignment_rules_migrated` config
 (removed by the `apiv2\_wfo\_%` and `wfo.%` statements above).
+The evaluation tables `ohrm_wfo_day_result`, `ohrm_wfo_period_result`, `ohrm_wfo_correction` and
+`ohrm_wfo_employment_gap` are in the DROP list above, and the data groups `apiv2_wfo_corrections` and
+`apiv2_wfo_evaluations` fall under the same `apiv2\_wfo\_%` statements. Rolling back the evaluation also
+means removing the `orangehrm:wfo:evaluate` schedule: it goes with the code.
 
 To roll back only the assignment rules (keeping the rest of WFO), restore the code first, then:
 
