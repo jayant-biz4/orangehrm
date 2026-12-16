@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Evaluation;
 
 use OrangeHRM\Entity\WfoDayResult;
+use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
 
@@ -46,7 +47,7 @@ final class MakeUpMatcher
                 $misses[$date] = $row;
             }
         }
-        $this->match($days, $misses);
+        $this->match($in, $days, $misses);
         foreach ($misses as $date => $row) {
             if ($row->makeupDay !== null) {
                 continue;
@@ -97,34 +98,61 @@ final class MakeUpMatcher
     }
 
     /**
-     * Step 6 (FR-5.2, T-R14): every EXTRA row (ruling J), in date order, goes to the unmatched miss before it
-     * whose window, still open on the candidate's date, ends soonest. Each candidate is used once.
+     * Step 6 (FR-5.2, T-R14). First, an EXTRA row (ruling J) on an approved make-up exception's named date goes
+     * to that exception's miss (S16, ruling 4). Then every other EXTRA row, in date order, goes to the eligible
+     * unmatched miss whose window ends soonest. Each candidate is used once.
      *
      * @param array<string, DayResult> $days
      * @param array<string, DayResult> $misses
      */
-    private function match(array $days, array $misses): void
+    private function match(EmployeeInputs $in, array $days, array $misses): void
     {
-        foreach ($days as $date => $candidate) {
-            if ($candidate->status !== WfoDayResult::STATUS_EXTRA) {
-                continue;
+        $candidates = array_filter($days, fn (DayResult $row) => $row->status === WfoDayResult::STATUS_EXTRA);
+        foreach ($misses as $missDate => $miss) {
+            $exception = $in->exceptions[$missDate] ?? null;
+            $named = $exception['makeupDate'] ?? null;
+            if ($named !== null && $exception['status'] === WfoException::STATUS_APPROVED_MAKEUP
+                && isset($candidates[$named]) && $this->isEligible($in, $miss, $named)) {
+                $this->pair($miss, $candidates[$named]);
+                unset($candidates[$named]);
             }
+        }
+        foreach ($candidates as $date => $candidate) {
             $best = null;
-            foreach ($misses as $missDate => $miss) {
-                if ($missDate >= $date) {
-                    break;
-                }
-                if ($miss->makeupDay === null && $date <= $miss->windowEnd
+            foreach ($misses as $miss) {
+                if ($miss->makeupDay === null && $this->isEligible($in, $miss, $date)
                     && ($best === null || $miss->windowEnd < $best->windowEnd)) {
                     $best = $miss;
                 }
             }
             if ($best !== null) {
-                $best->status = WfoDayResult::STATUS_MADE_UP;
-                $best->makeupDay = $date;
-                $candidate->makeupFor = $best->date;
+                $this->pair($best, $candidate);
             }
         }
+    }
+
+    /**
+     * After the miss and inside its window; or before it when `allow_makeup_before` is on on the miss date and
+     * the miss's exception was approved by the candidate date (ruling 4: approved exceptions only).
+     */
+    private function isEligible(EmployeeInputs $in, DayResult $miss, string $candidate): bool
+    {
+        if ($candidate > $miss->date) {
+            return $candidate <= $miss->windowEnd;
+        }
+        if ($candidate === $miss->date) {
+            return false;
+        }
+        $decidedOn = EngineSupport::approvedException($in, $miss->date)['decidedOn'] ?? null;
+        return $decidedOn !== null && $decidedOn <= $candidate
+            && EngineSupport::setting($in, WfoSettingsService::ALLOW_MAKEUP_BEFORE, $miss->date) === '1';
+    }
+
+    private function pair(DayResult $miss, DayResult $candidate): void
+    {
+        $miss->status = WfoDayResult::STATUS_MADE_UP;
+        $miss->makeupDay = $candidate->date;
+        $candidate->makeupFor = $miss->date;
     }
 
     /**

@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Evaluation;
 
 use OrangeHRM\Entity\WfoDayResult;
+use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
@@ -129,6 +130,7 @@ final class WfoEngine
             }
             $row = $this->newRow($in, $day, WfoDayResult::EXPECTED_NONE, $source);
             $row->status = WfoDayResult::STATUS_EXTRA;
+            $row->makeupNamed = $this->isNamedMakeupDate($in, $date);
             return $row;
         }
 
@@ -151,15 +153,15 @@ final class WfoEngine
             $row->reason = WfoDayResult::REASON_NO_PRESENCE_SOURCE;
             return $row;
         }
-        // MakeUpMatcher adds the window, matching and final status. No exceptions yet: every miss is flagged (ruling 8).
+        // MakeUpMatcher adds the window, matching and final status. An approved make-up exception clears the flag.
         $row->status = WfoDayResult::STATUS_MISSED_OPEN;
-        $row->flagNoApproval = true;
+        $row->flagNoApproval = EngineSupport::approvedException($in, $date) === null;
         return $row;
     }
 
     /**
-     * Step 4: holiday → full-day leave; half days only with `half_day_excuses`, but a half holiday plus a half
-     * leave is a whole day off (ruling I); pending leave last.
+     * Step 4: holiday → full-day leave → approved-waived exception (ruling 4); half days only with
+     * `half_day_excuses`, but a half holiday plus a half leave is a whole day off (ruling I); pending leave last.
      */
     private function applyExcuse(EmployeeInputs $in, DayResult $row): bool
     {
@@ -180,10 +182,28 @@ final class WfoEngine
             $row->reason = WfoDayResult::REASON_LEAVE;
             return true;
         }
+        if (($in->exceptions[$date]['status'] ?? null) === WfoException::STATUS_APPROVED_WAIVED) {
+            $row->status = WfoDayResult::STATUS_EXCUSED;
+            $row->reason = WfoDayResult::REASON_WAIVED;
+            return true;
+        }
         if ($leave === EmployeeInputs::LEAVE_PENDING) {
             $row->status = WfoDayResult::STATUS_EXCUSED_PENDING;
             $row->reason = WfoDayResult::REASON_LEAVE;
             return true;
+        }
+        return false;
+    }
+
+    /**
+     * Step 2: `makeup_named` marks a date named by an approved make-up exception (display only, FR-6.2).
+     */
+    private function isNamedMakeupDate(EmployeeInputs $in, string $date): bool
+    {
+        foreach ($in->exceptions as $exception) {
+            if ($exception['makeupDate'] === $date && $exception['status'] === WfoException::STATUS_APPROVED_MAKEUP) {
+                return true;
+            }
         }
         return false;
     }

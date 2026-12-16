@@ -165,6 +165,7 @@ class WfoInputLoader
         $corrections = $dao->getCorrections($empNumbers, $from, $to);
         $leave = $dao->getLeave($empNumbers, $from, $to);
         $presence = $dao->getPresence($empNumbers, $from, $to, $shared['presenceKeys']);
+        $exceptions = $dao->getActiveExceptions($empNumbers, $from, $to);
 
         $inputs = [];
         foreach ($empNumbers as $empNumber) {
@@ -191,6 +192,7 @@ class WfoInputLoader
                 $leave[$empNumber] ?? [],
                 $presence[$empNumber] ?? [],
                 $corrections[$empNumber] ?? [],
+                $this->withDecisionDates($exceptions[$empNumber] ?? []),
                 $shared['settings'],
                 $shared['noPresenceSourceSince'],
             );
@@ -212,6 +214,24 @@ class WfoInputLoader
         $gaps[] = ['from' => $terminatedOn, 'to' => null];
         usort($gaps, fn (array $a, array $b) => $a['from'] <=> $b['from']);
         return $gaps;
+    }
+
+    /**
+     * @param array<string, array{status: string, makeupDate: ?string, decidedAt: ?string}> $exceptions
+     * @return array<string, array{status: string, makeupDate: ?string, decidedOn: ?string}> decidedOn is local
+     */
+    private function withDecisionDates(array $exceptions): array
+    {
+        $utc = new DateTimeZone('UTC');
+        return array_map(
+            fn (array $exception) => [
+                'status' => $exception['status'],
+                'makeupDate' => $exception['makeupDate'],
+                'decidedOn' => $exception['decidedAt'] === null ? null : $this->getWfoClock()
+                    ->toLocalDate(new DateTimeImmutable($exception['decidedAt'], $utc))->format('Y-m-d'),
+            ],
+            $exceptions
+        );
     }
 
     /**

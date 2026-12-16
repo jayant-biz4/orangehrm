@@ -139,3 +139,12 @@ WfoCorrection:
 WfoEmploymentGap:
   - {id: 1, emp_number: 2, terminated_on: '2026-06-01', reactivated_on: '2026-07-01'}
   - {id: 2, emp_number: 1, terminated_on: '2026-09-01', reactivated_on: '2026-10-01'}
+
+# Active ones in the range load; decided_at is UTC (2027-01-06 20:00 = 2027-01-07 01:30 in India)
+WfoException:
+  - {id: 1, emp_number: 1, date: '2027-01-07', category: 'ILLNESS', reason: 'Fever', makeup_date: '2027-01-08', status: 'APPROVED_MAKEUP', raised_by_hr: 0, decided_at: '2027-01-06 20:00:00', created_at: '2027-01-06 00:00:00'}
+  - {id: 2, emp_number: 1, date: '2027-01-07', category: 'PERSONAL', reason: 'Errand', status: 'REJECTED', raised_by_hr: 0, decided_at: '2027-01-05 10:00:00', created_at: '2027-01-05 00:00:00'}
+  - {id: 3, emp_number: 1, date: '2027-01-12', category: 'PERSONAL', reason: 'Errand', status: 'PENDING', raised_by_hr: 0, created_at: '2027-01-11 00:00:00'}
+  - {id: 4, emp_number: 1, date: '2026-12-01', category: 'ILLNESS', reason: 'Fever', status: 'APPROVED_WAIVED', raised_by_hr: 0, decided_at: '2026-12-02 10:00:00', created_at: '2026-12-01 00:00:00'}
+  - {id: 5, emp_number: 2, date: '2027-01-05', category: 'OTHER', reason: 'Other', status: 'CANCELLED', raised_by_hr: 1, decided_at: '2027-01-05 10:00:00', created_at: '2027-01-05 00:00:00'}
+  - {id: 6, emp_number: 2, date: '2027-01-14', category: 'OFFICIAL', reason: 'Client visit', status: 'APPROVED_WAIVED', raised_by_hr: 0, decided_at: '2027-01-13 05:00:00', created_at: '2027-01-12 00:00:00'}

@@ -28,6 +28,7 @@ use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\Holiday;
 use OrangeHRM\Entity\Leave;
+use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
 
 /**
@@ -256,6 +257,40 @@ class WfoInputDao extends BaseDao
             $corrections[(int)$row['emp_number']][$row['date']] = (bool)$row['present'];
         }
         return $corrections;
+    }
+
+    /**
+     * Active exceptions (PENDING / APPROVED_*): at most one per employee and date
+     * @param int[] $empNumbers
+     * @return array<int, array<string, array{status: string, makeupDate: ?string, decidedAt: ?string}>>
+     *     empNumber => date => exception, ascending; decidedAt is UTC 'Y-m-d H:i:s'
+     */
+    public function getActiveExceptions(array $empNumbers, string $from, string $to): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $rows = $this->getConnection()->fetchAllAssociative(
+            'SELECT emp_number, date, makeup_date, status, decided_at FROM ohrm_wfo_exception
+             WHERE emp_number IN (:empNumbers) AND date BETWEEN :from AND :to AND status IN (:statuses)
+             ORDER BY emp_number, date',
+            [
+                'empNumbers' => array_values($empNumbers),
+                'from' => $from,
+                'to' => $to,
+                'statuses' => WfoException::ACTIVE_STATUSES,
+            ],
+            ['empNumbers' => Connection::PARAM_INT_ARRAY, 'statuses' => Connection::PARAM_STR_ARRAY]
+        );
+        $exceptions = [];
+        foreach ($rows as $row) {
+            $exceptions[(int)$row['emp_number']][$row['date']] = [
+                'status' => $row['status'],
+                'makeupDate' => $row['makeup_date'],
+                'decidedAt' => $row['decided_at'],
+            ];
+        }
+        return $exceptions;
     }
 
     /**

@@ -21,6 +21,7 @@ namespace OrangeHRM\Wfo\Evaluation;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
 
@@ -35,6 +36,7 @@ final class EngineSupport
         WfoSettingsService::MAKEUP_WEEKS => '2',
         WfoSettingsService::SETTLING_WORK_DAYS => '2',
         WfoSettingsService::HALF_DAY_EXCUSES => '0',
+        WfoSettingsService::ALLOW_MAKEUP_BEFORE => '0',
     ];
 
     /**
@@ -44,6 +46,19 @@ final class EngineSupport
     {
         $row = self::lastFrom($in->settings[$name] ?? [], $date);
         return $row === null ? self::SETTING_DEFAULTS[$name] : (string)$row['value'];
+    }
+
+    /**
+     * The date's APPROVED_MAKEUP / APPROVED_WAIVED exception, if any (PENDING changes nothing, plan ruling 4).
+     *
+     * @return array{status: string, makeupDate: ?string, decidedOn: ?string}|null
+     */
+    public static function approvedException(EmployeeInputs $in, string $date): ?array
+    {
+        $exception = $in->exceptions[$date] ?? null;
+        return $exception !== null && in_array($exception['status'], WfoException::APPROVED_STATUSES, true)
+            ? $exception
+            : null;
     }
 
     /**

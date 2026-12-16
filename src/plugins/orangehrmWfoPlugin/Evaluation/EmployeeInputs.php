@@ -42,6 +42,8 @@ final class EmployeeInputs
      * @param array $leave date => self::LEAVE_FULL | self::LEAVE_HALF | self::LEAVE_PENDING
      * @param array $presence date => ['in' => ?'H:i:s', 'out' => ?'H:i:s', 'webOnly' => bool]
      * @param array $corrections date => bool present
+     * @param array $exceptions date => ['status' => WfoException status, 'makeupDate' => ?date,
+     *     'decidedOn' => ?local date of the decision]; active ones only (PENDING / APPROVED_*), one per date
      * @param array $settings name => [['from' => date, 'value' => string]]
      */
     public function __construct(
@@ -59,6 +61,7 @@ final class EmployeeInputs
         public readonly array $leave,
         public readonly array $presence,
         public readonly array $corrections,
+        public readonly array $exceptions,
         public readonly array $settings,
         public readonly ?string $noPresenceSourceSince,
     ) {

@@ -146,6 +146,20 @@ class WfoInputLoaderTest extends KernelTestCase
         $this->assertSame([['from' => '1970-01-01', 'value' => '2']], $settings['settling_work_days']);
     }
 
+    public function testActiveExceptionsInTheRangeWithTheLocalDecisionDate(): void
+    {
+        $inputs = $this->loader()->load([1, 2, 5], self::TODAY);
+
+        $this->assertSame([
+            '2027-01-07' => ['status' => 'APPROVED_MAKEUP', 'makeupDate' => '2027-01-08', 'decidedOn' => '2027-01-07'],
+            '2027-01-12' => ['status' => 'PENDING', 'makeupDate' => null, 'decidedOn' => null],
+        ], $inputs[1]->exceptions);
+        $this->assertSame([
+            '2027-01-14' => ['status' => 'APPROVED_WAIVED', 'makeupDate' => null, 'decidedOn' => '2027-01-13'],
+        ], $inputs[2]->exceptions);
+        $this->assertSame([], $inputs[5]->exceptions);
+    }
+
     public function testModuleSwitchesInLocalDates(): void
     {
         $this->assertSame([

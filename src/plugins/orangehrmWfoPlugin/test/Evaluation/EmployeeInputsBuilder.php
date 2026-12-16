@@ -50,6 +50,7 @@ class EmployeeInputsBuilder
     private array $leave = [];
     private array $presence = [];
     private array $corrections = [];
+    private array $exceptions = [];
     private array $settings = [
         'makeup_weeks' => [['from' => '1970-01-01', 'value' => '2']],
         'settling_work_days' => [['from' => '1970-01-01', 'value' => '2']],
@@ -98,6 +99,13 @@ class EmployeeInputsBuilder
     public function correction(string $date, bool $present): self
     {
         $this->corrections[$date] = $present;
+        return $this;
+    }
+
+    public function exception(string $date, string $status, ?string $makeupDate = null, ?string $decidedOn = null): self
+    {
+        $this->exceptions[$date] = ['status' => $status, 'makeupDate' => $makeupDate, 'decidedOn' => $decidedOn];
+        ksort($this->exceptions);
         return $this;
     }
 
@@ -211,6 +219,7 @@ class EmployeeInputsBuilder
             $this->leave,
             $this->presence,
             $this->corrections,
+            $this->exceptions,
             $this->settings,
             $this->noPresenceSourceSince,
         );
