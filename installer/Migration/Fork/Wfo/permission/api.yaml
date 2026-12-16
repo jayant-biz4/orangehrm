@@ -135,6 +135,19 @@ apiv2_wfo_needs_setup:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
 
+apiv2_wfo_reports_daily:
+  description: 'API-v2 WFO - Daily Report'
+  api: OrangeHRM\Wfo\Api\WfoDailyReportAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
 apiv2_wfo_my_summary:
   description: 'API-v2 WFO - My Summary'
   api: OrangeHRM\Wfo\Api\WfoMySummaryAPI

@@ -151,6 +151,13 @@ apiv2_wfo_needs_setup:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoNeedsSetupAPI
 
+apiv2_wfo_reports_daily:
+  path: /api/v2/wfo/reports/daily
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoDailyReportAPI
+
 apiv2_wfo_my_summary:
   path: /api/v2/wfo/my/summary
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
