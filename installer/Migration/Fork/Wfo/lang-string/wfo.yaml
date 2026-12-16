@@ -451,6 +451,9 @@ langStrings:
     value: 'Everyone else'
     unitId: everyone_else
   -
+    value: 'Rules decide nothing'
+    unitId: rules_decide_nothing
+  -
     value: 'Fallback, always last'
     unitId: fallback_always_last
   -

@@ -169,8 +169,8 @@ class AssignmentRuleService
 
     /**
      * What applying the rules from the date would change. Each current employee's assignment in force on the date is
-     * compared with what the rules give; only the employees who would change are listed (by name). An employee is
-     * left as they are when the rules give nothing. The caller's own record, an employee with an assignment after
+     * compared with what the rules give; the employees who would change are listed (by name), and those who stay
+     * as they are under `unchanged`. An employee is left as they are when the rules give nothing. The caller's own record, an employee with an assignment after
      * the date, a rule's inactive policy and an employee whose new assignment can't start on the date (the rules of
      * AssignmentService::assign()) are skipped, with the reason. Bulk loaded: no query per employee.
      *
@@ -178,9 +178,12 @@ class AssignmentRuleService
      *     counts: array{total: int, changing: int, unchanged: int, skipped: int},
      *     employees: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
      *         currentPolicy: ?array, newPolicy: array, rule: ?array}[],
+     *     unchanged: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
+     *         currentPolicy: ?array, newPolicy: ?array, rule: ?array}[],
      *     skipped: array{empNumber: int, name: string, reason: string}[]
      * } a policy is {id, name}, with a null id and name for Exempt; currentPolicy is null when there is no
-     *     assignment; rule is {id, sortOrder}, null for the default policy ("Everyone else")
+     *     assignment; rule is {id, sortOrder}, null for the default policy ("Everyone else");
+     *     unchanged lists the employees counted as unchanged, newPolicy is null where the rules decide nothing
      */
     public function preview(DateTimeInterface $from): array
     {
@@ -196,12 +199,32 @@ class AssignmentRuleService
 
         $employees = [];
         $skipped = [];
-        $unchanged = 0;
+        $unchanged = [];
         $details = $dao->getCurrentEmployeeDetails();
         foreach ($details as $empNumber => $employee) {
             $rule = $this->getAssignmentRuleMatcher()->match($rules, $facts[$empNumber], $subunits);
+            $row = [
+                'empNumber' => $empNumber,
+                'employeeId' => $employee['employeeId'],
+                'name' => $employee['name'],
+                'subunit' => $employee['subunit'],
+                'jobTitle' => $employee['jobTitle'],
+            ];
             if ($rule === null && !$default['set']) {
-                $unchanged++;
+                $current = null;
+                foreach ($assignments[$empNumber] ?? [] as $assignment) {
+                    if ($assignment['date'] <= $date) {
+                        $current = $assignment;
+                    }
+                }
+                // The rules decide nothing: no new policy
+                $unchanged[] = $row + [
+                    'currentPolicy' => $current === null
+                        ? null
+                        : ['id' => $current['policyId'], 'name' => $current['policyName']],
+                    'newPolicy' => null,
+                    'rule' => null,
+                ];
                 continue;
             }
             $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
@@ -219,8 +242,15 @@ class AssignmentRuleService
                     $later = $assignment;
                 }
             }
+            $row += [
+                'currentPolicy' => $current === null
+                    ? null
+                    : ['id' => $current['policyId'], 'name' => $current['policyName']],
+                'newPolicy' => ['id' => $policyId, 'name' => $policy === null ? null : $policy->getName()],
+                'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
+            ];
             if ($current !== null && $current['policyId'] === $policyId) {
-                $unchanged++;
+                $unchanged[] = $row;
                 continue;
             }
 
@@ -244,28 +274,18 @@ class AssignmentRuleService
                 $skipped[] = ['empNumber' => $empNumber, 'name' => $employee['name'], 'reason' => $reason];
                 continue;
             }
-            $employees[] = [
-                'empNumber' => $empNumber,
-                'employeeId' => $employee['employeeId'],
-                'name' => $employee['name'],
-                'subunit' => $employee['subunit'],
-                'jobTitle' => $employee['jobTitle'],
-                'currentPolicy' => $current === null
-                    ? null
-                    : ['id' => $current['policyId'], 'name' => $current['policyName']],
-                'newPolicy' => ['id' => $policyId, 'name' => $policy === null ? null : $policy->getName()],
-                'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
-            ];
+            $employees[] = $row;
         }
 
         return [
             'counts' => [
                 'total' => count($details),
                 'changing' => count($employees),
-                'unchanged' => $unchanged,
+                'unchanged' => count($unchanged),
                 'skipped' => count($skipped),
             ],
             'employees' => $employees,
+            'unchanged' => $unchanged,
             'skipped' => $skipped,
         ];
     }

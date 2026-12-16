@@ -110,10 +110,14 @@
 }
 .wfo-tile {
   padding: 0.875rem;
+  border: 1px solid transparent;
   border-radius: 0.625rem;
   background-color: $oxd-background-pastel-white-color;
-  &.--highlight {
-    border: 1px solid $oxd-primary-one-color;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &.--selected {
+    border-color: $oxd-primary-one-color;
   }
 }
 .wfo-tile-count {

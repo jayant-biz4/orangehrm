@@ -109,6 +109,16 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
         ], $preview['employees']);
         $this->assertEquals(['total' => 6, 'changing' => 2, 'unchanged' => 4, 'skipped' => 0], $preview['counts']);
         $this->assertEquals([], $preview['skipped']);
+
+        // Unchanged rows have the employee shape; newPolicy is null where the rules decide nothing
+        $this->assertEquals([7, 4, 1, 2], array_column($preview['unchanged'], 'empNumber'));
+        $this->assertEquals(
+            [null, null],
+            array_map(fn (array $row) => $row['newPolicy'], array_slice($preview['unchanged'], 2, 2))
+        );
+        $this->assertEquals(array_keys($preview['employees'][0]), array_keys($preview['unchanged'][0]));
+        $this->assertNotNull($preview['unchanged'][0]['rule']);
+        $this->assertEquals($preview['unchanged'][0]['currentPolicy'], $preview['unchanged'][0]['newPolicy']);
     }
 
     public function testPreviewUsesTheDefaultAndSkipsTheOwnRecord(): void

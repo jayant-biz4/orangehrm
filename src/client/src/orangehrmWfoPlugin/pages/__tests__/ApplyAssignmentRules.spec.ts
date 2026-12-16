@@ -83,6 +83,28 @@ const PREVIEW = {
       rule: null,
     },
   ],
+  unchanged: [
+    {
+      empNumber: 7,
+      employeeId: '1007',
+      name: 'Meera N',
+      subunit: 'HR',
+      jobTitle: 'Analyst',
+      currentPolicy: {id: 1, name: 'Standard'},
+      newPolicy: {id: 1, name: 'Standard'},
+      rule: null,
+    },
+    {
+      empNumber: 8,
+      employeeId: null,
+      name: 'Kiran P',
+      subunit: null,
+      jobTitle: null,
+      currentPolicy: null,
+      newPolicy: null,
+      rule: null,
+    },
+  ],
   skipped: [{empNumber: 9, name: 'Me Myself', reason: 'Your own record'}],
 };
 
@@ -148,6 +170,81 @@ describe('orangehrmWfoPlugin/pages/ApplyAssignmentRules.vue', () => {
     ]);
     expect(vm.skipped).toEqual(PREVIEW.skipped);
     expect(vm.assignLabel).toBe('wfo.assign_n_employees {"count":2}');
+  });
+
+  it('filters the table by the clicked tile', async () => {
+    const {vm} = await mountPage();
+    vm.effectiveFrom = '2027-01-04';
+    vm.onPreview();
+    await flushPromises();
+
+    expect(vm.selectedTile).toBe('changing');
+    expect(vm.tableRows).toHaveLength(2);
+
+    vm.selectedTile = 'unchanged';
+    await flushPromises();
+    expect(vm.tableHeaders.map((h: {name: string}) => h.name)).toEqual([
+      'employee',
+      'subunit',
+      'jobTitle',
+      'policy',
+      'because',
+    ]);
+    expect(vm.tableRows).toEqual([
+      {
+        empNumber: 7,
+        employee: 'Meera N (1007)',
+        subunit: 'HR',
+        jobTitle: 'Analyst',
+        policy: 'Standard',
+        because: 'wfo.everyone_else',
+      },
+      {
+        empNumber: 8,
+        employee: 'Kiran P',
+        subunit: '',
+        jobTitle: '',
+        policy: 'wfo.reason_no_policy',
+        because: 'wfo.rules_decide_nothing',
+      },
+    ]);
+
+    vm.selectedTile = 'skipped';
+    await flushPromises();
+    expect(vm.tableHeaders.map((h: {name: string}) => h.name)).toEqual([
+      'name',
+      'reason',
+    ]);
+    expect(vm.tableRows).toEqual(PREVIEW.skipped);
+
+    vm.selectedTile = 'total';
+    await flushPromises();
+    expect(vm.tableRows.map((r: {status: string}) => r.status)).toEqual([
+      'wfo.will_change_policy',
+      'wfo.will_change_policy',
+      'wfo.already_on_the_right_policy',
+      'wfo.already_on_the_right_policy',
+      'wfo.skipped',
+    ]);
+  });
+
+  it('selects a tile on click and resets to changing on a new preview', async () => {
+    const {wrapper, vm} = await mountPage();
+    vm.effectiveFrom = '2027-01-04';
+    vm.onPreview();
+    await flushPromises();
+
+    const tiles = wrapper.findAll('button.wfo-tile');
+    expect(tiles).toHaveLength(4);
+    expect(tiles[1].attributes('aria-pressed')).toBe('true');
+    expect(tiles[2].attributes('aria-pressed')).toBe('false');
+    await tiles[2].trigger('click');
+    expect(vm.selectedTile).toBe('unchanged');
+    expect(tiles[2].attributes('aria-pressed')).toBe('true');
+
+    vm.onPreview();
+    await flushPromises();
+    expect(vm.selectedTile).toBe('changing');
   });
 
   it('assigns from the previewed date and goes back to Bulk Assignments', async () => {

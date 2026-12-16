@@ -83,6 +83,20 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *                     )
      *                 ),
      *                 @OA\Property(
+     *                     property="unchanged",
+     *                     type="array",
+     *                     @OA\Items(
+     *                         @OA\Property(property="empNumber", type="integer"),
+     *                         @OA\Property(property="employeeId", type="string", nullable=true),
+     *                         @OA\Property(property="name", type="string"),
+     *                         @OA\Property(property="subunit", type="string", nullable=true),
+     *                         @OA\Property(property="jobTitle", type="string", nullable=true),
+     *                         @OA\Property(property="currentPolicy", type="object", nullable=true),
+     *                         @OA\Property(property="newPolicy", type="object", nullable=true),
+     *                         @OA\Property(property="rule", type="object", nullable=true)
+     *                     )
+     *                 ),
+     *                 @OA\Property(
      *                     property="skipped",
      *                     type="array",
      *                     @OA\Items(

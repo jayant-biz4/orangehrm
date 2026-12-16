@@ -128,6 +128,7 @@ class WfoAssignmentRuleApplyAPITest extends EndpointIntegrationTestCase
         $this->assertEquals('2026-12-21', $preview['effectiveFrom']);
         $this->assertEquals(['total' => 6, 'changing' => 3, 'unchanged' => 3, 'skipped' => 0], $preview['counts']);
         $this->assertEquals([5, 3, 4], array_column($preview['employees'], 'empNumber'));
+        $this->assertCount(3, $preview['unchanged']);
         $this->assertEquals(['id' => 2, 'name' => 'Managers'], $preview['employees'][2]['currentPolicy']);
         $this->assertEquals([
             'empNumber' => 5,

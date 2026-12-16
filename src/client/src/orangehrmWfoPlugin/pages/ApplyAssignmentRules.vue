@@ -51,54 +51,30 @@
       <template v-if="preview">
         <oxd-divider />
         <div class="wfo-tiles">
-          <div class="wfo-tile">
+          <button
+            v-for="tile in tiles"
+            :key="tile.key"
+            type="button"
+            class="wfo-tile"
+            :class="{'--selected': selectedTile === tile.key}"
+            :aria-pressed="selectedTile === tile.key ? 'true' : 'false'"
+            @click="selectedTile = tile.key"
+          >
             <oxd-text tag="p" class="wfo-tile-count">
-              {{ counts.total }}
+              {{ counts[tile.key] }}
             </oxd-text>
-            <oxd-text tag="p">{{ $t('wfo.current_employees') }}</oxd-text>
-          </div>
-          <div class="wfo-tile --highlight">
-            <oxd-text tag="p" class="wfo-tile-count">
-              {{ counts.changing }}
-            </oxd-text>
-            <oxd-text tag="p">{{ $t('wfo.will_change_policy') }}</oxd-text>
-          </div>
-          <div class="wfo-tile">
-            <oxd-text tag="p" class="wfo-tile-count">
-              {{ counts.unchanged }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.already_on_the_right_policy') }}
-            </oxd-text>
-          </div>
-          <div class="wfo-tile">
-            <oxd-text tag="p" class="wfo-tile-count">
-              {{ counts.skipped }}
-            </oxd-text>
-            <oxd-text tag="p">{{ $t('wfo.skipped') }}</oxd-text>
-          </div>
+            <oxd-text tag="p">{{ tile.label }}</oxd-text>
+          </button>
         </div>
         <div class="orangehrm-container">
           <oxd-card-table
-            :headers="headers"
-            :items="rows"
+            :key="selectedTile"
+            :headers="tableHeaders"
+            :items="tableRows"
             :clickable="false"
             row-decorator="oxd-table-decorator-card"
           />
         </div>
-        <template v-if="skipped.length > 0">
-          <oxd-text tag="p" class="wfo-skipped">
-            {{ $t('wfo.bulk_skipped_count', {count: skipped.length}) }}
-          </oxd-text>
-          <div class="orangehrm-container">
-            <oxd-card-table
-              :headers="skippedHeaders"
-              :items="skipped"
-              :clickable="false"
-              row-decorator="oxd-table-decorator-card"
-            />
-          </div>
-        </template>
         <oxd-text tag="p" class="wfo-hint">
           {{ $t('wfo.apply_rules_note') }}
         </oxd-text>
@@ -161,6 +137,8 @@ export default {
       effectiveFrom: null,
       // The API's preview of effectiveFrom; null until previewed or after the date changes
       preview: null,
+      // The tile that filters the table: total, changing, unchanged or skipped
+      selectedTile: 'changing',
       rules: {
         effectiveFrom: [required, validDateFormat(this.userDateFormat)],
       },
@@ -180,6 +158,35 @@ export default {
         {name: 'willBe', title: this.$t('wfo.will_be'), style: {flex: 1}},
         {name: 'because', title: this.$t('wfo.because_of'), style: {flex: 1}},
       ],
+      unchangedHeaders: [
+        {
+          name: 'employee',
+          title: this.$t('general.employee'),
+          style: {flex: 2},
+        },
+        {name: 'subunit', title: this.$t('general.sub_unit'), style: {flex: 2}},
+        {
+          name: 'jobTitle',
+          title: this.$t('general.job_title'),
+          style: {flex: 2},
+        },
+        {name: 'policy', title: this.$t('wfo.policy'), style: {flex: 1}},
+        {name: 'because', title: this.$t('wfo.because_of'), style: {flex: 1}},
+      ],
+      totalHeaders: [
+        {
+          name: 'employee',
+          title: this.$t('general.employee'),
+          style: {flex: 2},
+        },
+        {name: 'subunit', title: this.$t('general.sub_unit'), style: {flex: 2}},
+        {
+          name: 'jobTitle',
+          title: this.$t('general.job_title'),
+          style: {flex: 2},
+        },
+        {name: 'status', title: this.$t('general.status'), style: {flex: 1}},
+      ],
       skippedHeaders: [
         {name: 'name', title: this.$t('general.name'), style: {flex: 2}},
         {name: 'reason', title: this.$t('wfo.reason'), style: {flex: 4}},
@@ -194,24 +201,78 @@ export default {
     skipped() {
       return this.preview?.skipped ?? [];
     },
+    tiles() {
+      return [
+        {key: 'total', label: this.$t('wfo.current_employees')},
+        {key: 'changing', label: this.$t('wfo.will_change_policy')},
+        {key: 'unchanged', label: this.$t('wfo.already_on_the_right_policy')},
+        {key: 'skipped', label: this.$t('wfo.skipped')},
+      ];
+    },
     rows() {
-      const policyName = (policy) =>
-        policy.id === null ? this.$t('wfo.exempt') : policy.name;
       return (this.preview?.employees ?? []).map((item) => ({
-        empNumber: item.empNumber,
-        employee: item.employeeId
-          ? `${item.name} (${item.employeeId})`
-          : item.name,
-        subunit: item.subunit ?? '',
-        jobTitle: item.jobTitle ?? '',
+        ...this.employeeCells(item),
         now: item.currentPolicy
-          ? policyName(item.currentPolicy)
+          ? this.policyName(item.currentPolicy)
           : this.$t('wfo.reason_no_policy'),
-        willBe: policyName(item.newPolicy),
+        willBe: this.policyName(item.newPolicy),
         because: item.rule
           ? this.$t('wfo.rule_n', {n: item.rule.sortOrder})
           : this.$t('wfo.everyone_else'),
       }));
+    },
+    unchangedRows() {
+      return (this.preview?.unchanged ?? []).map((item) => ({
+        ...this.employeeCells(item),
+        policy: item.currentPolicy
+          ? this.policyName(item.currentPolicy)
+          : this.$t('wfo.reason_no_policy'),
+        because: item.rule
+          ? this.$t('wfo.rule_n', {n: item.rule.sortOrder})
+          : item.newPolicy === null
+          ? this.$t('wfo.rules_decide_nothing')
+          : this.$t('wfo.everyone_else'),
+      }));
+    },
+    totalRows() {
+      const withStatus = (rows, status) =>
+        rows.map(({empNumber, employee, subunit, jobTitle}) => ({
+          empNumber,
+          employee,
+          subunit,
+          jobTitle,
+          status,
+        }));
+      return [
+        ...withStatus(this.rows, this.$t('wfo.will_change_policy')),
+        ...withStatus(
+          this.unchangedRows,
+          this.$t('wfo.already_on_the_right_policy'),
+        ),
+        ...this.skipped.map((item) => ({
+          empNumber: item.empNumber,
+          employee: item.name,
+          subunit: '',
+          jobTitle: '',
+          status: this.$t('wfo.skipped'),
+        })),
+      ];
+    },
+    tableHeaders() {
+      return {
+        total: this.totalHeaders,
+        changing: this.headers,
+        unchanged: this.unchangedHeaders,
+        skipped: this.skippedHeaders,
+      }[this.selectedTile];
+    },
+    tableRows() {
+      return {
+        total: this.totalRows,
+        changing: this.rows,
+        unchanged: this.unchangedRows,
+        skipped: this.skipped,
+      }[this.selectedTile];
     },
     assignLabel() {
       return this.$t('wfo.assign_n_employees', {count: this.counts.changing});
@@ -225,12 +286,26 @@ export default {
   },
 
   methods: {
+    policyName(policy) {
+      return policy.id === null ? this.$t('wfo.exempt') : policy.name;
+    },
+    employeeCells(item) {
+      return {
+        empNumber: item.empNumber,
+        employee: item.employeeId
+          ? `${item.name} (${item.employeeId})`
+          : item.name,
+        subunit: item.subunit ?? '',
+        jobTitle: item.jobTitle ?? '',
+      };
+    },
     onPreview() {
       this.isLoading = true;
       this.previewHttp
         .getAll({effectiveFrom: this.effectiveFrom})
         .then(({data}) => {
           this.preview = data.data;
+          this.selectedTile = 'changing';
         })
         .catch((error) => this.handleError(error))
         .finally(() => {
