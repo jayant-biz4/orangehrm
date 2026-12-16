@@ -17,6 +17,7 @@
 
 // Fork patch (WFO)
 import MyWfo from './pages/MyWfo.vue';
+import ApplyException from './pages/ApplyException.vue';
 import BulkAssignments from './pages/BulkAssignments.vue';
 import PolicyAssignments from './pages/PolicyAssignments.vue';
 import Schedules from './pages/Schedules.vue';
@@ -28,6 +29,7 @@ import ApplyAssignmentRules from './pages/ApplyAssignmentRules.vue';
 
 export default {
   'wfo-my-wfo': MyWfo,
+  'wfo-apply-exception': ApplyException,
   'wfo-policy-assignments': PolicyAssignments,
   'wfo-bulk-assignments': BulkAssignments,
   'wfo-schedules': Schedules,

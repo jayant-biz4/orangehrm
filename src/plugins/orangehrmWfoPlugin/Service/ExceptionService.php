@@ -208,6 +208,32 @@ class ExceptionService
     }
 
     /**
+     * Exempt today: the current assignment has no policy (FR-7.3)
+     */
+    public function isExempt(int $empNumber): bool
+    {
+        $current = $this->getWfoEmployeeSetupDao()->getAssignmentOn($empNumber, $this->getWfoClock()->today());
+        return $current !== null && $current->getPolicy() === null;
+    }
+
+    /**
+     * The dates the employee can apply for, for the page's date picker: stored expected (scheduled) days from
+     * today − the backdate days to the end of the stored range, without an active exception. Days without a
+     * stored row yet (before the first evaluation) are not offered
+     * @return string[] Y-m-d, oldest first
+     */
+    public function getApplicableDates(int $empNumber): array
+    {
+        $today = $this->getWfoClock()->today();
+        $backdateDays = $this->getBackdateDays();
+        return $this->getWfoExceptionDao()->getExpectedDatesWithoutActiveException(
+            $empNumber,
+            $today->modify("-$backdateDays days")->format('Y-m-d'),
+            $today->modify('+' . WfoInputLoader::DAYS_AHEAD . ' days')->format('Y-m-d')
+        );
+    }
+
+    /**
      * @param array{date: DateTimeInterface, category: string, reason: string, makeupDate?: ?DateTimeInterface} $data
      * @param bool $byHr raised by WfoHr on the employee's behalf (FR-7.7); else the employee applies for themselves
      * @throws ForbiddenException|InvalidParamException
@@ -282,8 +308,7 @@ class ExceptionService
         }
         $today = $this->getWfoClock()->today();
         // WfoHr may raise one for a past FIXED day of an employee who is Exempt today: that day's rules decide
-        $current = $byHr ? null : $this->getWfoEmployeeSetupDao()->getAssignmentOn($empNumber, $today);
-        if ($current !== null && $current->getPolicy() === null) {
+        if (!$byHr && $this->isExempt($empNumber)) {
             throw new ForbiddenException(self::EXEMPT_MESSAGE);
         }
 
@@ -626,6 +651,7 @@ class ExceptionService
 
     private function invalidParam(string $key, string $message): InvalidParamException
     {
-        return new InvalidParamException([$key => new InvalidArgumentException($message)]);
+        // The message too, so the API's 422 names the reason for the page to show
+        return new InvalidParamException([$key => new InvalidArgumentException($message)], $message);
     }
 }

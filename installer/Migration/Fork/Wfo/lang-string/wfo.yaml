@@ -645,3 +645,33 @@ langStrings:
   -
     value: 'Other reason'
     unitId: exception_category_other
+  -
+    value: 'Apply for Exception'
+    unitId: apply_for_exception
+  -
+    value: 'Exceptions are not available to Exempt employees'
+    unitId: exceptions_not_available_exempt
+  -
+    value: 'No expected office days to apply for'
+    unitId: no_days_to_apply_for
+  -
+    value: 'Category'
+    unitId: exception_category
+  -
+    value: 'Make-up Date'
+    unitId: makeup_date
+  -
+    value: 'Up to {count} files: PDF, PNG or JPEG'
+    unitId: attachments_hint
+  -
+    value: 'The application is saved. Submit again to upload the remaining files.'
+    unitId: application_saved_upload_remaining
+  -
+    value: 'My Applications'
+    unitId: my_applications
+  -
+    value: 'No applications yet'
+    unitId: no_applications
+  -
+    value: 'Decision Comment'
+    unitId: decision_comment

@@ -92,7 +92,7 @@ class SchemaUpdateTest extends KernelTestCase
             . " WHERE parent.menu_title = 'WFO' AND parent.level = 1 ORDER BY child.order_hint"
         );
         $this->assertSame(
-            ['My WFO', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team'],
+            ['My WFO', 'Apply for Exception', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team'],
             $titles
         );
     }
@@ -375,7 +375,7 @@ class SchemaUpdateTest extends KernelTestCase
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
-            9,
+            10,
             $this->countRows(
                 "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
             )

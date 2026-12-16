@@ -4,6 +4,12 @@
   permissions:
     - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
 
+'WFO Apply for Exception':
+  module: wfo
+  url: applyException
+  permissions:
+    - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
+
 'WFO Policy Assignments':
   module: wfo
   url: viewPolicyAssignments

@@ -23,6 +23,7 @@ use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\WfoDayResult;
 use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Wfo\Dto\WfoExceptionSearchFilterParams;
 
@@ -111,6 +112,21 @@ class WfoExceptionDao extends BaseDao
             [$empNumber, $date]
         );
         return $row === false ? null : $row;
+    }
+
+    /**
+     * Stored scheduled days in the range without an active exception
+     * @return string[] Y-m-d, oldest first
+     */
+    public function getExpectedDatesWithoutActiveException(int $empNumber, string $from, string $to): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT day.date FROM ohrm_wfo_day_result day WHERE day.emp_number = ? AND day.expected = ?'
+            . ' AND day.date >= ? AND day.date <= ? AND NOT EXISTS (SELECT 1 FROM ohrm_wfo_exception exception'
+            . ' WHERE exception.emp_number = day.emp_number AND exception.date = day.date'
+            . ' AND exception.status IN (?, ?, ?)) ORDER BY day.date',
+            [$empNumber, WfoDayResult::EXPECTED_SCHEDULED, $from, $to, ...WfoException::ACTIVE_STATUSES]
+        );
     }
 
     public function hasDayResults(int $empNumber): bool

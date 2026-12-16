@@ -227,6 +227,7 @@ class AttachmentService
 
     private function invalidParam(string $message, string $key = 'attachment'): InvalidParamException
     {
-        return new InvalidParamException([$key => new InvalidArgumentException($message)]);
+        // The message too, so the API's 422 names the reason for the page to show
+        return new InvalidParamException([$key => new InvalidArgumentException($message)], $message);
     }
 }

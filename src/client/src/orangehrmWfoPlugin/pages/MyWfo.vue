@@ -214,6 +214,86 @@
         </div>
       </div>
     </template>
+    <template v-if="summary">
+      <br />
+      <div class="orangehrm-paper-container">
+        <div class="orangehrm-header-container">
+          <oxd-text tag="h6" class="orangehrm-main-title">
+            {{ $t('wfo.my_applications') }}
+          </oxd-text>
+        </div>
+        <div class="orangehrm-container wfo-rule-table-wrap">
+          <table v-if="applicationRows.length" class="wfo-rule-table">
+            <thead>
+              <tr>
+                <th>{{ $t('general.date') }}</th>
+                <th>{{ $t('wfo.exception_category') }}</th>
+                <th>{{ $t('general.status') }}</th>
+                <th>{{ $t('wfo.makeup_date') }}</th>
+                <th>{{ $t('wfo.decision_comment') }}</th>
+                <th>{{ $t('general.attachments') }}</th>
+                <th>{{ $t('general.actions') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="item in applicationRows"
+                :key="item.id"
+                class="wfo-application"
+              >
+                <td>{{ formatApiDate(item.date) }}</td>
+                <td>
+                  {{
+                    $t(`wfo.exception_category_${item.category.toLowerCase()}`)
+                  }}
+                </td>
+                <td>
+                  {{ $t(`wfo.exception_status_${item.status.toLowerCase()}`) }}
+                </td>
+                <td>{{ formatApiDate(item.makeupDate) }}</td>
+                <td>{{ item.decisionComment ?? '' }}</td>
+                <td>
+                  <a
+                    v-for="file in attachments[item.id] ?? []"
+                    :key="file.id"
+                    :href="attachmentUrl(file.id)"
+                    target="_blank"
+                    rel="noopener"
+                    class="wfo-attachment-link"
+                  >
+                    {{ file.fileName }}
+                  </a>
+                </td>
+                <td>
+                  <oxd-button
+                    v-if="item.status === 'PENDING'"
+                    class="wfo-cancel"
+                    display-type="text"
+                    size="medium"
+                    :label="$t('general.cancel')"
+                    @click="onCancelApplication(item.id)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <oxd-text
+            v-else-if="!applicationsLoading"
+            tag="p"
+            class="wfo-my-wfo-text"
+          >
+            {{ $t('wfo.no_applications') }}
+          </oxd-text>
+        </div>
+        <div class="orangehrm-bottom-container">
+          <oxd-pagination
+            v-if="applicationsShowPaginator"
+            v-model:current="applicationsCurrentPage"
+            :length="applicationsPages"
+          />
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -249,11 +329,29 @@ export default {
         new APIService(window.appGlobal.baseUrl, '/api/v2/wfo/my/days'),
         {prefetch: false, toastNoRecords: false},
       );
+    // The caller's exception applications (FR-7.10), newest date first
+    const applicationsHttp = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/wfo/my/exceptions',
+    );
+    const {
+      showPaginator: applicationsShowPaginator,
+      currentPage: applicationsCurrentPage,
+      pages: applicationsPages,
+      response: applications,
+      isLoading: applicationsLoading,
+      execQuery: execApplications,
+    } = usePaginate(applicationsHttp, {
+      prefetch: false,
+      toastNoRecords: false,
+      pageSize: 10,
+    });
     // The API service already shows the error toast; the page says so too
     http
       .getAll()
       .then(({data}) => {
         summary.value = data.data;
+        execApplications();
         if (showResults.value) {
           execQuery();
         }
@@ -273,11 +371,20 @@ export default {
       pages,
       isLoading,
       days: response,
+      applicationsHttp,
+      applicationsShowPaginator,
+      applicationsCurrentPage,
+      applicationsPages,
+      applications,
+      applicationsLoading,
+      execApplications,
     };
   },
 
   data() {
     return {
+      // Attachment metadata by exception id, for the applications on the page
+      attachments: {},
       dayHeaders: [
         {name: 'date', title: this.$t('general.date'), style: {flex: 1}},
         {name: 'status', title: this.$t('general.status'), style: {flex: 2}},
@@ -297,6 +404,9 @@ export default {
   },
 
   computed: {
+    applicationRows() {
+      return this.applications?.data ?? [];
+    },
     dayRows() {
       return (this.days?.data ?? []).map((day) => ({
         date: this.formatApiDate(day.date),
@@ -308,7 +418,37 @@ export default {
     },
   },
 
+  watch: {
+    applicationRows(rows) {
+      // One small call per application on the page (at most 10); the list API carries no attachments
+      rows.forEach((row) => {
+        new APIService(
+          window.appGlobal.baseUrl,
+          `/api/v2/wfo/my/exceptions/${row.id}/attachments`,
+        )
+          .getAll()
+          .then(({data}) => {
+            this.attachments[row.id] = data.data;
+          });
+      });
+    },
+  },
+
   methods: {
+    attachmentUrl(id) {
+      return `${window.appGlobal.baseUrl}/wfo/attachments/${id}?view=1`;
+    },
+    onCancelApplication(id) {
+      this.applicationsHttp
+        .update(id, {status: 'CANCELLED'})
+        .then(() => {
+          this.$toast.updateSuccess();
+          return this.execApplications();
+        })
+        .catch(() => {
+          // The API service shows the error toast
+        });
+    },
     dayDetails(day) {
       if (day.makeupFor) {
         return this.$t('wfo.makes_up_for', {

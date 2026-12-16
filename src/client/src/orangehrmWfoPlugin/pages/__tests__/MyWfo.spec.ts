@@ -26,6 +26,11 @@ let mockDays: any[];
 let mockDaysTotal: number;
 const mockDaysParams: object[] = [];
 let mockSummaryFails: boolean;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let mockApplications: any[];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let mockAttachments: {[id: string]: any[]};
+const mockUpdate = jest.fn();
 
 // The date composable needs the layout's date format and the oxd library; dates stay as the API sends them
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
@@ -35,7 +40,25 @@ jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
 
 jest.mock('@/core/util/services/api.service', () => ({
   APIService: jest.fn().mockImplementation((baseUrl: string, path: string) => ({
+    setIgnorePath: () => undefined,
+    update: (id: number, data: object) => mockUpdate(path, id, data),
     getAll: (params: object) => {
+      if (path === '/api/v2/wfo/my/exceptions') {
+        return Promise.resolve({
+          data: {
+            data: mockApplications,
+            meta: {total: mockApplications.length},
+          },
+        });
+      }
+      const attachments = path.match(
+        /^\/api\/v2\/wfo\/my\/exceptions\/(\d+)\/attachments$/,
+      );
+      if (attachments) {
+        return Promise.resolve({
+          data: {data: mockAttachments[attachments[1]] ?? []},
+        });
+      }
       if (path === '/api/v2/wfo/my/days') {
         mockDaysParams.push(params);
         return Promise.resolve({
@@ -103,6 +126,19 @@ const langStrings: {[key: string]: string} = {
   'wfo.day_reason_leave': 'Excused: leave',
   'wfo.day_reason_no_presence_source': 'No office presence source',
   'wfo.no_days_yet': 'No days yet',
+  'wfo.my_applications': 'My Applications',
+  'wfo.no_applications': 'No applications yet',
+  'wfo.exception_category': 'Category',
+  'wfo.exception_category_illness': 'Illness',
+  'wfo.exception_category_official': 'Official work',
+  'wfo.exception_status_pending': 'Exception pending',
+  'wfo.exception_status_approved_makeup': 'Approved, make-up',
+  'wfo.exception_status_rejected': 'Exception rejected',
+  'wfo.makeup_date': 'Make-up Date',
+  'wfo.decision_comment': 'Decision Comment',
+  'general.attachments': 'Attachments',
+  'general.actions': 'Actions',
+  'general.cancel': 'Cancel',
   'general.unexpected_error': 'Unexpected Error!',
   'general.date': 'Date',
   'general.status': 'Status',
@@ -132,13 +168,18 @@ const mountPage = async (data: object) => {
   };
   const wrapper = mount(MyWfo, {
     global: {
-      mocks: {$t},
+      mocks: {$t, $toast: {updateSuccess: jest.fn()}},
       stubs: {
         'oxd-text': {
           props: ['tag'],
           template: '<component :is="tag || \'div\'"><slot /></component>',
         },
         'oxd-divider': true,
+        'oxd-button': {
+          props: ['label'],
+          emits: ['click'],
+          template: '<button @click="$emit(\'click\')">{{ label }}</button>',
+        },
         'oxd-card-table': {
           props: ['items', 'headers'],
           template:
@@ -164,6 +205,9 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     mockDaysTotal = 0;
     mockDaysParams.length = 0;
     mockSummaryFails = false;
+    mockApplications = [];
+    mockAttachments = {};
+    mockUpdate.mockReset().mockResolvedValue({data: {data: {}}});
   });
 
   test('before go-live: shows the start date, no Other requests link', async () => {
@@ -459,5 +503,94 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     const wrapper = await mountPage({});
     expect(wrapper.text()).toContain('Unexpected Error!');
     expect(mockDaysParams).toHaveLength(0);
+  });
+
+  const application = (data: object) => ({
+    id: 1,
+    date: '2026-12-10',
+    category: 'ILLNESS',
+    reason: 'Fever',
+    makeupDate: null,
+    status: 'PENDING',
+    decisionComment: null,
+    ...data,
+  });
+
+  test('my applications: date, category, status, make-up date, comment and attachment links', async () => {
+    mockApplications = [
+      application({id: 7, makeupDate: '2026-12-18'}),
+      application({
+        id: 5,
+        date: '2026-12-03',
+        category: 'OFFICIAL',
+        status: 'APPROVED_MAKEUP',
+        makeupDate: '2026-12-05',
+        decisionComment: 'Fine',
+      }),
+    ];
+    mockAttachments = {
+      7: [
+        {
+          id: 31,
+          fileName: 'note.pdf',
+          fileType: 'application/pdf',
+          fileSize: 10,
+        },
+        {id: 32, fileName: 'scan.png', fileType: 'image/png', fileSize: 20},
+      ],
+    };
+    const wrapper = await mountPage({});
+    expect(wrapper.text()).toContain('My Applications');
+    const rows = wrapper.findAll('.wfo-application');
+    expect(rows).toHaveLength(2);
+    const cells = (index: number) =>
+      rows[index].findAll('td').map((cell) => cell.text());
+    expect(cells(0).slice(0, 5)).toEqual([
+      '2026-12-10',
+      'Illness',
+      'Exception pending',
+      '2026-12-18',
+      '',
+    ]);
+    expect(cells(1).slice(0, 5)).toEqual([
+      '2026-12-03',
+      'Official work',
+      'Approved, make-up',
+      '2026-12-05',
+      'Fine',
+    ]);
+    const links = rows[0].findAll('a');
+    expect(links.map((link) => link.text())).toEqual(['note.pdf', 'scan.png']);
+    expect(links[0].attributes('href')).toBe('/wfo/attachments/31?view=1');
+    expect(links[0].attributes('target')).toBe('_blank');
+    expect(rows[1].findAll('a')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('No applications yet');
+  });
+
+  test('cancel only on a pending application; cancelling reloads the list', async () => {
+    mockApplications = [
+      application({id: 7}),
+      application({id: 5, status: 'APPROVED_MAKEUP'}),
+      application({id: 4, status: 'REJECTED'}),
+    ];
+    const wrapper = await mountPage({});
+    const rows = wrapper.findAll('.wfo-application');
+    expect(rows[0].find('button.wfo-cancel').exists()).toBe(true);
+    expect(rows[1].find('button.wfo-cancel').exists()).toBe(false);
+    expect(rows[2].find('button.wfo-cancel').exists()).toBe(false);
+
+    mockApplications = [application({id: 7, status: 'CANCELLED'})];
+    await rows[0].find('button.wfo-cancel').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith('/api/v2/wfo/my/exceptions', 7, {
+      status: 'CANCELLED',
+    });
+    expect(wrapper.findAll('.wfo-application')).toHaveLength(1);
+    expect(wrapper.find('button.wfo-cancel').exists()).toBe(false);
+  });
+
+  test('no applications yet', async () => {
+    const wrapper = await mountPage({});
+    expect(wrapper.text()).toContain('No applications yet');
   });
 });

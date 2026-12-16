@@ -31,7 +31,7 @@ export const wfoToday = (): string =>
 
 interface ApiErrorLike {
   status?: number;
-  data?: {error?: {data?: {invalidParamKeys?: string[]}}};
+  data?: {error?: {message?: string; data?: {invalidParamKeys?: string[]}}};
   response?: ApiErrorLike;
 }
 
@@ -48,6 +48,12 @@ export const getErrorStatus = (error?: ApiErrorLike): number | undefined =>
  */
 export const getInvalidParamKeys = (error?: ApiErrorLike): string[] =>
   (error?.data ?? error?.response?.data)?.error?.data?.invalidParamKeys ?? [];
+
+/**
+ * The message of a rejected call, where the API gives one (the WFO services name the reason of a 422)
+ */
+export const getErrorMessage = (error?: ApiErrorLike): string | undefined =>
+  (error?.data ?? error?.response?.data)?.error?.message || undefined;
 
 export const isMonday = (date: string): boolean =>
   new Date(`${date}T00:00:00`).getDay() === 1;

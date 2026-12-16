@@ -350,6 +350,50 @@ class ExceptionServiceTest extends KernelTestCase
         $this->assertSame('2027-01-26', $this->windowEnd('2027-01-07'));
     }
 
+    public function testApplicableDatesAreStoredExpectedDaysWithoutAnActiveException(): void
+    {
+        $service = new ExceptionService();
+        $dates = $service->getApplicableDates(self::EMPLOYEE);
+        // today 2027-01-12 − 7 days .. today + 28 days
+        $this->assertSame('2027-01-05', $dates[0]);
+        $this->assertLessThanOrEqual('2027-02-09', end($dates));
+        $this->assertContains('2027-01-07', $dates);
+        $this->assertContains('2027-01-14', $dates);
+        $this->assertNotContains('2027-01-06', $dates);
+        $this->assertSame($dates, array_values(array_unique($dates)));
+        foreach ($dates as $date) {
+            $this->assertSame(WfoException::STATUS_PENDING, $this->apply($date)->getStatus(), $date);
+            $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_wfo_exception');
+        }
+
+        $pending = $this->apply('2027-01-07');
+        $this->assertNotContains('2027-01-07', $service->getApplicableDates(self::EMPLOYEE));
+        $service->cancel($pending->getId(), null, false);
+        $this->assertContains('2027-01-07', $service->getApplicableDates(self::EMPLOYEE));
+    }
+
+    public function testIsExempt(): void
+    {
+        $service = new ExceptionService();
+        $this->assertFalse($service->isExempt(self::EMPLOYEE));
+        $this->getEntityManager()->getConnection()->update('ohrm_wfo_assignment', ['policy_id' => null], ['id' => 5]);
+        $this->assertTrue($service->isExempt(5));
+    }
+
+    /**
+     * The API's 422 carries the exception message, so the page shows the reason next to the field
+     */
+    public function testInvalidParamCarriesItsReason(): void
+    {
+        try {
+            $this->apply('2027-01-07', '2027-01-08');
+            $this->apply('2027-01-05', '2027-01-08');
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertSame(ExceptionService::MAKEUP_TAKEN_MESSAGE, $e->getMessage());
+        }
+    }
+
     public function testExemptEmployeeCanNotApply(): void
     {
         $this->getEntityManager()->getConnection()->update('ohrm_wfo_assignment', ['policy_id' => null], ['id' => 5]);

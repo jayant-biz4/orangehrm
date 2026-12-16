@@ -165,6 +165,8 @@ class AttachmentServiceTest extends KernelTestCase
             $this->fail('InvalidParamException expected');
         } catch (InvalidParamException $e) {
             $this->assertSame($message, $e->getErrorBag()[$key]->getMessage());
+            // The API's 422 carries it, so the page shows the reason
+            $this->assertSame($message, $e->getMessage());
         }
     }
 
