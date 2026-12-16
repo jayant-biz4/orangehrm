@@ -124,3 +124,17 @@
   font-size: 1.5rem;
   font-weight: 800;
 }
+.wfo-period-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+.wfo-period-card {
+  padding: 1rem;
+  border: 1px solid $oxd-interface-gray-lighten-2-color;
+  border-radius: 0.75rem;
+}
+.wfo-period-card-title {
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}

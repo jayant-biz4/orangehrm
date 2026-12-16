@@ -516,3 +516,69 @@ langStrings:
   -
     value: 'Assign {count} employees'
     unitId: assign_n_employees
+  -
+    value: 'Results update nightly: period totals and make-ups change the morning after. Today''s office presence shows as soon as you punch.'
+    unitId: results_update_nightly
+  -
+    value: 'Results as of {date}'
+    unitId: results_as_of
+  -
+    value: 'Period Results'
+    unitId: period_results
+  -
+    value: '{from} – {to}'
+    unitId: period_dates
+  -
+    value: 'No period results yet'
+    unitId: no_period_results
+  -
+    value: 'Required office days'
+    unitId: required_office_days
+  -
+    value: 'Days in office'
+    unitId: days_in_office
+  -
+    value: 'Missed, not made up yet'
+    unitId: open_misses
+  -
+    value: 'Violations'
+    unitId: violations
+  -
+    value: 'Period in progress'
+    unitId: status_in_progress
+  -
+    value: 'Compliant'
+    unitId: status_compliant
+  -
+    value: 'Upcoming Office Days'
+    unitId: upcoming_office_days
+  -
+    value: 'No expected office days in the next 4 weeks'
+    unitId: no_upcoming_office_days
+  -
+    value: 'Open Make-ups'
+    unitId: open_makeups
+  -
+    value: 'No misses waiting for a make-up'
+    unitId: no_open_makeups
+  -
+    value: 'Make up by {date}'
+    unitId: make_up_by
+  -
+    value: 'Made up on {date}'
+    unitId: made_up_on
+  -
+    value: 'Makes up for {date}'
+    unitId: makes_up_for
+  -
+    value: 'Day Results'
+    unitId: day_results
+  -
+    value: 'First device punch'
+    unitId: first_device_punch
+  -
+    value: 'Last device punch'
+    unitId: last_device_punch
+  -
+    value: 'Details'
+    unitId: details

@@ -21,6 +21,10 @@ import MyWfo from '../MyWfo.vue';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mockSummary: any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let mockDays: any[];
+let mockDaysTotal: number;
+const mockDaysParams: object[] = [];
 
 // The date composable needs the layout's date format and the oxd library; dates stay as the API sends them
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
@@ -29,9 +33,22 @@ jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
 }));
 
 jest.mock('@/core/util/services/api.service', () => ({
-  APIService: jest.fn().mockImplementation(() => ({
-    getAll: () => Promise.resolve({data: {data: mockSummary}}),
+  APIService: jest.fn().mockImplementation((baseUrl: string, path: string) => ({
+    getAll: (params: object) => {
+      if (path === '/api/v2/wfo/my/days') {
+        mockDaysParams.push(params);
+        return Promise.resolve({
+          data: {data: mockDays, meta: {total: mockDaysTotal}},
+        });
+      }
+      return Promise.resolve({data: {data: mockSummary}});
+    },
   })),
+}));
+
+jest.mock('@/core/util/composable/useToast', () => ({
+  __esModule: true,
+  default: () => ({noRecordsFound: jest.fn()}),
 }));
 
 // The wfo lang strings the page uses (installer/Migration/Fork/Wfo/lang-string/wfo.yaml)
@@ -51,6 +68,36 @@ const langStrings: {[key: string]: string} = {
   'wfo.other_requests': 'Other requests',
   'wfo.upcoming_policy': 'From {date}: {policy}',
   'wfo.exempt': 'Exempt',
+  'wfo.results_update_nightly':
+    "Results update nightly: period totals and make-ups change the morning after. Today's office presence shows as soon as you punch.",
+  'wfo.results_as_of': 'Results as of {date}',
+  'wfo.period_results': 'Period Results',
+  'wfo.period_dates': '{from} – {to}',
+  'wfo.no_period_results': 'No period results yet',
+  'wfo.required_office_days': 'Required office days',
+  'wfo.days_in_office': 'Days in office',
+  'wfo.open_misses': 'Missed, not made up yet',
+  'wfo.violations': 'Violations',
+  'wfo.status_in_progress': 'Period in progress',
+  'wfo.status_compliant': 'Compliant',
+  'wfo.status_violation': 'Violation',
+  'wfo.status_attended': 'Attended',
+  'wfo.status_missed_open': 'Missed, make-up pending',
+  'wfo.status_made_up': 'Made up',
+  'wfo.status_excused': 'Excused',
+  'wfo.upcoming_office_days': 'Upcoming Office Days',
+  'wfo.no_upcoming_office_days': 'No expected office days in the next 4 weeks',
+  'wfo.open_makeups': 'Open Make-ups',
+  'wfo.no_open_makeups': 'No misses waiting for a make-up',
+  'wfo.make_up_by': 'Make up by {date}',
+  'wfo.made_up_on': 'Made up on {date}',
+  'wfo.makes_up_for': 'Makes up for {date}',
+  'wfo.day_results': 'Day Results',
+  'wfo.first_device_punch': 'First device punch',
+  'wfo.last_device_punch': 'Last device punch',
+  'wfo.details': 'Details',
+  'general.date': 'Date',
+  'general.status': 'Status',
 };
 const $t = (key: string, params: {[key: string]: string} = {}): string =>
   (langStrings[key] ?? key).replace(
@@ -68,6 +115,11 @@ const mountPage = async (data: object) => {
     clientPosting: null,
     showOtherRequestsLink: false,
     upcoming: null,
+    currentPeriod: null,
+    previousPeriod: null,
+    upcomingDays: [],
+    openMakeUps: [],
+    resultsAsOf: '2026-12-15',
     ...data,
   };
   const wrapper = mount(MyWfo, {
@@ -76,6 +128,17 @@ const mountPage = async (data: object) => {
       stubs: {
         'oxd-text': {template: '<div><slot /></div>'},
         'oxd-divider': true,
+        'oxd-card-table': {
+          props: ['items', 'headers'],
+          template:
+            '<div class="days"><div v-for="item in items" class="day">{{ headers.map((h) => item[h.name]).join(" | ") }}</div></div>',
+        },
+        'oxd-pagination': {
+          props: ['current', 'length'],
+          emits: ['update:current'],
+          template:
+            '<button class="next" @click="$emit(\'update:current\', current + 1)">{{ length }}</button>',
+        },
       },
     },
   });
@@ -86,6 +149,9 @@ const mountPage = async (data: object) => {
 describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
   beforeEach(() => {
     Object.assign(window, {appGlobal: {baseUrl: '', publicPath: ''}});
+    mockDays = [];
+    mockDaysTotal = 0;
+    mockDaysParams.length = 0;
   });
 
   test('before go-live: shows the start date, no Other requests link', async () => {
@@ -152,5 +218,179 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
   test('no upcoming line without a dated assignment', async () => {
     const wrapper = await mountPage({});
     expect(wrapper.text()).not.toContain('From ');
+  });
+
+  const period = (data: object) => ({
+    periodStart: '2026-12-14',
+    periodEnd: '2026-12-20',
+    required: 3,
+    achieved: 1,
+    excused: 1,
+    madeUp: 0,
+    openMisses: 1,
+    violations: 0,
+    status: 'IN_PROGRESS',
+    ...data,
+  });
+
+  test('before go-live: only the start date, no results and no day list', async () => {
+    const wrapper = await mountPage({
+      started: false,
+      goLiveDate: '2027-01-04',
+      currentPeriod: period({}),
+      upcomingDays: ['2027-01-05'],
+    });
+    const text = wrapper.text();
+    expect(text).toContain('WFO starts on 2027-01-04');
+    expect(text).not.toContain('Results update nightly');
+    expect(text).not.toContain('Period Results');
+    expect(text).not.toContain('Upcoming Office Days');
+    expect(text).not.toContain('Day Results');
+    expect(mockDaysParams).toHaveLength(0);
+  });
+
+  test('exempt employee sees the exempt text only, no results', async () => {
+    const wrapper = await mountPage({
+      exempt: true,
+      currentPeriod: period({}),
+    });
+    const text = wrapper.text();
+    expect(text).toContain('You are exempt from WFO');
+    expect(text).not.toContain('Period Results');
+    expect(text).not.toContain('Day Results');
+    expect(mockDaysParams).toHaveLength(0);
+  });
+
+  test('says results update nightly, with the results date', async () => {
+    const wrapper = await mountPage({resultsAsOf: '2026-12-15'});
+    expect(wrapper.text()).toContain('Results update nightly');
+    expect(wrapper.text()).toContain("Today's office presence shows");
+    expect(wrapper.text()).toContain('Results as of 2026-12-15');
+  });
+
+  test('current and previous period cards are labelled with their dates', async () => {
+    const wrapper = await mountPage({
+      currentPeriod: period({}),
+      previousPeriod: period({
+        periodStart: '2026-12-07',
+        periodEnd: '2026-12-13',
+        achieved: 2,
+        openMisses: 0,
+        violations: 1,
+        status: 'VIOLATION',
+      }),
+    });
+    const cards = wrapper.findAll('.wfo-period-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].text()).toContain('2026-12-14 – 2026-12-20');
+    expect(cards[0].text()).toContain('Period in progress');
+    expect(cards[0].text()).toContain('Required office days: 3');
+    expect(cards[0].text()).toContain('Days in office: 1');
+    expect(cards[0].text()).toContain('Excused: 1');
+    expect(cards[0].text()).toContain('Missed, not made up yet: 1');
+    expect(cards[1].text()).toContain('2026-12-07 – 2026-12-13');
+    expect(cards[1].text()).toContain('Violation');
+    expect(cards[1].text()).toContain('Violations: 1');
+  });
+
+  test('no period result yet', async () => {
+    const wrapper = await mountPage({});
+    expect(wrapper.findAll('.wfo-period-card')).toHaveLength(0);
+    expect(wrapper.text()).toContain('No period results yet');
+  });
+
+  test('upcoming office days', async () => {
+    const wrapper = await mountPage({
+      upcomingDays: ['2026-12-17', '2026-12-22'],
+    });
+    expect(wrapper.text()).toContain('Upcoming Office Days');
+    expect(wrapper.text()).toContain('2026-12-17, 2026-12-22');
+    expect(wrapper.text()).not.toContain('No expected office days');
+  });
+
+  test('no upcoming office days', async () => {
+    const wrapper = await mountPage({upcomingDays: []});
+    expect(wrapper.text()).toContain(
+      'No expected office days in the next 4 weeks',
+    );
+  });
+
+  test('open make-ups with their window end', async () => {
+    const wrapper = await mountPage({
+      openMakeUps: [
+        {date: '2026-12-09', windowEnd: '2027-01-03'},
+        {date: '2026-12-10', windowEnd: null},
+      ],
+    });
+    const text = wrapper.text();
+    expect(text).toContain('Open Make-ups');
+    expect(text).toContain('2026-12-09: Make up by 2027-01-03');
+    expect(text).toContain('2026-12-10');
+    expect(text).not.toContain('No misses waiting for a make-up');
+  });
+
+  test('no open make-ups', async () => {
+    const wrapper = await mountPage({openMakeUps: []});
+    expect(wrapper.text()).toContain('No misses waiting for a make-up');
+  });
+
+  test('day list: newest first as sent, status labels and make-up details', async () => {
+    mockDays = [
+      {
+        date: '2026-12-16',
+        status: 'ATTENDED',
+        statusReason: null,
+        deviceIn: '09:05',
+        deviceOut: null,
+        windowEnd: null,
+        makeupDay: null,
+        makeupFor: '2026-12-09',
+        final: false,
+      },
+      {
+        date: '2026-12-10',
+        status: 'MADE_UP',
+        statusReason: null,
+        deviceIn: null,
+        deviceOut: null,
+        windowEnd: '2027-01-03',
+        makeupDay: '2026-12-16',
+        makeupFor: null,
+        final: true,
+      },
+      {
+        date: '2026-12-09',
+        status: 'MISSED_OPEN',
+        statusReason: null,
+        deviceIn: null,
+        deviceOut: null,
+        windowEnd: '2027-01-03',
+        makeupDay: null,
+        makeupFor: null,
+        final: true,
+      },
+    ];
+    mockDaysTotal = 3;
+    const wrapper = await mountPage({});
+    expect(wrapper.text()).toContain('Day Results');
+    const rows = wrapper.findAll('.day').map((row) => row.text());
+    expect(rows).toEqual([
+      '2026-12-16 | Attended | 09:05 |  | Makes up for 2026-12-09',
+      '2026-12-10 | Made up |  |  | Made up on 2026-12-16',
+      '2026-12-09 | Missed, make-up pending |  |  | Make up by 2027-01-03',
+    ]);
+  });
+
+  test('day list pages through /my/days without an empNumber', async () => {
+    mockDays = [];
+    mockDaysTotal = 120;
+    const wrapper = await mountPage({});
+    expect(mockDaysParams).toEqual([{limit: 50, offset: 0}]);
+    await wrapper.find('.next').trigger('click');
+    await flushPromises();
+    expect(mockDaysParams[1]).toEqual({limit: 50, offset: 50});
+    mockDaysParams.forEach((params) =>
+      expect(params).not.toHaveProperty('empNumber'),
+    );
   });
 });
