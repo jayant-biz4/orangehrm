@@ -35,11 +35,16 @@ class WfoComplianceDao extends BaseDao
 {
     private const ATTENDED = [WfoDayResult::STATUS_ATTENDED, WfoDayResult::STATUS_ATTENDED_MANUAL];
     private const EXCUSED = [WfoDayResult::STATUS_EXCUSED, WfoDayResult::STATUS_EXCUSED_PENDING];
+    /**
+     * Ruling C: days nobody could judge (yet) are left out of every count
+     */
+    private const UNJUDGED = [WfoDayResult::STATUS_NOT_YET, WfoDayResult::STATUS_NOT_EVALUATED];
     private const MISSES = [WfoDayResult::STATUS_MISSED_OPEN, WfoDayResult::STATUS_MADE_UP, WfoDayResult::STATUS_VIOLATION];
 
     /**
-     * One row per employee with counted days (expected under a FIXED version, NOT_YET left out), sorted by last
-     * name, first name, and paged (a limit of 0: every row from the offset)
+     * One row per employee with days expected under a FIXED version in the range, sorted by last name, first name,
+     * and paged (a limit of 0: every row from the offset). NOT_YET and NOT_EVALUATED days, which nobody could judge,
+     * are left out of every count (ruling C): an employee with only such days has all counts 0.
      * @return list<array{empNumber: int, employeeId: ?string, name: string, terminationId: ?int, policy: string,
      *     expected: int, attended: int, excused: int, madeUp: int, open: int, violations: int,
      *     missedWithoutApproval: int}> policy: the names of the range's policies, comma separated
@@ -221,7 +226,7 @@ class WfoComplianceDao extends BaseDao
                 'e.emp_lastname',
                 'e.termination_id',
                 "GROUP_CONCAT(DISTINCT policy.name ORDER BY policy.name SEPARATOR ', ') AS policy",
-                'COUNT(*) AS expected',
+                $sum('r.status NOT IN (' . self::quote(self::UNJUDGED) . ')') . ' AS expected',
                 $sum('r.status IN (' . self::quote(self::ATTENDED) . ')') . ' AS attended',
                 $sum('r.status IN (' . self::quote(self::EXCUSED) . ')') . ' AS excused',
                 $sum("r.status = '" . WfoDayResult::STATUS_MADE_UP . "'") . ' AS made_up',
@@ -240,10 +245,8 @@ class WfoComplianceDao extends BaseDao
             )
             ->innerJoin('version', 'ohrm_wfo_policy', 'policy', 'policy.id = version.policy_id')
             ->andWhere('r.expected <> :none')
-            ->andWhere('r.status <> :notYet')
             ->setParameter('fixed', WfoPolicyVersion::SCHEDULE_TYPE_FIXED)
             ->setParameter('none', WfoDayResult::EXPECTED_NONE)
-            ->setParameter('notYet', WfoDayResult::STATUS_NOT_YET)
             ->groupBy('e.emp_number', 'e.employee_id', 'e.emp_firstname', 'e.emp_lastname', 'e.termination_id');
         $this->applyRowFilters($q, $filterParams);
 

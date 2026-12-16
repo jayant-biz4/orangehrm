@@ -143,15 +143,15 @@ class ComplianceReportServiceTest extends KernelTestCase
                 'name' => 'Ben Present',
                 'terminationId' => null,
                 'policy' => 'Standard',
-                // MADE_UP, VIOLATION, MISSED_OPEN and NOT_EVALUATED; NOT_YET and EXTRA left out
-                'required' => 4,
+                // MADE_UP, VIOLATION and MISSED_OPEN; NOT_EVALUATED, NOT_YET and EXTRA left out (ruling C)
+                'required' => 3,
                 'attended' => 0,
                 'excused' => 0,
                 'madeUp' => 1,
                 'open' => 1,
                 'violations' => 1,
                 'missedWithoutApproval' => 2,
-                'compliance' => 25.0,
+                'compliance' => 33.3,
             ],
             [
                 'empNumber' => 1,
@@ -170,6 +170,24 @@ class ComplianceReportServiceTest extends KernelTestCase
             ],
         ], $this->rows());
         $this->assertSame(3, (new ComplianceReportService())->getReportCount($this->params()));
+    }
+
+    /**
+     * Ruling C: days nobody could judge don't count, so they never lower compliance
+     */
+    public function testOnlyUnjudgedDaysGiveNoRequiredDays(): void
+    {
+        $this->day(4, '2027-01-05', 'NOT_EVALUATED', ['reason' => 'NO_PRESENCE_SOURCE', 'is_final' => 0]);
+        $this->day(4, '2027-01-07', 'NOT_EVALUATED', ['reason' => 'NO_PRESENCE_SOURCE', 'is_final' => 0]);
+        $this->day(5, '2027-01-05', 'NOT_EVALUATED', ['reason' => 'NO_PRESENCE_SOURCE', 'is_final' => 0]);
+        $this->day(5, '2027-01-07', 'ATTENDED');
+
+        $rows = array_column($this->rows(), null, 'empNumber');
+        $this->assertSame([4, 5], array_keys($rows));
+        $this->assertSame(0, $rows[4]['required']);
+        $this->assertNull($rows[4]['compliance']);
+        $this->assertSame(1, $rows[5]['required']);
+        $this->assertSame(100.0, $rows[5]['compliance']);
     }
 
     public function testComplianceIsRoundedToOneDecimal(): void
@@ -283,9 +301,9 @@ class ComplianceReportServiceTest extends KernelTestCase
                 'created_at' => '2027-01-10 00:00:00',
             ]
         );
-        // a rejected one and the active one on the same day: the active one is shown
-        $exception('2027-01-12', 'REJECTED', null, 900);
-        $exception('2027-01-12', 'APPROVED_MAKEUP', '2027-01-15', 901);
+        // the active one and a later rejected one on the same day: the active one is shown
+        $exception('2027-01-12', 'APPROVED_MAKEUP', '2027-01-15', 900);
+        $exception('2027-01-12', 'REJECTED', null, 901);
         $exception('2027-01-07', 'CANCELLED', null, 902);
 
         $params = $this->params(['empNumber' => 2]);
@@ -320,7 +338,7 @@ class ComplianceReportServiceTest extends KernelTestCase
             'final' => true,
             'correction' => null,
             'exception' => [
-                'id' => 901,
+                'id' => 900,
                 'status' => 'APPROVED_MAKEUP',
                 'category' => 'ILLNESS',
                 'makeupDate' => '2027-01-15',

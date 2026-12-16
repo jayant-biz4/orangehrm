@@ -88,14 +88,14 @@ class WfoComplianceReportAPITest extends KernelTestCase
             'name' => 'Ben Present',
             'terminationId' => null,
             'policy' => 'Standard',
-            'required' => 4,
+            'required' => 3,
             'attended' => 0,
             'excused' => 0,
             'madeUp' => 1,
             'open' => 1,
             'violations' => 1,
             'missedWithoutApproval' => 2,
-            'compliance' => 25.0,
+            'compliance' => 33.3,
         ]], $result->normalize());
         $this->assertSame(['total' => 1], $result->getMeta()->all());
     }
@@ -113,6 +113,26 @@ class WfoComplianceReportAPITest extends KernelTestCase
         $this->assertArrayHasKey('exception', $data[0]);
         $this->assertArrayHasKey('correction', $data[0]);
         $this->assertSame(['total' => 6], $result->getMeta()->all());
+    }
+
+    /**
+     * Ruling E: at most 366 days, both dates included (422 through GenericRestController)
+     */
+    public function testRangeOverAYearIsRefused(): void
+    {
+        $query = ['fromDate' => '2027-01-01', 'toDate' => '2028-01-02'];
+        $api = new WfoComplianceReportAPI(new Request(new HttpRequest($query)));
+        $this->assertTrue(Validator::validate($query, $api->getValidationRuleForGetAll()));
+        try {
+            $api->getAll();
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertSame('The date range can be at most 366 days', $e->getMessage());
+            $this->assertSame(['toDate'], $e->getNormalizedErrorBag()['invalidParamKeys']);
+        }
+        // 366 days
+        $query = ['fromDate' => '2027-01-01', 'toDate' => '2028-01-01'];
+        $this->assertSame([], (new WfoComplianceReportAPI(new Request(new HttpRequest($query))))->getAll()->normalize());
     }
 
     public function testInvalidParams(): void

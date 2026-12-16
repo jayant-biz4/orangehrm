@@ -23,6 +23,8 @@ use OrangeHRM\Entity\WfoCorrection;
 use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\Http\Response;
+use OrangeHRM\Framework\Services;
+use OrangeHRM\I18N\Service\I18NHelper;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Tests\Wfo\Service\AttachmentServiceTest;
@@ -30,6 +32,7 @@ use OrangeHRM\Tests\Wfo\Service\ComplianceReportServiceTest;
 use OrangeHRM\Tests\Wfo\Service\EvaluationServiceTest;
 use OrangeHRM\Wfo\Authorization\WfoRoleResolver;
 use OrangeHRM\Wfo\Controller\File\WfoCsvExportController;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * /wfo/export/{daily,compliance,compliance-days}.csv (fixture WfoEvaluation.yaml, rows from
@@ -54,6 +57,25 @@ class WfoCsvExportControllerTest extends KernelTestCase
         EvaluationServiceTest::cleanUp($this->getEntityManager()->getConnection());
         TestDataService::truncateSpecificTables([WfoCorrection::class, WfoException::class]);
         parent::tearDown();
+    }
+
+    /**
+     * As if from the database: the WFO lang strings of the installer; a missing key comes back as the key
+     * @param bool $known false: no lang strings at all
+     */
+    private function actAs(array $wfoRoles, bool $known = true): void
+    {
+        AttachmentServiceTest::actAs($this, 6, 90, $wfoRoles);
+        $labels = [];
+        if ($known) {
+            $file = __DIR__ . '/../../../../../installer/Migration/Fork/Wfo/lang-string/wfo.yaml';
+            foreach (Yaml::parseFile($file)['langStrings'] as $langString) {
+                $labels['wfo.' . $langString['unitId']] = $langString['value'];
+            }
+        }
+        $helper = $this->getMockBuilder(I18NHelper::class)->onlyMethods(['trans'])->getMock();
+        $helper->method('trans')->willReturnCallback(fn (string $key) => $labels[$key] ?? $key);
+        $this->getContainer()->set(Services::I18N_HELPER, $helper);
     }
 
     private function get(string $report, array $query): Response
@@ -86,7 +108,7 @@ class WfoCsvExportControllerTest extends KernelTestCase
 
     public function testComplianceSummary(): void
     {
-        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_VIEWER]);
+        $this->actAs([WfoRoleResolver::ROLE_VIEWER]);
         $response = $this->get('compliance', self::RANGE);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('text/csv; charset=UTF-8', $response->headers->get('Content-Type'));
@@ -102,7 +124,7 @@ class WfoCsvExportControllerTest extends KernelTestCase
                 'Violations', 'Missed Without Approval', 'Compliance %'],
             ['E003', 'Cid Absent', 'Standard', '0', '0', '1', '0', '0', '0', '0', '–'],
             // Review Focus 5
-            ['E002', "'=cmd Present", 'Standard', '4', '0', '0', '1', '1', '1', '2', '25'],
+            ['E002', "'=cmd Present", 'Standard', '3', '0', '0', '1', '1', '1', '2', '33.3'],
             ['E001', 'Asha Two', 'Standard', '2', '2', '2', '0', '0', '0', '0', '100'],
         ], $this->cells($response));
 
@@ -112,7 +134,7 @@ class WfoCsvExportControllerTest extends KernelTestCase
 
     public function testComplianceDays(): void
     {
-        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_HR]);
+        $this->actAs([WfoRoleResolver::ROLE_HR]);
         $rows = $this->cells($this->get('compliance-days', self::RANGE + ['empNumber' => '2']));
         $this->assertSame(
             ['Employee Id', 'Employee Name', 'Date', 'Location', 'Sub Unit', 'Job Title', 'Policy', 'Expected',
@@ -126,16 +148,23 @@ class WfoCsvExportControllerTest extends KernelTestCase
             array_column(array_slice($rows, 1), 2)
         );
         $this->assertSame(
-            ['E002', "'=cmd Present", '2027-01-05', '', '', '', 'Standard', 'SCHEDULED', 'MADE_UP', '', '', '',
-                'No', '2027-01-11', '', '', 'Yes', '', '', '', '', ''],
+            ['E002', "'=cmd Present", '2027-01-05', '', '', '', 'Standard', 'Scheduled office day', 'Made up', '', '',
+                '', 'No', '2027-01-11', '', '', 'Yes', '', '', '', '', ''],
             $rows[1]
+        );
+        // Ruling D: readable labels for the codes
+        $byDate = array_column(array_slice($rows, 1), null, 2);
+        $this->assertSame(['Not an expected day', 'Extra office day', ''], array_slice($byDate['2027-01-11'], 7, 3));
+        $this->assertSame(
+            ['Not evaluated', 'No office presence source'],
+            array_slice($byDate['2027-01-13'], 8, 2)
         );
         $this->assertCount(12, $this->cells($this->get('compliance-days', self::RANGE)));
     }
 
     public function testDaily(): void
     {
-        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_HR]);
+        $this->actAs([WfoRoleResolver::ROLE_HR]);
         $response = $this->get('daily', ['date' => '2027-01-05', 'status' => 'MADE_UP']);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(
@@ -150,15 +179,53 @@ class WfoCsvExportControllerTest extends KernelTestCase
             $rows[0]
         );
         $this->assertSame(
-            [['E002', "'=cmd Present", '', '', '', 'Standard', 'SCHEDULED', 'MADE_UP', '', '', '', 'No', 'Yes', '', '']],
+            [['E002', "'=cmd Present", '', '', '', 'Standard', 'Scheduled office day', 'Made up', '', '', '', 'No', 'Yes', '',
+                '']],
             array_slice($rows, 1)
         );
         $this->assertCount(4, $this->cells($this->get('daily', ['date' => '2027-01-05'])));
     }
 
+    public function testExceptionLabelsAndTheCodeWhenThereIsNoLabel(): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_exception', [
+            'emp_number' => 2,
+            'date' => '2027-01-07',
+            'category' => 'OFFICIAL',
+            'reason' => 'Client visit',
+            'makeup_date' => null,
+            'status' => 'APPROVED_WAIVED',
+            'raised_by_hr' => 0,
+            'created_at' => '2027-01-06 00:00:00',
+        ]);
+        $query = self::RANGE + ['empNumber' => '2'];
+        $this->actAs([WfoRoleResolver::ROLE_HR]);
+        $row = $this->cells($this->get('compliance-days', $query))[2];
+        $this->assertSame(['Violation', 'Approved, waived', 'Official work'], [$row[8], $row[19], $row[20]]);
+
+        $this->actAs([WfoRoleResolver::ROLE_HR], false);
+        $row = $this->cells($this->get('compliance-days', $query))[2];
+        $this->assertSame(['SCHEDULED', 'VIOLATION', 'APPROVED_WAIVED', 'OFFICIAL'], [$row[7], $row[8], $row[19], $row[20]]);
+    }
+
+    /**
+     * Ruling E: at most 366 days, both dates included
+     */
+    public function testRangeOverAYearIsRefusedWithAMessage(): void
+    {
+        $this->actAs([WfoRoleResolver::ROLE_VIEWER]);
+        foreach (['compliance', 'compliance-days'] as $report) {
+            $response = $this->get($report, ['fromDate' => '2027-01-01', 'toDate' => '2028-01-02']);
+            $this->assertSame(422, $response->getStatusCode(), $report);
+            $this->assertSame('The date range can be at most 366 days', $response->getContent());
+            // 2028 is a leap year: 366 days
+            $this->assertSame(200, $this->get($report, ['fromDate' => '2028-01-01', 'toDate' => '2028-12-31'])->getStatusCode());
+        }
+    }
+
     public function testInvalidParamsAreBadRequests(): void
     {
-        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_HR]);
+        $this->actAs([WfoRoleResolver::ROLE_HR]);
         foreach ([
             ['daily', []],
             ['daily', ['date' => '2027-02-30']],

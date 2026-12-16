@@ -26,6 +26,7 @@ use OrangeHRM\Core\Controller\AbstractFileController;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\Http\Response;
+use OrangeHRM\I18N\Traits\Service\I18NHelperTrait;
 use OrangeHRM\Wfo\Api\WfoComplianceReportAPI;
 use OrangeHRM\Wfo\Api\WfoDailyReportAPI;
 use OrangeHRM\Wfo\Service\ComplianceReportService;
@@ -37,12 +38,15 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 /**
  * Fork patch (WFO)
  * /wfo/export/daily.csv, /wfo/export/compliance.csv and /wfo/export/compliance-days.csv (FR-9.6): every row
- * under the report's filters, unpaged, validated by the report API's rules (400 otherwise). File routes are not
- * covered by API permissions, so WfoHr or WfoViewer is checked here (T-R9); anyone else gets 403.
+ * under the report's filters, unpaged, validated by the report API's rules (400 otherwise; 422 with a message for a
+ * compliance range over 366 days, ruling E). File routes are not covered by API permissions, so WfoHr or WfoViewer
+ * is checked here (T-R9); anyone else gets 403. Codes are shown as their WFO lang strings, else as the code
+ * (ruling D).
  */
 class WfoCsvExportController extends AbstractFileController
 {
     use AuthUserTrait;
+    use I18NHelperTrait;
     use WfoRoleResolverTrait;
 
     public const REPORT_DAILY = 'daily';
@@ -85,7 +89,14 @@ class WfoCsvExportController extends AbstractFileController
             $response->setStatusCode(Response::HTTP_BAD_REQUEST);
             return $response;
         }
-        $filterParams = $api->getFilterParams();
+        try {
+            $filterParams = $api->getFilterParams();
+        } catch (InvalidParamException $e) {
+            $response->setStatusCode(Response::HTTP_UNPROCESSABLE_ENTITY);
+            $response->headers->set('Content-Type', 'text/plain; charset=UTF-8');
+            $response->setContent($e->getMessage());
+            return $response;
+        }
         $filterParams->setLimit(0);
         $filterParams->setOffset(0);
 
@@ -138,9 +149,9 @@ class WfoCsvExportController extends AbstractFileController
                 $row['subunit'],
                 $row['jobTitle'],
                 $row['policy'],
-                $row['reason'],
-                $row['status'],
-                $row['statusReason'],
+                $this->label('expected_', $row['reason']),
+                $this->label('status_', $row['status']),
+                $this->label('day_reason_', $row['statusReason']),
                 $row['deviceIn'],
                 $row['deviceOut'],
                 $this->yesNo($row['webPunchOnly']),
@@ -192,9 +203,9 @@ class WfoCsvExportController extends AbstractFileController
                 $row['subunit'],
                 $row['jobTitle'],
                 $row['policy'],
-                $row['expected'],
-                $row['status'],
-                $row['statusReason'],
+                $this->label('expected_', $row['expected']),
+                $this->label('status_', $row['status']),
+                $this->label('day_reason_', $row['statusReason']),
                 $row['deviceIn'],
                 $row['deviceOut'],
                 $this->yesNo($row['webPunchOnly']),
@@ -203,8 +214,8 @@ class WfoCsvExportController extends AbstractFileController
                 $row['windowEnd'],
                 $this->yesNo($row['flagNoApproval']),
                 ...$this->correctionCells($row['correction']),
-                $row['exception']['status'] ?? null,
-                $row['exception']['category'] ?? null,
+                $this->label('exception_status_', $row['exception']['status'] ?? null),
+                $this->label('exception_category_', $row['exception']['category'] ?? null),
                 $row['exception']['makeupDate'] ?? null,
             ], $rows)
         );
@@ -213,6 +224,19 @@ class WfoCsvExportController extends AbstractFileController
     private function name(array $row): string
     {
         return $row['terminationId'] === null ? $row['name'] : $row['name'] . ' (Past Employee)';
+    }
+
+    /**
+     * The lang string wfo.{prefix}{code in lower case}, or the code when there is none
+     */
+    private function label(string $prefix, ?string $code): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+        $key = 'wfo.' . $prefix . strtolower($code);
+        $label = $this->getI18NHelper()->trans($key);
+        return $label === $key ? $code : $label;
     }
 
     private function yesNo(bool $value): string

@@ -609,3 +609,39 @@ langStrings:
   -
     value: 'No days yet'
     unitId: no_days_yet
+  -
+    value: 'Scheduled office day'
+    unitId: expected_scheduled
+  -
+    value: 'Block plan day'
+    unitId: expected_block
+  -
+    value: 'Not an expected day'
+    unitId: expected_none
+  -
+    value: 'Exception pending'
+    unitId: exception_status_pending
+  -
+    value: 'Approved, make-up'
+    unitId: exception_status_approved_makeup
+  -
+    value: 'Approved, waived'
+    unitId: exception_status_approved_waived
+  -
+    value: 'Exception rejected'
+    unitId: exception_status_rejected
+  -
+    value: 'Exception cancelled'
+    unitId: exception_status_cancelled
+  -
+    value: 'Personal reason'
+    unitId: exception_category_personal
+  -
+    value: 'Illness'
+    unitId: exception_category_illness
+  -
+    value: 'Official work'
+    unitId: exception_category_official
+  -
+    value: 'Other reason'
+    unitId: exception_category_other

@@ -19,11 +19,14 @@
 
 namespace OrangeHRM\Wfo\Api;
 
+use DateTime;
+use DateTimeZone;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\CollectionEndpoint;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointCollectionResult;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\NotImplementedException;
 use OrangeHRM\Core\Api\V2\ParameterBag;
 use OrangeHRM\Core\Api\V2\RequestParams;
@@ -47,6 +50,11 @@ class WfoComplianceReportAPI extends Endpoint implements CollectionEndpoint
     public const FILTER_EMP_NUMBER = 'empNumber';
     public const FILTER_INCLUDE_PAST_EMPLOYEES = 'includePastEmployees';
     public const FILTER_ONLY_WITH_VIOLATIONS = 'onlyWithViolations';
+    /**
+     * Ruling E: bounds the rows read for the report and its CSV exports
+     */
+    public const MAX_RANGE_DAYS = 366;
+    public const RANGE_TOO_LONG_MESSAGE = 'The date range can be at most 366 days';
 
     private ?ComplianceReportService $complianceReportService = null;
 
@@ -60,7 +68,7 @@ class WfoComplianceReportAPI extends Endpoint implements CollectionEndpoint
      *     path="/api/v2/wfo/reports/compliance",
      *     tags={"WFO/Reports"},
      *     summary="Compliance report: one row per employee for a date range, from stored day results",
-     *     description="Counts days expected under a FIXED policy version (NOT_YET left out). Location, sub-unit (with the ones below it) and job title filter each day by its snapshot. Sorted by last name, first name.",
+     *     description="Counts days expected under a FIXED policy version; NOT_YET and NOT_EVALUATED days are left out of every count. The range is at most 366 days. Location, sub-unit (with the ones below it) and job title filter each day by its snapshot. Sorted by last name, first name.",
      *     operationId="get-wfo-compliance-report",
      *     @OA\Parameter(name="fromDate", in="query", required=true, @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="toDate", in="query", required=true, @OA\Schema(type="string", format="date")),
@@ -98,12 +106,19 @@ class WfoComplianceReportAPI extends Endpoint implements CollectionEndpoint
 
     /**
      * The report's filters, also used by the CSV exports
+     * @throws InvalidParamException (422) when the range is longer than MAX_RANGE_DAYS, both dates included
      */
     public function getFilterParams(): WfoComplianceReportSearchFilterParams
     {
         $query = RequestParams::PARAM_TYPE_QUERY;
         $params = $this->getRequestParams();
         $filterParams = $this->getComplianceFilterParams();
+        $utc = new DateTimeZone('UTC');
+        $days = (new DateTime($filterParams->getFromDate(), $utc))
+            ->diff(new DateTime($filterParams->getToDate(), $utc))->days + 1;
+        if ($days > self::MAX_RANGE_DAYS) {
+            throw new InvalidParamException(['toDate' => null], self::RANGE_TOO_LONG_MESSAGE);
+        }
         $filterParams->setEmpNumber($params->getIntOrNull($query, self::FILTER_EMP_NUMBER));
         $filterParams->setIncludePastEmployees($params->getBoolean($query, self::FILTER_INCLUDE_PAST_EMPLOYEES, false));
         $filterParams->setOnlyWithViolations($params->getBoolean($query, self::FILTER_ONLY_WITH_VIOLATIONS, false));
