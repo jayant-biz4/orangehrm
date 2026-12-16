@@ -76,10 +76,30 @@ const FormStub = defineComponent({
     return h('form', this.$slots.default?.());
   },
 });
+// Like an oxd field: runs its rules when its value changes (not while disabled) and on submit
 const field = (name: string) =>
   defineComponent({
     name,
     props: ['modelValue', 'disabled', 'rules', 'label'],
+    data: () => ({error: null as unknown}),
+    watch: {
+      modelValue() {
+        this.check();
+      },
+    },
+    methods: {
+      check() {
+        this.error = null;
+        if (this.disabled) return;
+        for (const rule of this.rules as ((value: unknown) => unknown)[]) {
+          const result = rule(this.modelValue);
+          if (result !== true) {
+            this.error = result;
+            return;
+          }
+        }
+      },
+    },
     render: () => h('input'),
   });
 const DateInput = field('DateInput');
@@ -190,6 +210,21 @@ describe('RecordAttendance punch out of a punch in from an earlier day', () => {
     expect(record.date).toBe(previous.userDate);
     expect(record.time).toBeNull();
     expect(validate(wrapper, 'time')).toBe('general.required');
+  });
+
+  it('shows no error on first load, and Required on submit without a time', async () => {
+    const wrapper = await mountPage(punchIn(1));
+    const time = wrapper.findComponent(InputField);
+    const date = wrapper.findComponent(DateInput);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((time.vm as any).error).toBeNull();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((date.vm as any).error).toBeNull();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (time.vm as any).check();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((time.vm as any).error).toBe('general.required');
   });
 
   it('defaults the date to the punch in date when time is editable too', async () => {

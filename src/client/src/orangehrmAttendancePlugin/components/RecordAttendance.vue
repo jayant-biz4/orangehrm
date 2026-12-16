@@ -308,8 +308,12 @@ export default {
     // fetch and set attendance record on initial load
     // Fork patch: no per-minute polling of the server time (it also re-ran the overlap check);
     // the time is refreshed when the tab is shown again and just before saving instead
-    this.setCurrentDateTime()
-      .then(() => {
+    // Fork patch (back-dated punch out): date and time are filled in once the open punch in is known. Changing the
+    // time to empty after showing the clock's would run the enabled field's Required rule on load.
+    let currentDate = null;
+    this.setCurrentDateTime(false)
+      .then((now) => {
+        currentDate = now;
         let url = '/api/v2/attendance/records/latest';
         if (this.employeeId) {
           url = `/api/v2/attendance/records/latest?empNumber=${this.employeeId}`;
@@ -326,11 +330,12 @@ export default {
           // Fork patch (attendance sources)
           const sourceKey = sourceLabelKey(meta?.sources?.punchIn);
           this.previousRecordSource = sourceKey ? this.$t(sourceKey) : null;
-          // Fork patch (back-dated punch out)
-          if (this.isBackDated) {
-            this.attendanceRecord.date = data.punchIn.userDate;
-            this.attendanceRecord.time = null;
-          }
+        }
+        if (this.isBackDated) {
+          this.attendanceRecord.date =
+            this.attendanceRecord.previousRecord.userDate;
+        } else {
+          this.setDateTime(currentDate);
         }
       })
       .then(() => {
@@ -389,7 +394,8 @@ export default {
             : reloadPage();
         });
     },
-    setCurrentDateTime() {
+    // Fork patch (back-dated punch out): `assign` false only reads the server clock
+    setCurrentDateTime(assign = true) {
       return new Promise((resolve, reject) => {
         this.http
           .request({method: 'GET', url: '/api/v2/attendance/current-datetime'})
@@ -401,13 +407,16 @@ export default {
             );
             this.today = formatDate(currentDate, 'yyyy-MM-dd');
             this.clockOffset = currentDate.getTime() - Date.now();
-            this.attendanceRecord.date =
-              this.date ?? formatDate(currentDate, 'yyyy-MM-dd');
-            this.attendanceRecord.time = formatDate(currentDate, 'HH:mm');
-            resolve();
+            if (assign) this.setDateTime(currentDate);
+            resolve(currentDate);
           })
           .catch((error) => reject(error));
       });
+    },
+    setDateTime(currentDate) {
+      this.attendanceRecord.date =
+        this.date ?? formatDate(currentDate, 'yyyy-MM-dd');
+      this.attendanceRecord.time = formatDate(currentDate, 'HH:mm');
     },
     // Fork patch (back-dated punch out): after the open punch in, not in the future. Compared as instants: the
     // punch in by its UTC time, the punch out in the browser's timezone, which is the one it is sent with.
