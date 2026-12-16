@@ -157,3 +157,17 @@ The user decided:
 Backend bulk-assign API (`POST /api/v2/wfo/assignments` with filters): remove the filters path if nothing else uses it (AssignmentService::assignBulk may stay as the internal engine of rule apply). Keep the bulk-run list/detail APIs. Update the tests that covered the manual bulk form and API, and the OpenAPI annotations.
 
 - [ ] RED → implement → eslint → Wfo suite → yarn build. Commits `feat(wfo): rules replace the bulk assign form; drop employment status from rules; searchable job titles`, plus a build commit.
+
+### Task 9: Clickable count tiles on Apply Rules (user feedback, 2026-12-16)
+
+The four tiles on the Apply Rules page (current employees, will change policy, already on the right policy, skipped) act as filters for the table below them:
+- "Will change policy" is selected by default and shows the current table.
+- "Already on the right policy" lists those employees: employee, sub-unit, job title, policy, and "Because of" (the rule, "Everyone else", or "Rules decide nothing").
+- "Skipped" lists the skipped employees with their reasons, in the same table.
+- "Current employees" lists everyone with a Status column (Will change / Unchanged / Skipped).
+
+The selected tile is highlighted. Tiles are real buttons with `aria-pressed`. Assign still assigns only the changing employees.
+
+The backend preview (`AssignmentRuleService::preview`, `GET /api/v2/wfo/assignment-rule-preview`) also returns `unchanged` rows in the same shape as `employees`, plus `rule`. The counts are unchanged. Update the OpenAPI annotation.
+
+- [ ] RED → implement → eslint → Wfo suite → yarn build. Commits `feat(wfo): count tiles filter the apply-rules preview` + build.
