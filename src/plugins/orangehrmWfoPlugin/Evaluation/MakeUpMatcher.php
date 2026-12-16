@@ -133,7 +133,7 @@ final class MakeUpMatcher
 
     /**
      * After the miss and inside its window; or before it when `allow_makeup_before` is on on the miss date and
-     * the miss's exception was approved by the candidate date (ruling 4: approved exceptions only).
+     * the miss's exception was approved strictly before the candidate date (FR-5.2: in advance; ruling 4).
      */
     private function isEligible(EmployeeInputs $in, DayResult $miss, string $candidate): bool
     {
@@ -144,7 +144,7 @@ final class MakeUpMatcher
             return false;
         }
         $decidedOn = EngineSupport::approvedException($in, $miss->date)['decidedOn'] ?? null;
-        return $decidedOn !== null && $decidedOn <= $candidate
+        return $decidedOn !== null && $decidedOn < $candidate
             && EngineSupport::setting($in, WfoSettingsService::ALLOW_MAKEUP_BEFORE, $miss->date) === '1';
     }
 

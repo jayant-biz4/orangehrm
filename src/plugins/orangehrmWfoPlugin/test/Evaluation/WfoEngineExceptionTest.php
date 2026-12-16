@@ -219,6 +219,7 @@ class WfoEngineExceptionTest extends TestCase
             'setting off' => ['0', self::MAKEUP, '2027-01-03'],
             'pending' => ['1', WfoException::STATUS_PENDING, null],
             'cancelled' => ['1', WfoException::STATUS_CANCELLED, '2027-01-03'],
+            'approved on the candidate date' => ['1', self::MAKEUP, '2027-01-04'],
             'approved after the candidate date' => ['1', self::MAKEUP, '2027-01-05'],
         ];
     }
@@ -236,9 +237,10 @@ class WfoEngineExceptionTest extends TestCase
             ->presentOn('2027-01-04', '2027-01-12', self::TUE_THU, ['2027-01-07'])
             ->present('2027-01-04')
             ->setting('allow_makeup_before', '0')
-            ->setting('allow_makeup_before', '1', '2027-01-08')
+            ->setting('allow_makeup_before', '1', '2027-01-05')
             ->exception('2027-01-07', self::MAKEUP, '2027-01-04', '2027-01-03');
-        $this->assertSame(WfoDayResult::STATUS_MISSED_OPEN, $this->evaluate($b, '2027-01-12')->days['2027-01-07']->status);
+        // Off on the candidate date (Mon 4), on on the miss date (Thu 7): the miss date decides.
+        $this->assertSame('2027-01-04', $this->evaluate($b, '2027-01-12')->days['2027-01-07']->makeupDay);
     }
 
     /**
