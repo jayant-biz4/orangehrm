@@ -119,6 +119,25 @@ class WfoDailyReportAPI extends Endpoint implements CollectionEndpoint
      */
     public function getAll(): EndpointCollectionResult
     {
+        $filterParams = $this->getFilterParams();
+        $service = $this->getReportService();
+        return new EndpointCollectionResult(
+            WfoDailyReportRowModel::class,
+            $service->getDailyRows($filterParams),
+            new ParameterBag([
+                CommonParams::PARAMETER_TOTAL => $service->getDailyCount($filterParams),
+                'totals' => $service->getDailyTotals($filterParams),
+                'asOf' => $service->getAsOf(),
+                'provisional' => $service->isProvisional($filterParams->getDate()),
+            ])
+        );
+    }
+
+    /**
+     * The report's filters, also used by the CSV export
+     */
+    public function getFilterParams(): WfoDailyReportSearchFilterParams
+    {
         $query = RequestParams::PARAM_TYPE_QUERY;
         $params = $this->getRequestParams();
         $filterParams = new WfoDailyReportSearchFilterParams();
@@ -132,18 +151,7 @@ class WfoDailyReportAPI extends Endpoint implements CollectionEndpoint
         $filterParams->setJobTitleId($params->getIntOrNull($query, self::FILTER_JOB_TITLE_ID));
         $filterParams->setPolicyId($params->getIntOrNull($query, self::FILTER_POLICY_ID));
         $filterParams->setStatus($params->getStringOrNull($query, self::FILTER_STATUS));
-
-        $service = $this->getReportService();
-        return new EndpointCollectionResult(
-            WfoDailyReportRowModel::class,
-            $service->getDailyRows($filterParams),
-            new ParameterBag([
-                CommonParams::PARAMETER_TOTAL => $service->getDailyCount($filterParams),
-                'totals' => $service->getDailyTotals($filterParams),
-                'asOf' => $service->getAsOf(),
-                'provisional' => $service->isProvisional($filterParams->getDate()),
-            ])
-        );
+        return $filterParams;
     }
 
     public function getValidationRuleForGetAll(): ParamRuleCollection

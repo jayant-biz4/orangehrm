@@ -158,6 +158,22 @@ apiv2_wfo_reports_daily:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoDailyReportAPI
 
+apiv2_wfo_reports_compliance:
+  path: /api/v2/wfo/reports/compliance
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoComplianceReportAPI
+
+apiv2_wfo_reports_compliance_days:
+  path: /api/v2/wfo/reports/compliance/{empNumber}/days
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoComplianceDaysAPI
+  requirements:
+    empNumber: \d+
+
 apiv2_wfo_my_summary:
   path: /api/v2/wfo/my/summary
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
@@ -259,6 +275,28 @@ wfo_attachment:
   methods: [ GET ]
   requirements:
     id: \d+
+
+# CSV exports: access is checked in the controller (T-R9)
+wfo_export_daily:
+  path: /wfo/export/daily.csv
+  controller: OrangeHRM\Wfo\Controller\File\WfoCsvExportController::handle
+  methods: [ GET ]
+  defaults:
+    report: daily
+
+wfo_export_compliance:
+  path: /wfo/export/compliance.csv
+  controller: OrangeHRM\Wfo\Controller\File\WfoCsvExportController::handle
+  methods: [ GET ]
+  defaults:
+    report: compliance
+
+wfo_export_compliance_days:
+  path: /wfo/export/compliance-days.csv
+  controller: OrangeHRM\Wfo\Controller\File\WfoCsvExportController::handle
+  methods: [ GET ]
+  defaults:
+    report: compliance-days
 
 # Pages. The path segment after /wfo is the screen action_url seeded in ohrm_screen
 wfo_view_my_wfo:
