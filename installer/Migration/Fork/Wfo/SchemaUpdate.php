@@ -1097,7 +1097,7 @@ class SchemaUpdate
     private function clearEmploymentStatusFromRules(): void
     {
         $this->connection->executeStatement(
-            'UPDATE ' . self::ASSIGNMENT_RULE_TABLE . " SET emp_status_ids = '[]' WHERE JSON_LENGTH(emp_status_ids) > 0"
+            'UPDATE ' . self::ASSIGNMENT_RULE_TABLE . " SET emp_status_ids = '[]' WHERE emp_status_ids <> '[]'"
         );
     }
 

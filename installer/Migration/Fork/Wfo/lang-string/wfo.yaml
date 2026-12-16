@@ -60,15 +60,6 @@ langStrings:
     value: 'Bulk Assign'
     unitId: bulk_assign
   -
-    value: 'This assigns the policy to {count} current employees. Continue?'
-    unitId: bulk_assign_confirm
-  -
-    value: 'Assigns a policy to every current employee matching the filters. With no filter, all current employees are assigned.'
-    unitId: bulk_assign_hint
-  -
-    value: '{count} employees assigned'
-    unitId: bulk_assigned_count
-  -
     value: '{count} employees skipped'
     unitId: bulk_skipped_count
   -
@@ -182,9 +173,6 @@ langStrings:
   -
     value: 'Bulk Assignments'
     unitId: bulk_assignments
-  -
-    value: 'Bulk assign is a one-time action. It gives the policy to the current employees who match these filters on the day you save. It is not a standing rule: employees who join later get their policy from the assignment rules automatically, and employees who move do not change policy automatically. Use Employee Policies for them.'
-    unitId: bulk_one_time_note
   -
     value: 'The assignment rules decide each current employee''s policy. Edit the rules, then click Apply Rules… to change the employees on another policy. Each apply is listed under Previous Runs, with the runs of the former Bulk Assign form.'
     unitId: bulk_assignments_note
@@ -484,8 +472,8 @@ langStrings:
     value: 'New job titles are covered automatically: they are not in this list.'
     unitId: new_job_titles_are_covered
   -
-    value: 'Employment Statuses'
-    unitId: employment_statuses
+    value: 'Search job titles'
+    unitId: search_job_titles
   -
     value: 'Matches {count} current employees'
     unitId: rule_matches_count

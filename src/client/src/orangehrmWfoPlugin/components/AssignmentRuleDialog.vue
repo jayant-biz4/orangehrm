@@ -65,11 +65,14 @@
         </div>
         <div v-if="form.jobTitleMode !== 'ANY'" class="wfo-rule-job-titles">
           <oxd-input-field
+            v-model="jobTitleSearch"
+            class="wfo-rule-job-title-search"
+            :placeholder="$t('wfo.search_job_titles')"
+          />
+          <oxd-input-field
             v-model="form.jobTitles"
-            type="autocomplete"
-            :multiple="true"
-            :clear="false"
-            :create-options="searchJobTitles"
+            type="multiselect"
+            :options="jobTitleChoices"
             :rules="rules.required"
             required
           />
@@ -178,6 +181,8 @@ export default {
       );
     return {
       isSaving: false,
+      // Narrows the job title options; plain text, not a pattern
+      jobTitleSearch: '',
       form: {
         subunits: pick(this.lookups.subunits, rule?.subunitIds),
         includeChildren: rule ? rule.includeChildren : true,
@@ -213,6 +218,17 @@ export default {
           option.subunitIds.some((id) => chosen.has(id)),
       );
     },
+    // The listed job titles whose name contains the search text; the chosen ones always stay, so
+    // their chips do
+    jobTitleChoices() {
+      const term = this.jobTitleSearch.trim().toLowerCase();
+      if (term === '') return this.jobTitleOptions;
+      const chosen = new Set(this.form.jobTitles.map((option) => option.id));
+      return this.jobTitleOptions.filter(
+        (option) =>
+          chosen.has(option.id) || option.label.toLowerCase().includes(term),
+      );
+    },
     // Exempt, the active policies, and an inactive policy the rule already has (it may stay)
     policySelectOptions() {
       const options = withExempt(this.policyOptions, this.$t('wfo.exempt'));
@@ -240,16 +256,6 @@ export default {
         }
       }
       return inScope;
-    },
-    // Type-ahead for the job titles: the listed ones (see jobTitleOptions) whose name contains the
-    // text, without those already chosen
-    searchJobTitles(text) {
-      const term = text.trim().toLowerCase();
-      const chosen = new Set(this.form.jobTitles.map((option) => option.id));
-      return this.jobTitleOptions.filter(
-        (option) =>
-          !chosen.has(option.id) && option.label.toLowerCase().includes(term),
-      );
     },
     setJobTitleMode(mode) {
       this.form.jobTitleMode = mode;

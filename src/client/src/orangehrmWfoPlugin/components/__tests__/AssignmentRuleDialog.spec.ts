@@ -178,13 +178,16 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
     );
   });
 
-  it('picks job titles with a searchable multi-select', async () => {
+  it('picks job titles from a multi-select with a search box above it', async () => {
     const {wrapper, vm} = await mountDialog();
     vm.setJobTitleMode('ONLY');
     await flushPromises();
-    const field = wrapper.find('.wfo-rule-job-titles [type="autocomplete"]');
-    expect(field.exists()).toBe(true);
-    expect(field.attributes('multiple')).toBe('true');
+    expect(
+      wrapper.find('.wfo-rule-job-titles .wfo-rule-job-title-search').exists(),
+    ).toBe(true);
+    expect(
+      wrapper.find('.wfo-rule-job-titles [type="multiselect"]').exists(),
+    ).toBe(true);
   });
 });
 
@@ -277,19 +280,40 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue job titles by s
     expect(ids(vm.jobTitleOptions)).toEqual([10, 11, 13, 14]);
   });
 
-  it('searches, as you type, only the titles of the chosen sub-units', async () => {
+  it('lists every title of the chosen sub-units while the search box is empty', async () => {
+    const vm = await mountTree();
+    vm.form.includeChildren = false;
+    vm.form.subunits = subunits(5);
+    vm.jobTitleSearch = '';
+    expect(ids(vm.jobTitleChoices)).toEqual([10, 13, 14]);
+  });
+
+  it('narrows the titles of the chosen sub-units by what is typed', async () => {
     const vm = await mountTree();
     vm.form.includeChildren = false;
     vm.form.subunits = subunits(5);
     // Developer (r) is not used in HR
-    expect(ids(vm.searchJobTitles('R'))).toEqual([13, 14]);
-    expect(ids(vm.searchJobTitles('  writer '))).toEqual([14]);
-    expect(ids(vm.searchJobTitles('zzz'))).toEqual([]);
+    vm.jobTitleSearch = 'R';
+    expect(ids(vm.jobTitleChoices)).toEqual([13, 14]);
+    vm.jobTitleSearch = '  writer ';
+    expect(ids(vm.jobTitleChoices)).toEqual([14]);
+    vm.jobTitleSearch = 'zzz';
+    expect(ids(vm.jobTitleChoices)).toEqual([]);
   });
 
-  it('leaves the chosen titles out of the suggestions', async () => {
+  it('keeps the chosen titles in the options, so their chips stay', async () => {
     const vm = await mountTree();
-    vm.form.jobTitles = [TREE_LOOKUPS.jobTitles[3]];
-    expect(ids(vm.searchJobTitles('r'))).toEqual([11, 12, 14]);
+    vm.form.jobTitles = [TREE_LOOKUPS.jobTitles[0]];
+    vm.jobTitleSearch = 'writer';
+    expect(ids(vm.jobTitleChoices)).toEqual([10, 14]);
+  });
+
+  it('takes regex characters as plain text', async () => {
+    const vm = await mountTree();
+    vm.jobTitleSearch = '(';
+    expect(() => vm.jobTitleChoices).not.toThrow();
+    expect(ids(vm.jobTitleChoices)).toEqual([]);
+    vm.jobTitleSearch = '[';
+    expect(ids(vm.jobTitleChoices)).toEqual([]);
   });
 });
