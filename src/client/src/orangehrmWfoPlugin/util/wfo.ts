@@ -68,3 +68,16 @@ export const withExempt = (
   {id: EXEMPT, label: exemptLabel},
   ...policyOptions,
 ];
+
+// A UTC timestamp of the API (yyyy-MM-ddTHH:mm:ssZ) as the date (yyyy-MM-dd) and time (HH:mm) in India
+export const toWfoDateTime = (utc: string): {date: string; time: string} => {
+  const instant = new Date(utc);
+  return {
+    date: instant.toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'}),
+    time: instant.toLocaleTimeString('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  };
+};

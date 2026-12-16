@@ -63,6 +63,9 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_COMMENT = 'comment';
     public const PARAMETER_REASON = 'reason';
     public const PARAMETER_MAKEUP_DATE = 'makeupDate';
+    public const PARAMETER_CATEGORY = 'category';
+    public const PARAMETER_LOCATION_ID = 'locationId';
+    public const PARAMETER_PENDING_FIRST = 'pendingFirst';
 
     /**
      * @OA\Get(
@@ -79,6 +82,14 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
      *     ),
      *     @OA\Parameter(name="fromDate", in="query", required=false, @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="toDate", in="query", required=false, @OA\Schema(type="string", format="date")),
+     *     @OA\Parameter(
+     *         name="category",
+     *         in="query",
+     *         required=false,
+     *         @OA\Schema(type="string", enum={"PERSONAL", "ILLNESS", "OFFICIAL", "OTHER"})
+     *     ),
+     *     @OA\Parameter(name="locationId", in="query", required=false, @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="pendingFirst", in="query", required=false, @OA\Schema(type="boolean")),
      *     @OA\Parameter(name="sortOrder", in="query", required=false, @OA\Schema(ref="#/components/schemas/sortOrder")),
      *     @OA\Parameter(ref="#/components/parameters/limit"),
      *     @OA\Parameter(ref="#/components/parameters/offset"),
@@ -104,6 +115,9 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
         $filterParams->setStatus($params->getStringOrNull($query, self::PARAMETER_STATUS));
         $filterParams->setFromDate($params->getDateTimeOrNull($query, self::PARAMETER_FROM_DATE));
         $filterParams->setToDate($params->getDateTimeOrNull($query, self::PARAMETER_TO_DATE));
+        $filterParams->setCategory($params->getStringOrNull($query, self::PARAMETER_CATEGORY));
+        $filterParams->setLocationId($params->getIntOrNull($query, self::PARAMETER_LOCATION_ID));
+        $filterParams->setPendingFirst($params->getBoolean($query, self::PARAMETER_PENDING_FIRST, false));
         $service = $this->getExceptionService();
         return new EndpointCollectionResult(
             WfoExceptionModel::class,
@@ -128,6 +142,14 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
             ),
             $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_FROM_DATE, new Rule(Rules::API_DATE))),
             $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_TO_DATE, new Rule(Rules::API_DATE))),
+            $decorator->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_CATEGORY, new Rule(Rules::IN, [WfoException::CATEGORIES]))
+            ),
+            $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_LOCATION_ID, new Rule(Rules::POSITIVE))),
+            // Not BOOL_VAL: notRequiredParamRule needs exactly one rule to pass (as WfoComplianceReportAPI)
+            $decorator->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_PENDING_FIRST, new Rule(Rules::IN, [['true', 'false', '1', '0']]))
+            ),
             ...$this->getSortingAndPaginationParamsRules([], true)
         );
     }

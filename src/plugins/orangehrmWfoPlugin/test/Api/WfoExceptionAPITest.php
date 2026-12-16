@@ -95,6 +95,37 @@ class WfoExceptionAPITest extends KernelTestCase
         $this->assertSame(4, $paged->getMeta()->get('total'));
     }
 
+    public function testListByCategoryLocationAndPendingFirst(): void
+    {
+        AttachmentServiceTest::insertException($this, 3, '2027-01-05');
+        $illness = AttachmentServiceTest::insertException($this, 3, '2027-01-07', WfoException::STATUS_APPROVED_WAIVED);
+        AttachmentServiceTest::insertException($this, 2, '2027-01-07');
+        AttachmentServiceTest::insertException($this, 2, '2027-01-12', WfoException::STATUS_REJECTED);
+        $this->getEntityManager()->getConnection()->update(
+            'ohrm_wfo_exception',
+            ['category' => WfoException::CATEGORY_ILLNESS],
+            ['id' => $illness]
+        );
+
+        $dates = fn (array $query) => array_map(
+            fn (array $row) => $row['employee']['empNumber'] . ' ' . $row['date'],
+            $this->api($query)->getAll()->normalize()
+        );
+        $this->assertSame(['3 2027-01-07'], $dates(['category' => 'ILLNESS']));
+        // Employee 2 works at Pune (1); employee 3 has no location
+        $this->assertSame(['2 2027-01-12', '2 2027-01-07'], $dates(['locationId' => 1]));
+        $this->assertSame([], $dates(['locationId' => 2]));
+        // Pending first, then by date, newest first
+        $this->assertSame(
+            ['2 2027-01-07', '3 2027-01-05', '2 2027-01-12', '3 2027-01-07'],
+            $dates(['pendingFirst' => 'true'])
+        );
+        $paged = $this->api(['pendingFirst' => 'true', 'limit' => 1, 'offset' => 2])->getAll();
+        $this->assertSame(['2027-01-12'], array_column($paged->normalize(), 'date'));
+        $this->assertSame(4, $paged->getMeta()->get('total'));
+        $this->assertSame(2, $this->api(['locationId' => 1])->getAll()->getMeta()->get('total'));
+    }
+
     public function testDecideAndCancel(): void
     {
         $id = AttachmentServiceTest::insertException($this, 3, '2027-01-07');

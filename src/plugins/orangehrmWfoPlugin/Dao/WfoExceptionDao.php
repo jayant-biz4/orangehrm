@@ -44,6 +44,15 @@ class WfoExceptionDao extends BaseDao
     {
         $q = $this->getExceptionsQueryBuilder($filterParams);
         $this->setSortingAndPaginationParams($q, $filterParams);
+        if ($filterParams->isPendingFirst()) {
+            $sortBy = $q->getDQLPart('orderBy');
+            $q->addSelect('CASE WHEN exception.status = :pending THEN 0 ELSE 1 END AS HIDDEN pendingOrder')
+                ->setParameter('pending', WfoException::STATUS_PENDING)
+                ->orderBy('pendingOrder', 'ASC');
+            foreach ($sortBy as $orderBy) {
+                $q->addOrderBy($orderBy);
+            }
+        }
         return $q->addOrderBy('exception.id', $filterParams->getSortOrder())->getQuery()->execute();
     }
 
@@ -67,6 +76,14 @@ class WfoExceptionDao extends BaseDao
         if ($filterParams->getStatus() !== null) {
             $q->andWhere('exception.status = :status')
                 ->setParameter('status', $filterParams->getStatus());
+        }
+        if ($filterParams->getCategory() !== null) {
+            $q->andWhere('exception.category = :category')
+                ->setParameter('category', $filterParams->getCategory());
+        }
+        if ($filterParams->getLocationId() !== null) {
+            $q->innerJoin('employee.locations', 'location', 'WITH', 'location.id = :locationId')
+                ->setParameter('locationId', $filterParams->getLocationId());
         }
         if ($filterParams->getFromDate() !== null) {
             $q->andWhere('exception.date >= :fromDate')

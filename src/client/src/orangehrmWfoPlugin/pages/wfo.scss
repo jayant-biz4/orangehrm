@@ -142,3 +142,26 @@
   margin: 0 0 0.75rem;
   padding-left: 1.25rem;
 }
+.wfo-field-error {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: $oxd-feedback-danger-color;
+}
+.wfo-attachment-link {
+  display: block;
+}
+.wfo-history {
+  margin-top: 1rem;
+}
+.wfo-history-item {
+  margin-bottom: 0.25rem;
+}
+.wfo-detail-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin-bottom: 1rem;
+}
+.wfo-detail-label {
+  font-weight: 700;
+}

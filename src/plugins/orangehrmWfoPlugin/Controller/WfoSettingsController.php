@@ -21,7 +21,9 @@ namespace OrangeHRM\Wfo\Controller;
 
 use OrangeHRM\Core\Controller\AbstractVueController;
 use OrangeHRM\Core\Vue\Component;
+use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+use OrangeHRM\Wfo\Mail\WfoMailer;
 
 /**
  * Fork patch (WFO)
@@ -33,6 +35,9 @@ class WfoSettingsController extends AbstractVueController
      */
     public function preRender(Request $request): void
     {
-        $this->setComponent(new Component('wfo-settings'));
+        $component = new Component('wfo-settings');
+        // The page warns that WFO emails are not sent (spec §10)
+        $component->addProp(new Prop('mail-configured', Prop::TYPE_BOOLEAN, (new WfoMailer())->isConfigured()));
+        $this->setComponent($component);
     }
 }

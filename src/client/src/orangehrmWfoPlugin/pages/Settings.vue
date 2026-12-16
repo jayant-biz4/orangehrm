@@ -32,6 +32,13 @@
       >
         {{ $t('wfo.no_presence_source_banner') }}
       </oxd-text>
+      <oxd-text
+        v-if="!mailConfigured"
+        tag="p"
+        class="wfo-note wfo-mail-not-configured"
+      >
+        {{ $t('wfo.mail_not_configured') }}
+      </oxd-text>
       <oxd-form :loading="isLoading" @submit-valid="onSave">
         <oxd-form-row>
           <oxd-grid :cols="3" class="orangehrm-full-width-grid">
@@ -223,6 +230,13 @@ export default {
   name: 'WfoSettings',
   components: {
     'role-rule-list': RoleRuleList,
+  },
+  props: {
+    // WFO emails are not sent while email is not configured (spec §10)
+    mailConfigured: {
+      type: Boolean,
+      default: true,
+    },
   },
 
   setup() {

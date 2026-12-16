@@ -81,9 +81,13 @@ const loaded = (overrides: Record<string, unknown>) => ({
   ...overrides,
 });
 
-const mountPage = async (overrides: Record<string, unknown> = {}) => {
+const mountPage = async (
+  overrides: Record<string, unknown> = {},
+  props: Record<string, unknown> = {},
+) => {
   mockSettings = loaded(overrides);
   const wrapper = shallowMount(Settings, {
+    props,
     global: {
       mocks: {
         $t: (key: string) => key,
@@ -148,5 +152,17 @@ describe('orangehrmWfoPlugin/pages/Settings.vue presence sources', () => {
     await flushPromises();
     expect(mockRequest).not.toHaveBeenCalled();
     expect(vm.noPresenceSourceChosen).toBe(true);
+  });
+});
+
+describe('orangehrmWfoPlugin/pages/Settings.vue mail warning', () => {
+  it('warns only when email is not configured (spec §10)', async () => {
+    let {wrapper} = await mountPage();
+    expect(wrapper.find('.wfo-mail-not-configured').exists()).toBe(false);
+
+    ({wrapper} = await mountPage({}, {mailConfigured: false}));
+    expect(wrapper.find('.wfo-mail-not-configured').text()).toBe(
+      'wfo.mail_not_configured',
+    );
   });
 });

@@ -133,6 +133,8 @@ class SchemaUpdate
     private const WFO_MENU_ITEMS = [
         'My WFO' => 'viewMyWfo',
         'Apply for Exception' => 'applyException',
+        'Requests' => 'viewRequests',
+        'Compliance Report' => 'complianceReport',
         'Employee Policies' => 'viewPolicyAssignments',
         'Bulk Assignments' => 'viewBulkAssignments',
         'Schedules' => 'viewSchedules',

@@ -33,6 +33,9 @@ class WfoExceptionSearchFilterParams extends FilterParams
     private ?string $status = null;
     private ?DateTimeInterface $fromDate = null;
     private ?DateTimeInterface $toDate = null;
+    private ?string $category = null;
+    private ?int $locationId = null;
+    private bool $pendingFirst = false;
 
     public function __construct()
     {
@@ -78,5 +81,41 @@ class WfoExceptionSearchFilterParams extends FilterParams
     public function setToDate(?DateTimeInterface $toDate): void
     {
         $this->toDate = $toDate;
+    }
+
+    public function getCategory(): ?string
+    {
+        return $this->category;
+    }
+
+    public function setCategory(?string $category): void
+    {
+        $this->category = $category;
+    }
+
+    /**
+     * The employee's current location
+     */
+    public function getLocationId(): ?int
+    {
+        return $this->locationId;
+    }
+
+    public function setLocationId(?int $locationId): void
+    {
+        $this->locationId = $locationId;
+    }
+
+    /**
+     * Pending exceptions before the others, each part in the sort order (FR-7.10)
+     */
+    public function isPendingFirst(): bool
+    {
+        return $this->pendingFirst;
+    }
+
+    public function setPendingFirst(bool $pendingFirst): void
+    {
+        $this->pendingFirst = $pendingFirst;
     }
 }

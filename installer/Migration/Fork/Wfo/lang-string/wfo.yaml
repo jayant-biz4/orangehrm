@@ -675,3 +675,75 @@ langStrings:
   -
     value: 'Decision Comment'
     unitId: decision_comment
+  -
+    value: 'Requests'
+    unitId: requests
+  -
+    value: 'Compliance Report'
+    unitId: compliance_report
+  -
+    value: 'Exceptions'
+    unitId: exceptions
+  -
+    value: 'Raise on Behalf'
+    unitId: raise_on_behalf
+  -
+    value: 'Approve as Make-up'
+    unitId: approve_makeup
+  -
+    value: 'Approve as Waived'
+    unitId: approve_waived
+  -
+    value: 'Cancel Exception'
+    unitId: cancel_exception
+  -
+    value: 'Cancellation Reason'
+    unitId: cancellation_reason
+  -
+    value: 'Exception Details'
+    unitId: exception_details
+  -
+    value: 'Raised by WFO HR'
+    unitId: raised_by_hr
+  -
+    value: 'Decided By'
+    unitId: decided_by
+  -
+    value: 'Decision'
+    unitId: decision
+  -
+    value: 'No history yet'
+    unitId: no_history
+  -
+    value: 'Compliance %'
+    unitId: compliance_pct
+  -
+    value: 'Open'
+    unitId: compliance_open
+  -
+    value: 'Missed without approval'
+    unitId: missed_without_approval
+  -
+    value: 'Only with Violations'
+    unitId: only_with_violations
+  -
+    value: 'Summary CSV'
+    unitId: summary_csv
+  -
+    value: 'Day-by-day CSV'
+    unitId: day_by_day_csv
+  -
+    value: 'Days of {name}'
+    unitId: days_of
+  -
+    value: 'Correction'
+    unitId: correction
+  -
+    value: 'Marked present'
+    unitId: correction_present
+  -
+    value: 'Marked absent'
+    unitId: correction_absent
+  -
+    value: 'Email is not configured, so WFO emails are not sent. Configure it under Admin › Configuration › Email Configuration.'
+    unitId: mail_not_configured

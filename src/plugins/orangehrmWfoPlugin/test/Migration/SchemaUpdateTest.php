@@ -92,7 +92,17 @@ class SchemaUpdateTest extends KernelTestCase
             . " WHERE parent.menu_title = 'WFO' AND parent.level = 1 ORDER BY child.order_hint"
         );
         $this->assertSame(
-            ['My WFO', 'Apply for Exception', 'Employee Policies', 'Bulk Assignments', 'Schedules', 'Needs Setup', 'HR Team'],
+            [
+                'My WFO',
+                'Apply for Exception',
+                'Requests',
+                'Compliance Report',
+                'Employee Policies',
+                'Bulk Assignments',
+                'Schedules',
+                'Needs Setup',
+                'HR Team',
+            ],
             $titles
         );
     }
@@ -375,11 +385,29 @@ class SchemaUpdateTest extends KernelTestCase
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
-            10,
+            12,
             $this->countRows(
                 "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
             )
         );
+    }
+
+    public function testRequestsAndComplianceReportScreensForWfoHrAndViewer(): void
+    {
+        $this->apply();
+        $this->apply();
+
+        foreach (['viewRequests', 'complianceReport'] as $url) {
+            $this->assertSame(
+                ['WfoHr', 'WfoViewer'],
+                $this->connection()->fetchFirstColumn(
+                    'SELECT r.name FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
+                    . ' JOIN ohrm_user_role r ON r.id = urs.user_role_id'
+                    . ' WHERE s.action_url = ? AND urs.can_read = 1 ORDER BY r.name',
+                    [$url]
+                )
+            );
+        }
     }
 
     public function testApplyAssignmentRulesScreenForWfoHrWithoutMenuItem(): void

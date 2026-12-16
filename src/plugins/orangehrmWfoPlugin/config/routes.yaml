@@ -309,6 +309,16 @@ wfo_apply_exception:
   controller: OrangeHRM\Wfo\Controller\ApplyExceptionController::handle
   methods: [ GET ]
 
+wfo_view_requests:
+  path: /wfo/viewRequests
+  controller: OrangeHRM\Wfo\Controller\RequestsController::handle
+  methods: [ GET ]
+
+wfo_view_compliance_report:
+  path: /wfo/complianceReport
+  controller: OrangeHRM\Wfo\Controller\ComplianceReportController::handle
+  methods: [ GET ]
+
 wfo_view_policy_assignments:
   path: /wfo/viewPolicyAssignments
   controller: OrangeHRM\Wfo\Controller\PolicyAssignmentsController::handle
