@@ -27,7 +27,7 @@ All tables are prefixed `ohrm_wfo_`. Rules:
 | `ohrm_wfo_role_rule` | `role` (`HR`/`VIEWER`), `rule_type` (`SUBUNIT`/`JOB_TITLE`/`USER`), `ref_id`, audit. Unique (`role`, `rule_type`, `ref_id`) |
 | `ohrm_wfo_policy` | `name` (unique), `description`, `is_active`, audit |
 | `ohrm_wfo_policy_version` | `policy_id` (CASCADE), `effective_from`, `period`, `schedule_type`, `required_days`, audit. Unique (`policy_id`, `effective_from`) |
-| `ohrm_wfo_job_title_default` | `job_title_id` (PK, CASCADE), `policy_id` (RESTRICT) |
+| `ohrm_wfo_job_title_default` | `job_title_id` (PK, CASCADE), `policy_id` (RESTRICT). Replaced by assignment rules; kept, never read or written |
 | `ohrm_wfo_assignment` | emp, `policy_id` (NULL = Exempt, RESTRICT), `effective_from`, audit. Unique (emp, `effective_from`) |
 | `ohrm_wfo_schedule` | emp, `effective_from`, `weekdays` (bit 0 = Monday), audit. Unique (emp, `effective_from`) |
 | `ohrm_wfo_client_posting` | emp, `from_date`, `to_date` (NULL = open), `client_name`, `note`, audit |
@@ -47,8 +47,10 @@ silently make the employee Exempt).
 - `ohrm_module` `wfo` (status 0); roles `WfoHr`, `WfoViewer`; `ohrm_i18n_group` `wfo` (before the lang
   strings).
 - Data groups `apiv2_wfo_*` with their API permissions (`permission/api.yaml`) and screens
-  (`permission/screen.yaml`). Added with evaluation: `apiv2_wfo_corrections` (WfoHr: read, create,
-  delete), `apiv2_wfo_evaluations` (WfoHr: create), `apiv2_wfo_default_policy` is Admin and WfoHr read/update. A re-run adds what the yaml grants to an existing role row. Flags are only added, never
+  (`permission/screen.yaml`). Added with evaluation and rules: `apiv2_wfo_corrections` (WfoHr: read, create,
+  delete), `apiv2_wfo_evaluations` (WfoHr: create), `apiv2_wfo_assignment_rules` (Admin and WfoHr: CRUD),
+  `apiv2_wfo_assignment_rules_apply` (WfoHr: read, create); `apiv2_wfo_default_policy` is Admin and WfoHr
+  read/update. A re-run adds what the yaml grants to an existing role row. Flags are only added, never
   removed: a flag revoked by hand comes back on the next schema run.
 - Menu: side panel **WFO** (My WFO, Schedules, Needs Setup, HR Team) and **Admin → Configuration →
   WFO Policies / WFO Settings**.
@@ -71,7 +73,7 @@ silently make the employee Exempt).
    Run it from the new release (e.g. its directory, or in maintenance mode) before switching traffic to it. Until the
    tables exist, the WfoHr/WfoViewer roles are not granted to anyone.
 3. `php bin/console cache:clear`.
-   For this release, the order is: copy the code, `composer dump-autoload`
+   For the evaluation and assignment-rules release, the order is: copy the code, `composer dump-autoload`
    (in `src`), `php bin/console orm:generate-proxies`, `php bin/console orangehrm:wfo:schema`,
    `php bin/console cache:clear`, then one `php bin/console orangehrm:wfo:evaluate` to fill the results.
 4. Install a fresh `src/vendor` (a `git pull` + `composer install` can skip packages) and rebuild the
@@ -93,8 +95,8 @@ Test DB note: the test DB is a dump of the test-env source DB. After schema chan
 
 Step 1 only records who is expected to come in; nothing is evaluated yet.
 
-- Admin configures: module switch, `/settings`, `/policies` (+ versions), `/job-title-defaults`, VIEWER
-  role rules. 
+- Admin configures: module switch, `/settings`, `/policies` (+ versions), VIEWER role rules. (Job-title
+  defaults are gone: see Assignment rules.)
 - HR operates (`WfoHr`): assignments (policy or Exempt), weekday schedules, client postings, HR role
   rules, the Needs Setup list. A `WfoHr` user cannot change their own assignment, schedule or posting
   (403).
@@ -192,6 +194,36 @@ keeps their old rows and the run goes on. Only the same-second case is not cover
 
 Presence: `AttendanceQueryService::getRecordsFromSources` returns records of all sources; the sources
 passed are the ones the evaluation looks for, not a filter.
+
+## Assignment rules
+
+Edited on **WFO > Bulk Assignments** (not on WFO Policies), next to Apply Rules and the "Everyone else"
+default policy. Admin and `WfoHr` can both edit rules and the default policy (API:
+`/api/v2/wfo/assignment-rules`, `/assignment-rules/order`, `/default-policy`).
+
+- Rules are ordered; **the first matching rule wins**. Table `ohrm_wfo_assignment_rule`.
+- A rule matches on sub-units (with children if `include_children`), job titles, locations and employment
+  statuses; an empty list means any. Job-title mode: `ANY` (titles ignored), `ONLY` (the employee's title is
+  listed), `EXCEPT` (it is not listed; an employee with no job title matches `EXCEPT`, and an `ONLY` rule never
+  matches no title). Locations: any of the employee's locations in the list matches.
+- No rule matches: the default policy ("Everyone else": a policy, Exempt, or not set) applies.
+- A policy named by a rule can't be deactivated or deleted. Job titles are validated against
+  `ohrm_job_title`; a new or changed rule needs an active policy.
+- In the rule dialog, once sub-units are chosen, only job titles mapped to them are offered.
+- **New hires** (Add Employee, PIM API, CSV import) get the first matching rule's policy, else the default,
+  unless a `WfoHr` user picks one on Add Employee. History `source`: `rule` (with `ruleId`), `default` or
+  `add_employee`.
+- **Apply rules** (WFO > Bulk Assignments > Apply rules, `WfoHr`): `GET /assignment-rule-preview?effectiveFrom=`
+  lists only the employees who would change, with counts `total/changing/unchanged/skipped`.
+  `POST /assignment-rule-runs {effectiveFrom}` applies them as one bulk run (filter `{"assignmentRules": true}`)
+  through `AssignmentService`, so validation, lock and history apply, and each employee is evaluated once at
+  the end. The effective date is checked per employee: an employee is skipped, with the reason, when it is not a
+  valid start for them, they already have a later assignment, the policy is inactive, or it is their own record.
+- **Needs Setup** reason "Differs from assignment rules": the employee's policy in force (or next) is not what
+  the rules give. Not given when the rules give nothing.
+- **One-time conversion.** `orangehrm:wfo:schema` turned each policy's job-title defaults into one rule
+  `ONLY [titles] -> policy`, in policy-name order, once (guard: `wfo.assignment_rules_migrated`). The old
+  `ohrm_wfo_job_title_default` table is kept but nothing reads it. `/api/v2/wfo/job-title-defaults` is gone.
 
 ## Roles
 

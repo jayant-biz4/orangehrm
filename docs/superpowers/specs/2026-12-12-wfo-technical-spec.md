@@ -100,7 +100,7 @@ Rules (T-R10, T-R32, T-R34):
 | `ohrm_wfo_role_rule` | id, `role` (`HR`\|`VIEWER`), `rule_type` (`SUBUNIT`\|`JOB_TITLE`\|`USER`), `ref_id`, audit columns. Unique (`role`, `rule_type`, `ref_id`) | Who holds `WfoHr` and `WfoViewer` (Q1, Q31, Q32). **HR rules can be changed only by a `WfoHr` user, or by an Admin while no HR rule exists** (bootstrap, Q33). Every change writes history and emails WFO HR (T-R31) |
 | `ohrm_wfo_policy` | id, `name` UNIQUE, `description`, `is_active`, audit columns | FR-2.1 |
 | `ohrm_wfo_policy_version` | id, `policy_id`, `effective_from`, `period` (`W`\|`M`\|`Q`), `schedule_type` (`FIXED`\|`FLEX`\|`BLOCK`), `required_days`, audit columns. Unique (`policy_id`, `effective_from`) | FR-2.5. The service checks: FIXED ⇒ W; BLOCK ⇒ M or Q; `effective_from` is a period start (FR-2.8) |
-| `ohrm_wfo_job_title_default` | `job_title_id` PK (FK, CASCADE), `policy_id` | FR-2.9. |
+| `ohrm_wfo_job_title_default` | `job_title_id` PK (FK, CASCADE), `policy_id` | FR-2.9. **Replaced by assignment rules** (`ohrm_wfo_assignment_rule`: ordered, first match wins; sub-unit, job title ANY/ONLY/EXCEPT, location, employment status; "Everyone else" = the default policy). The defaults were converted once into `ONLY [titles]` rules; this table is kept but unused |
 
 ### 4.2 Per-employee setup (all HR-only)
 
@@ -292,7 +292,8 @@ Bodies are JSON. Files are base64 attachments (`RequestParams::getAttachmentOrNu
 | `/settings` | GET, PUT | Admin | FR-1.4, 1.5 |
 | `/role-rules` | GET; POST, DELETE: VIEWER rules Admin; HR rules WfoHr (Admin only while none exist) | Admin, WfoHr | Q33 |
 | `/policies`, `/policies/{id}`, `/policies/{id}/versions` | CRUD (delete only when unused) | Admin | FR-2.1–2.5 |
-| `/job-title-defaults` | GET, PUT | Admin | FR-2.9 |
+| `/assignment-rules`, `/assignment-rules/{id}`, `/assignment-rules/order`, `/default-policy` | CRUD, reorder, GET/PUT | Admin, WfoHr | FR-2.9 (replaces `/job-title-defaults`) |
+| `/assignment-rule-preview`, `/assignment-rule-runs` | GET `?effectiveFrom`; POST `{effectiveFrom}` | WfoHr | FR-2.9 |
 | `/corrections` | GET, POST, DELETE | WfoHr | FR-4.5 |
 | `/evaluations` | POST `{empNumber?}` | WfoHr | §5.3 |
 | `/assignments` | GET, POST (single or bulk by filter) | WfoHr | FR-2.6–2.8 |
@@ -391,7 +392,7 @@ Users referenced by `ohrm_oauth2_client.client_credentials_user_id` (service acc
 
 | Data group | Admin | WfoHr | WfoViewer | ESS |
 |---|---|---|---|---|
-| `apiv2_wfo_settings`, `apiv2_wfo_policies`, `apiv2_wfo_job_title_defaults` | CRUD | — | — | — |
+| `apiv2_wfo_settings`, `apiv2_wfo_policies`, `apiv2_wfo_job_title_defaults` (removed: see `apiv2_wfo_assignment_rules`) | CRUD | — | — | — |
 | `apiv2_wfo_role_rules` | CRUD (VIEWER; HR only to bootstrap) | CRUD | — | — |
 | `apiv2_wfo_assignments`, `apiv2_wfo_schedules`, `apiv2_wfo_client_postings`, `apiv2_wfo_schedule_uploads`, `apiv2_wfo_corrections`, `apiv2_wfo_evaluations` | — | CRUD | R (schedules) | — |
 | `apiv2_wfo_block_plans`, `apiv2_wfo_exceptions`, `apiv2_wfo_hometown_requests` | — | CRUD | R | — |
