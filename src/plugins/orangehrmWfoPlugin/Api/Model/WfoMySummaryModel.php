@@ -63,7 +63,51 @@ use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
  *         @OA\Property(property="fromDate", type="string", format="date"),
  *         @OA\Property(property="toDate", type="string", format="date", nullable=true)
  *     ),
- *     @OA\Property(property="showOtherRequestsLink", type="boolean")
+ *     @OA\Property(property="showOtherRequestsLink", type="boolean"),
+ *     @OA\Property(
+ *         property="currentPeriod",
+ *         type="object",
+ *         nullable=true,
+ *         @OA\Property(property="periodStart", type="string", format="date"),
+ *         @OA\Property(property="periodEnd", type="string", format="date"),
+ *         @OA\Property(property="required", type="integer"),
+ *         @OA\Property(property="achieved", type="integer"),
+ *         @OA\Property(property="excused", type="integer"),
+ *         @OA\Property(property="madeUp", type="integer"),
+ *         @OA\Property(property="openMisses", type="integer"),
+ *         @OA\Property(property="violations", type="integer"),
+ *         @OA\Property(property="status", type="string", enum={"IN_PROGRESS", "COMPLIANT", "VIOLATION", "NOT_EVALUATED"})
+ *     ),
+ *     @OA\Property(
+ *         property="previousPeriod",
+ *         type="object",
+ *         nullable=true,
+ *         @OA\Property(property="periodStart", type="string", format="date"),
+ *         @OA\Property(property="periodEnd", type="string", format="date"),
+ *         @OA\Property(property="required", type="integer"),
+ *         @OA\Property(property="achieved", type="integer"),
+ *         @OA\Property(property="excused", type="integer"),
+ *         @OA\Property(property="madeUp", type="integer"),
+ *         @OA\Property(property="openMisses", type="integer"),
+ *         @OA\Property(property="violations", type="integer"),
+ *         @OA\Property(property="status", type="string", enum={"IN_PROGRESS", "COMPLIANT", "VIOLATION", "NOT_EVALUATED"})
+ *     ),
+ *     @OA\Property(
+ *         property="upcomingDays",
+ *         type="array",
+ *         description="Expected (NOT_YET) dates in the next 28 days",
+ *         @OA\Items(type="string", format="date")
+ *     ),
+ *     @OA\Property(
+ *         property="openMakeUps",
+ *         type="array",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="date", type="string", format="date"),
+ *             @OA\Property(property="windowEnd", type="string", format="date", nullable=true)
+ *         )
+ *     ),
+ *     @OA\Property(property="resultsAsOf", type="string", format="date", description="Last evaluated date")
  * )
  */
 class WfoMySummaryModel implements Normalizable

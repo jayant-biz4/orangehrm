@@ -160,6 +160,18 @@ apiv2_wfo_my_summary:
   permissions:
     - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
 
+apiv2_wfo_my_days:
+  description: 'API-v2 WFO - My Days'
+  api: OrangeHRM\Wfo\Api\WfoMyDaysAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }
+
 apiv2_wfo_lookups:
   description: 'API-v2 WFO - Lookups'
   api: OrangeHRM\Wfo\Api\WfoLookupAPI

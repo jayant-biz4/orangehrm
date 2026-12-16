@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Dao;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Query\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\WfoDayResult;
 use OrangeHRM\Wfo\Dto\WfoDailyReportSearchFilterParams;
@@ -127,6 +128,153 @@ class WfoReportDao extends BaseDao
                 'reason' => $row['correction_reason'],
             ],
         ], $q->executeQuery()->fetchAllAssociative());
+    }
+
+    /**
+     * One employee's rows in the date range (bounds optional and inclusive), newest first, for My WFO. A limit
+     * of 0: every row from the offset.
+     * @return list<array{empNumber: int, date: string, reason: string, status: string, statusReason: ?string,
+     *     webPunchOnly: bool, deviceIn: ?string, deviceOut: ?string, windowEnd: ?string, makeupDay: ?string,
+     *     makeupFor: ?string, final: bool, correction: array{id: int, present: bool, reason: string}|null}>
+     */
+    public function getEmployeeDayRows(
+        int $empNumber,
+        ?string $fromDate,
+        ?string $toDate,
+        ?string $status = null,
+        int $limit = 0,
+        int $offset = 0
+    ): array {
+        $q = $this->getEmployeeDaysQuery($empNumber, $fromDate, $toDate)
+            ->select(
+                'r.date',
+                'r.expected',
+                'r.status',
+                'r.reason',
+                'r.web_punch_only',
+                'r.device_in',
+                'r.device_out',
+                'r.window_end',
+                'r.makeup_day',
+                'r.makeup_for',
+                'r.is_final',
+                'correction.id AS correction_id',
+                'correction.present AS correction_present',
+                'correction.reason AS correction_reason'
+            )
+            ->leftJoin(
+                'r',
+                'ohrm_wfo_correction',
+                'correction',
+                'correction.emp_number = r.emp_number AND correction.date = r.date'
+            )
+            ->orderBy('r.date', 'DESC')
+            ->setFirstResult($offset);
+        if ($status !== null) {
+            $q->andWhere('r.status = :status')->setParameter('status', $status);
+        }
+        if ($limit > 0) {
+            $q->setMaxResults($limit);
+        }
+
+        return array_map(fn (array $row) => [
+            'empNumber' => $empNumber,
+            'date' => $row['date'],
+            'reason' => $row['expected'],
+            'status' => $row['status'],
+            'statusReason' => $row['reason'],
+            'webPunchOnly' => (bool)$row['web_punch_only'],
+            'deviceIn' => self::toMinutes($row['device_in']),
+            'deviceOut' => self::toMinutes($row['device_out']),
+            'windowEnd' => $row['window_end'],
+            'makeupDay' => $row['makeup_day'],
+            'makeupFor' => $row['makeup_for'],
+            'final' => (bool)$row['is_final'],
+            'correction' => $row['correction_id'] === null ? null : [
+                'id' => (int)$row['correction_id'],
+                'present' => (bool)$row['correction_present'],
+                'reason' => $row['correction_reason'],
+            ],
+        ], $q->executeQuery()->fetchAllAssociative());
+    }
+
+    public function countEmployeeDays(int $empNumber, ?string $fromDate, ?string $toDate): int
+    {
+        return (int)$this->getEmployeeDaysQuery($empNumber, $fromDate, $toDate)
+            ->select('COUNT(*)')
+            ->executeQuery()
+            ->fetchOne();
+    }
+
+    /**
+     * @return string[] the employee's NOT_YET dates after $after up to $until, ascending
+     */
+    public function getNotYetDates(int $empNumber, string $after, string $until): array
+    {
+        return $this->getConnection()->fetchFirstColumn(
+            'SELECT date FROM ohrm_wfo_day_result WHERE emp_number = ? AND status = ? AND date > ? AND date <= ?'
+            . ' ORDER BY date',
+            [$empNumber, WfoDayResult::STATUS_NOT_YET, $after, $until]
+        );
+    }
+
+    /**
+     * The employee's period row containing the date
+     * @return array|null see toPeriod
+     */
+    public function getPeriodResultOn(int $empNumber, string $date): ?array
+    {
+        return $this->toPeriod($this->getConnection()->fetchAssociative(
+            'SELECT * FROM ohrm_wfo_period_result WHERE emp_number = ? AND period_start <= ? AND period_end >= ?',
+            [$empNumber, $date, $date]
+        ));
+    }
+
+    /**
+     * The employee's latest period row ending before the date
+     * @return array|null see toPeriod
+     */
+    public function getLastPeriodResultBefore(int $empNumber, string $date): ?array
+    {
+        return $this->toPeriod($this->getConnection()->fetchAssociative(
+            'SELECT * FROM ohrm_wfo_period_result WHERE emp_number = ? AND period_end < ?'
+            . ' ORDER BY period_end DESC LIMIT 1',
+            [$empNumber, $date]
+        ));
+    }
+
+    /**
+     * @return array{periodStart: string, periodEnd: string, required: int, achieved: int, excused: int,
+     *     madeUp: int, openMisses: int, violations: int, status: string}|null
+     */
+    private function toPeriod(array|false $row): ?array
+    {
+        return $row === false ? null : [
+            'periodStart' => $row['period_start'],
+            'periodEnd' => $row['period_end'],
+            'required' => (int)$row['required'],
+            'achieved' => (int)$row['achieved'],
+            'excused' => (int)$row['excused'],
+            'madeUp' => (int)$row['made_up'],
+            'openMisses' => (int)$row['open_misses'],
+            'violations' => (int)$row['violations'],
+            'status' => $row['status'],
+        ];
+    }
+
+    private function getEmployeeDaysQuery(int $empNumber, ?string $fromDate, ?string $toDate): QueryBuilder
+    {
+        $q = $this->getConnection()->createQueryBuilder()
+            ->from('ohrm_wfo_day_result', 'r')
+            ->andWhere('r.emp_number = :empNumber')
+            ->setParameter('empNumber', $empNumber);
+        if ($fromDate !== null) {
+            $q->andWhere('r.date >= :fromDate')->setParameter('fromDate', $fromDate);
+        }
+        if ($toDate !== null) {
+            $q->andWhere('r.date <= :toDate')->setParameter('toDate', $toDate);
+        }
+        return $q;
     }
 
     /**

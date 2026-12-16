@@ -121,6 +121,41 @@ class ReportService
     }
 
     /**
+     * My WFO: one employee's rows in the date range after the overlay, newest first, paged (a limit of 0: every
+     * row from the offset). The overlay changes no row's membership, so the DAO pages.
+     * @return array[] see WfoReportDao::getEmployeeDayRows
+     */
+    public function getMyDays(int $empNumber, ?string $fromDate, ?string $toDate, int $limit, int $offset): array
+    {
+        return $this->overlay(
+            $this->getWfoReportDao()->getEmployeeDayRows($empNumber, $fromDate, $toDate, null, $limit, $offset),
+            $this->getAsOf()
+        );
+    }
+
+    public function countMyDays(int $empNumber, ?string $fromDate, ?string $toDate): int
+    {
+        return $this->getWfoReportDao()->countEmployeeDays($empNumber, $fromDate, $toDate);
+    }
+
+    /**
+     * My WFO: the employee's misses still open after the overlay, oldest first
+     * @return list<array{date: string, windowEnd: ?string}>
+     */
+    public function getOpenMakeUps(int $empNumber): array
+    {
+        $rows = $this->overlay(
+            $this->getWfoReportDao()->getEmployeeDayRows($empNumber, null, null, WfoDayResult::STATUS_MISSED_OPEN),
+            $this->getAsOf()
+        );
+        $open = array_filter($rows, fn (array $row) => $row['status'] === WfoDayResult::STATUS_MISSED_OPEN);
+        return array_map(
+            fn (array $row) => ['date' => $row['date'], 'windowEnd' => $row['windowEnd']],
+            array_reverse(array_values($open))
+        );
+    }
+
+    /**
      * Rows after the overlay, filtered (status included), sorted by last name, first name, and paged
      * (a limit of 0: every row from the offset)
      * @return array[] see WfoReportDao::getDayRows

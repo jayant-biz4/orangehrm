@@ -166,6 +166,13 @@ apiv2_wfo_my_summary:
     id: 0
     _api: OrangeHRM\Wfo\Api\WfoMySummaryAPI
 
+apiv2_wfo_my_days:
+  path: /api/v2/wfo/my/days
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyDaysAPI
+
 apiv2_wfo_lookups:
   path: /api/v2/wfo/lookups
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

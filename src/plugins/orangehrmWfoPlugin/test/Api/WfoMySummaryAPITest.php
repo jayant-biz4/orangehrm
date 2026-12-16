@@ -34,6 +34,7 @@ use OrangeHRM\Entity\Location;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
+use OrangeHRM\Entity\WfoCorrection;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoJobTitleDefault;
 use OrangeHRM\Entity\WfoPolicy;
@@ -44,10 +45,12 @@ use OrangeHRM\Framework\Services;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\Mock\MockAuthUser;
 use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Tests\Wfo\Service\ReportServiceTest;
 use OrangeHRM\Wfo\Api\WfoMySummaryAPI;
 
 /**
- * WfoNeedsSetup.yaml: today is 2026-12-12 (UTC 10:00); go-live is 2026-12-16 unless a test changes it
+ * WfoNeedsSetup.yaml: today is Sat 2026-12-12 (UTC 10:00, asOf 2026-12-11); go-live is 2026-12-16 unless a test
+ * changes it
  * @group Wfo
  * @group APIv2
  */
@@ -62,7 +65,11 @@ class WfoMySummaryAPITest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('DELETE FROM ohrm_wfo_day_result');
+        $connection->executeStatement('DELETE FROM ohrm_wfo_period_result');
         TestDataService::truncateSpecificTables([
+            WfoCorrection::class,
             AttendanceRecord::class,
             WfoClientPosting::class,
             WfoSchedule::class,
@@ -181,5 +188,105 @@ class WfoMySummaryAPITest extends KernelTestCase
     {
         $this->expectException(ForbiddenException::class);
         $this->summary(null);
+    }
+
+    public function testNoResultsYet(): void
+    {
+        $data = $this->summary(18);
+        $this->assertNull($data['currentPeriod']);
+        $this->assertNull($data['previousPeriod']);
+        $this->assertSame([], $data['upcomingDays']);
+        $this->assertSame([], $data['openMakeUps']);
+        $this->assertSame('2026-12-11', $data['resultsAsOf']);
+    }
+
+    private function insertPeriod(int $empNumber, string $start, string $end, string $status, array $changes = []): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_period_result', array_merge([
+            'emp_number' => $empNumber,
+            'period_start' => $start,
+            'period_end' => $end,
+            'required' => 2,
+            'achieved' => 0,
+            'excused' => 0,
+            'made_up' => 0,
+            'open_misses' => 0,
+            'violations' => 0,
+            'status' => $status,
+            'is_final' => 0,
+            'evaluated_at' => '2026-12-11 18:00:00',
+        ], $changes));
+    }
+
+    private function insertDay(int $empNumber, string $date, array $changes = []): void
+    {
+        ReportServiceTest::insertDay(
+            $this->getEntityManager()->getConnection(),
+            $empNumber,
+            $date,
+            array_merge(['policy_version_id' => null], $changes)
+        );
+    }
+
+    public function testCurrentAndPreviousPeriodFromStoredRows(): void
+    {
+        $this->insertPeriod(18, '2026-11-23', '2026-11-29', 'COMPLIANT', ['achieved' => 2, 'is_final' => 1]);
+        $this->insertPeriod(18, '2026-11-30', '2026-12-06', 'VIOLATION', [
+            'achieved' => 1, 'excused' => 1, 'made_up' => 1, 'open_misses' => 0, 'violations' => 1, 'is_final' => 1,
+        ]);
+        $this->insertPeriod(18, '2026-12-07', '2026-12-13', 'IN_PROGRESS', ['achieved' => 1, 'open_misses' => 1]);
+        $this->insertPeriod(11, '2026-12-07', '2026-12-13', 'COMPLIANT', ['achieved' => 2]);
+
+        $data = $this->summary(18);
+        $this->assertSame([
+            'periodStart' => '2026-12-07',
+            'periodEnd' => '2026-12-13',
+            'required' => 2,
+            'achieved' => 1,
+            'excused' => 0,
+            'madeUp' => 0,
+            'openMisses' => 1,
+            'violations' => 0,
+            'status' => 'IN_PROGRESS',
+        ], $data['currentPeriod']);
+        $this->assertSame([
+            'periodStart' => '2026-11-30',
+            'periodEnd' => '2026-12-06',
+            'required' => 2,
+            'achieved' => 1,
+            'excused' => 1,
+            'madeUp' => 1,
+            'openMisses' => 0,
+            'violations' => 1,
+            'status' => 'VIOLATION',
+        ], $data['previousPeriod']);
+    }
+
+    public function testPreviousPeriodWithoutACurrentOne(): void
+    {
+        $this->insertPeriod(18, '2026-11-30', '2026-12-06', 'COMPLIANT', ['achieved' => 2, 'is_final' => 1]);
+        $data = $this->summary(18);
+        $this->assertNull($data['currentPeriod']);
+        $this->assertSame('2026-11-30', $data['previousPeriod']['periodStart']);
+    }
+
+    public function testUpcomingDaysAndOpenMakeUps(): void
+    {
+        $this->insertDay(18, '2026-12-03', ['status' => 'VIOLATION', 'window_end' => '2026-12-10', 'is_final' => 1]);
+        $this->insertDay(18, '2026-12-08', ['status' => 'MISSED_OPEN', 'window_end' => '2026-12-22']);
+        // made up live by a correction (the overlay), so no longer open
+        $this->insertDay(18, '2026-12-10', ['status' => 'MISSED_OPEN', 'window_end' => '2026-12-24']);
+        ReportServiceTest::insertCorrection($this->getEntityManager()->getConnection(), 18, '2026-12-10', true);
+        $this->insertDay(18, '2026-12-15');
+        $this->insertDay(18, '2026-12-16', ['status' => 'EXCUSED', 'reason' => 'LEAVE']);
+        $this->insertDay(18, '2026-12-17');
+        $this->insertDay(18, '2027-01-07');
+        $this->insertDay(18, '2027-01-12');
+        $this->insertDay(11, '2026-12-15');
+        $this->insertDay(11, '2026-12-09', ['status' => 'MISSED_OPEN', 'window_end' => '2026-12-23']);
+
+        $data = $this->summary(18);
+        $this->assertSame(['2026-12-15', '2026-12-17', '2027-01-07'], $data['upcomingDays']);
+        $this->assertSame([['date' => '2026-12-08', 'windowEnd' => '2026-12-22']], $data['openMakeUps']);
     }
 }

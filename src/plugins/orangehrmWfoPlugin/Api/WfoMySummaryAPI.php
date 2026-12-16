@@ -31,6 +31,7 @@ use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Wfo\Api\Model\WfoMySummaryModel;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoPolicyDao;
+use OrangeHRM\Wfo\Service\ReportService;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
@@ -45,8 +46,14 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
     use WfoClockTrait;
     use WfoSettingsServiceTrait;
 
+    /**
+     * Upcoming expected days shown: the next four weeks (plan ruling 6)
+     */
+    public const UPCOMING_DAYS = 28;
+
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
     private ?WfoPolicyDao $wfoPolicyDao = null;
+    private ?ReportService $reportService = null;
 
     public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
     {
@@ -58,11 +65,16 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
         return $this->wfoPolicyDao ??= new WfoPolicyDao();
     }
 
+    public function getReportService(): ReportService
+    {
+        return $this->reportService ??= new ReportService();
+    }
+
     /**
      * @OA\Get(
      *     path="/api/v2/wfo/my/summary",
      *     tags={"WFO/My WFO"},
-     *     summary="The logged-in employee's WFO policy, schedule and client posting",
+     *     summary="The logged-in employee's WFO policy, schedule, client posting and stored results",
      *     operationId="get-wfo-my-summary",
      *     @OA\Response(
      *         response="200",
@@ -93,6 +105,10 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
         $schedule = $setupDao->getScheduleOn($empNumber, $today);
         $posting = $setupDao->getPostingsOverlapping($empNumber, $today, $today)[0] ?? null;
         $goLiveDate = $this->getWfoSettingsService()->getGoLiveDate()?->format('Y-m-d');
+        $reportService = $this->getReportService();
+        $reportDao = $reportService->getWfoReportDao();
+        $todayYmd = $today->format('Y-m-d');
+        $currentPeriod = $reportDao->getPeriodResultOn($empNumber, $todayYmd);
 
         return new EndpointResourceResult(
             WfoMySummaryModel::class,
@@ -124,6 +140,19 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
                 'showOtherRequestsLink' => $this->getWfoSettingsService()->getConfig(
                     WfoSettingsService::CONFIG_HOMETOWN_VISIBILITY
                 ) === WfoSettingsService::HOMETOWN_VISIBILITY_LINK,
+                // Stored results (plan ruling 6); the period rows are as of the last evaluation
+                'currentPeriod' => $currentPeriod,
+                'previousPeriod' => $reportDao->getLastPeriodResultBefore(
+                    $empNumber,
+                    $currentPeriod['periodStart'] ?? $todayYmd
+                ),
+                'upcomingDays' => $reportDao->getNotYetDates(
+                    $empNumber,
+                    $todayYmd,
+                    $today->modify('+' . self::UPCOMING_DAYS . ' days')->format('Y-m-d')
+                ),
+                'openMakeUps' => $reportService->getOpenMakeUps($empNumber),
+                'resultsAsOf' => $reportService->getAsOf(),
             ]
         );
     }
