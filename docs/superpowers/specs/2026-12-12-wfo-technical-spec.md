@@ -126,6 +126,8 @@ Rules (T-R10, T-R32, T-R34):
 
 ### 4.4 Results, reminders and history
 
+> Step 3 note, Ruling C: the compliance report leaves `NOT_EVALUATED` (and `NOT_YET`) days out of required and of every count, so a day nobody could judge does not lower compliance. Compliance shows "–" when required is 0.
+
 | Table | Columns | Notes |
 |---|---|---|
 | `ohrm_wfo_day_result` | id, emp, `date`, unique (emp, `date`); `policy_version_id`; `expected` (`NONE`\|`SCHEDULED`\|`BLOCK`); `makeup_named` BOOL; `status` (`ATTENDED`, `ATTENDED_MANUAL`, `EXCUSED`, `EXCUSED_PENDING`, `MISSED_OPEN`, `MADE_UP`, `VIOLATION`, `NOT_EVALUATED`, `EXTRA`, `NOT_YET`); `reason` (`HOLIDAY`\|`LEAVE`\|`HOMETOWN`\|`WAIVED`\|`CLIENT_POSTING`\|`NO_SCHEDULE`\|`TERMINATED`\|`NO_PRESENCE_SOURCE`); `present_source` (`DEVICE`\|`MANUAL`); `web_punch_only`; `device_in`, `device_out` TIME; `makeup_day`; `makeup_for`; `window_end`; `flag_no_approval`; `is_final`; snapshots; `evaluated_at` | Rows for every expected day, every EXTRA present day and every NOT_YET future expected day up to today + 28. Indexes (`date`, `status`) and (`date`, `location_id`) |
@@ -317,6 +319,8 @@ Bodies are JSON. Files are base64 attachments (`RequestParams::getAttachmentOrNu
 The Requests page uses three tabs: exceptions, home town, block plans. Each tab is a simple paged
 query, with pending counts as badges (T-R41).
 
+> Step 3 notes. Ruling D: CSV status and reason columns use readable English labels (language strings, code as fallback), not raw codes. Ruling E: the compliance report API and the CSVs refuse a range over 366 days (422). Validation failures (422) carry the specific validation message in `error.message`, not a generic one.
+
 **File routes** (`AbstractFileController`, under `/wfo` so the module switch covers them). These
 aren't covered by `ScreenAuthorizationSubscriber`, so **each controller checks access itself** (T-R9):
 
@@ -346,6 +350,8 @@ aren't covered by `ScreenAuthorizationSubscriber`, so **each controller checks a
   - PUT **re-validates** every row before saving.
 
 ## 7. Pages and menu
+
+> Step 3 note: the Requests page is at `/wfo/viewRequests` (not `/wfo/requests`); the compliance report is at `/wfo/complianceReport`. Ruling G: Apply for Exception offers dates from today minus the backdate days to today + 28 (the stored range); the API still accepts later dates. Revisit if users ask.
 
 | Route | Page | Menu | Roles |
 |---|---|---|---|
@@ -413,6 +419,8 @@ endpoints that way (T-R48). Screens are granted with the same split.
   writes a history entry (`UPLOAD`).
 
 ## 10. Email (T-R5)
+
+> Step 3 note, Ruling F: the templates live in `src/plugins/orangehrmWfoPlugin/Mail/templates/en_US/` (EmailService reads plugin paths only), not in the migration folder. Step 3 seeds only `wfo.exception.submitted`, `wfo.exception.decided` and `wfo.makeup.reminder`.
 
 Seeded rows:
 

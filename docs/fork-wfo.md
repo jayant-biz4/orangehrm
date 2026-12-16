@@ -80,6 +80,12 @@ silently make the employee Exempt).
    For the evaluation and assignment-rules release, the order is: copy the code, `composer dump-autoload`
    (in `src`), `php bin/console orm:generate-proxies`, `php bin/console orangehrm:wfo:schema`,
    `php bin/console cache:clear`, then one `php bin/console orangehrm:wfo:evaluate` to fill the results.
+   For the exceptions and compliance release (step 3), the same order applies, and:
+   - PHP `post_max_size` must be at least 8M and nginx `client_max_body_size` at least 8m (attachments are sent as
+     base64, 5 MB becomes about 6.7 MB). PHP `fileinfo` must be loaded (present on production and the test server).
+   - Email must be configured (Admin > Configuration > Email) for the submitted, decided and reminder mails.
+   - Run `php bin/console orangehrm:wfo:schema`, then `php bin/console cache:clear`, then one
+     `php bin/console orangehrm:wfo:evaluate`.
 4. Install a fresh `src/vendor` (a `git pull` + `composer install` can skip packages) and rebuild the
    frontend (`yarn build` in `src/client`).
    **WFO libraries:** the plugin has its own `composer.json` (PhpSpreadsheet, for the schedule upload),
@@ -151,7 +157,7 @@ Code: `src/plugins/orangehrmWfoPlugin/Evaluation/` (pure engine), `Service/Evalu
 today + 28 days: weekly FIXED policies only (fixed weekdays). FLEX and BLOCK versions are not evaluated yet:
 no expected days, no period rows. Present work days on them still count as make-up candidates. A FIXED week
 with no valid schedule gets no day rows, and its period is `NOT_EVALUATED` (the employee is on Needs Setup).
-Exceptions do not exist yet, so every miss is flagged "no approval".
+A miss without an approved exception is flagged "no approval" (see Exceptions).
 
 **Day statuses.** `ATTENDED`, `ATTENDED_MANUAL` (HR correction), `EXCUSED` (holiday, leave, home town,
 waived), `EXCUSED_PENDING` (leave not decided), `MISSED_OPEN`, `MADE_UP`, `VIOLATION`, `NOT_EVALUATED`
@@ -200,6 +206,124 @@ keeps their old rows and the run goes on. Only the same-second case is not cover
 
 Presence: `AttendanceQueryService::getRecordsFromSources` returns records of all sources; the sources
 passed are the ones the evaluation looks for, not a filter.
+
+## Exceptions (step 3)
+
+Code: `Service/ExceptionService.php`, `Api/WfoMyExceptionAPI.php` (employee), `Api/WfoExceptionAPI.php` (HR).
+Table `ohrm_wfo_exception`: one expected day per row, a category (`PERSONAL`, `ILLNESS`, `OFFICIAL`, `OTHER`)
+and a reason of at most 1000 characters.
+
+**Statuses.** `PENDING`, `APPROVED_MAKEUP`, `APPROVED_WAIVED`, `REJECTED`, `CANCELLED`. Only one active
+(pending or approved) exception can exist per employee and date.
+
+**Rules.** The date must be an expected office day, not in the future beyond the stored range, and at most
+`wfo.exception_backdate_days` (default 7) days in the past. Exempt employees can't apply. A make-up date can be
+named only when approving as make-up: it must be a later work day (or before the date, but then after today),
+not already expected, not a holiday or full-day leave, not named in another exception, and inside the miss's
+make-up window.
+
+| Who | Can |
+|---|---|
+| Employee (ESS, `/api/v2/wfo/my/exceptions`) | Apply for own days; cancel own while pending |
+| `WfoHr` (`/api/v2/wfo/exceptions`) | Approve (make-up or waived), reject (comment required), cancel an approved one (reason required), raise on an employee's behalf |
+| `WfoViewer` | Read only |
+
+**Self-decision is refused.** Nobody decides, raises or cancels as HR on their own record (403). Someone else's
+id on `/my/*` is a 404; a user with no employee gets 403.
+
+**Raise on behalf.** `POST /exceptions` with a `decision` creates and decides in one transaction. The row is
+marked `raised_by_hr`.
+
+**422 messages.** A validation failure returns 422 with the specific message in `error.message`
+(e.g. "The make-up date is a holiday"), not a generic one.
+
+**Evaluation.** The engine reads exceptions: `APPROVED_WAIVED` makes the day `EXCUSED` (reason `WAIVED`);
+`APPROVED_MAKEUP` keeps it a miss until it is made up. A named make-up date is reserved: an office day on that
+date goes to that exception's miss first, and the day is marked `makeup_named`. Other extra days then go to the
+open miss whose window ends soonest. A make-up day **before** the miss is accepted only when the setting allows it
+and the exception was approved strictly before that day (approved on the same day does not count). A miss with no
+approved exception keeps the "no approval" flag.
+
+## Attachments
+
+Files on an exception, tables `ohrm_wfo_attachment` (content in a LONGBLOB, like claim attachments) and
+`ohrm_wfo_attachment_access`.
+
+- Types: PDF, PNG, JPEG, detected with `finfo` and agreeing with the extension (the client's type is never used).
+- Size: at most `wfo.attachment_max_mb` each (default 5 MB). At most 5 files per exception. One file per request
+  (base64). File names are cut to 100 characters.
+- Added or removed only while the exception is `PENDING`.
+- Read at `/wfo/attachments/{id}` (owner, `WfoHr`, `WfoViewer`; anyone else gets 404). PDFs always download;
+  PNG/JPEG show inline with `?view=1`. Every read writes one `ohrm_wfo_attachment_access` row (`VIEW` or
+  `DOWNLOAD`) in the same transaction.
+
+## Apply for Exception
+
+Page `/wfo/applyException` (WFO > Apply for Exception, ESS), with "My Applications" below. The date list runs
+from today minus the backdate days to today plus 28 (the stored evaluation range, Ruling G). Farther dates are
+applied for later; the API itself accepts later dates. An employee with no stored rows has no setup evaluated yet,
+so no days are offered. Exempt employees see a message instead.
+
+## Requests page
+
+`/wfo/viewRequests` (WFO > Requests, `WfoHr` and `WfoViewer`). Lists exceptions from `/api/v2/wfo/exceptions`
+(filters: employee, status, category, dates), with the attachments and the history panel. `WfoHr` can also
+approve, reject, cancel and raise from it. The HR email links here.
+
+## Compliance report
+
+Page `/wfo/complianceReport`, API `/api/v2/wfo/reports/compliance` (and `/{empNumber}/days` for the drill-down),
+from the stored day rows only.
+
+- Required = expected days minus excused days. Compliance % = (attended + made up) / required, capped at 100,
+  one decimal.
+- `NOT_EVALUATED` and `NOT_YET` days are left out of every count (Ruling C): a day nobody could judge must not
+  lower the percentage. This is why `required` can differ from the period rows' for weeks with such days.
+- When required is 0 the compliance shows "–" (null).
+- The date range is capped at 366 days (422 above that; Ruling E), for the API and the CSVs.
+
+## CSV exports
+
+`/wfo/export/daily.csv`, `/wfo/export/compliance.csv`, `/wfo/export/compliance-days.csv` (`WfoHr`, `WfoViewer`).
+Written by `Service/CsvWriter.php`: UTF-8 with a BOM, every cell quoted, CRLF line ends, and a cell starting
+with `=`, `+`, `-`, `@`, TAB or CR gets a `'` in front so a spreadsheet does not run it as a formula.
+Status and reason columns use readable English labels (language strings, falling back to the code; Ruling D).
+
+## Emails
+
+Seeded in `ohrm_email` (+ processor `OrangeHRM\Wfo\Mail\WfoMailProcessor`, en_US templates in
+`src/plugins/orangehrmWfoPlugin/Mail/templates/en_US/`, Ruling F):
+
+| Email | To | When |
+|---|---|---|
+| `wfo.exception.submitted` | WFO HR (with a work email, not the actor) | An exception is submitted |
+| `wfo.exception.decided` | The employee | HR decides or cancels |
+| `wfo.makeup.reminder` | The employee | A final open miss's window ends within 3 days |
+
+Reminders are sent by the nightly `orangehrm:wfo:evaluate` command, after the evaluation, at least once per miss:
+`ohrm_wfo_reminder` records the miss in the same transaction as the queued email, so a failed queue is retried
+the next night. Nothing is sent or recorded while mail is not configured or the employee has no work email, so a
+later run still reminds. The WFO Settings page shows a warning when mail is not configured.
+
+## History API
+
+`GET /api/v2/wfo/history?entity=exception&entityId=<id>` (paged, newest first). `WfoHr` and `WfoViewer` read any
+entity; ESS reads only the history of its own exceptions (404 otherwise). Exception writes are recorded under
+entity `exception`.
+
+## Step 3 reference
+
+- **Tables:** `ohrm_wfo_exception`, `ohrm_wfo_attachment`, `ohrm_wfo_attachment_access`, `ohrm_wfo_reminder`.
+- **Config:** `wfo.exception_backdate_days`, `wfo.attachment_max_mb`.
+- **Data groups:** `apiv2_wfo_my_exceptions`, `apiv2_wfo_my_exception_attachments` (ESS),
+  `apiv2_wfo_exceptions`, `apiv2_wfo_exception_attachments` (`WfoHr` write, `WfoViewer` read),
+  `apiv2_wfo_reports_compliance`, `apiv2_wfo_reports_compliance_days` (`WfoHr`, `WfoViewer`),
+  `apiv2_wfo_history` (`WfoHr`, `WfoViewer`, ESS read).
+- **Screens:** `WFO Apply for Exception` (`applyException`, ESS), `WFO Requests` (`viewRequests`) and
+  `WFO Compliance Report` (`complianceReport`) (`WfoHr`, `WfoViewer`).
+- **Menu items (under WFO):** Apply for Exception, Requests, Compliance Report.
+- **File routes:** `/wfo/attachments/{id}` and the three CSV exports above. They are not covered by screen
+  permissions; each controller checks access itself.
 
 ## Assignment rules
 
@@ -324,6 +448,18 @@ these, restore the code first, then:
 DROP TABLE IF EXISTS ohrm_wfo_attachment_access, ohrm_wfo_attachment, ohrm_wfo_exception, ohrm_wfo_reminder;
 DELETE FROM ohrm_wfo_history WHERE entity = 'exception';
 ```
+
+The seeded email rows stay behind after a table rollback; remove them (templates and processors first, FK order):
+
+```sql
+DELETE t FROM ohrm_email_template t JOIN ohrm_email e ON e.id = t.email_id
+  WHERE e.name IN ('wfo.exception.submitted', 'wfo.exception.decided', 'wfo.makeup.reminder');
+DELETE p FROM ohrm_email_processor p JOIN ohrm_email e ON e.id = p.email_id
+  WHERE e.name IN ('wfo.exception.submitted', 'wfo.exception.decided', 'wfo.makeup.reminder');
+DELETE FROM ohrm_email WHERE name IN ('wfo.exception.submitted', 'wfo.exception.decided', 'wfo.makeup.reminder');
+```
+
+The full rollback at the top of this section does not remove them either: run this block after it.
 
 To roll back only the assignment rules (keeping the rest of WFO), restore the code first, then:
 
