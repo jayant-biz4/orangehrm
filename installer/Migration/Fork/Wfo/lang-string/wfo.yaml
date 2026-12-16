@@ -747,3 +747,6 @@ langStrings:
   -
     value: 'Email is not configured, so WFO emails are not sent. Configure it under Admin › Configuration › Email Configuration.'
     unitId: mail_not_configured
+  -
+    value: 'The date range can be at most 366 days'
+    unitId: date_range_too_long

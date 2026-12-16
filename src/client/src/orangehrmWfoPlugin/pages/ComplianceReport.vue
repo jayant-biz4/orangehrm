@@ -120,20 +120,18 @@
         <oxd-text tag="h6" class="orangehrm-main-title">
           {{ $t('wfo.compliance_report') }}
         </oxd-text>
-        <div class="wfo-header-actions">
-          <a :href="csvUrl('compliance')" class="wfo-csv-summary">
-            <oxd-button
-              display-type="ghost"
-              icon-name="download"
-              :label="$t('wfo.summary_csv')"
-            />
+        <div v-if="searched" class="wfo-header-actions">
+          <a
+            :href="csvUrl('compliance')"
+            class="oxd-button oxd-button--medium oxd-button--ghost wfo-csv-link wfo-csv-summary"
+          >
+            {{ $t('wfo.summary_csv') }}
           </a>
-          <a :href="csvUrl('compliance-days')" class="wfo-csv-days">
-            <oxd-button
-              display-type="ghost"
-              icon-name="download"
-              :label="$t('wfo.day_by_day_csv')"
-            />
+          <a
+            :href="csvUrl('compliance-days')"
+            class="oxd-button oxd-button--medium oxd-button--ghost wfo-csv-link wfo-csv-days"
+          >
+            {{ $t('wfo.day_by_day_csv') }}
           </a>
         </div>
       </div>
@@ -200,20 +198,33 @@
     <compliance-days
       v-if="selected"
       :employee="selected"
-      :filters="searched"
+      :filters="daysFilters"
       @close="selected = null"
     />
   </div>
 </template>
 
 <script>
-import {ref} from 'vue';
+import {computed, ref} from 'vue';
 import usePaginate from '@/core/util/composable/usePaginate';
 import {APIService} from '@/core/util/services/api.service';
 import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 import {wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
 import ComplianceDays from '@/orangehrmWfoPlugin/components/ComplianceDays';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
+
+// The filters the drill-down API takes (WfoComplianceFilterParamsTrait); the employee is in its path
+const DAYS_FILTER_KEYS = [
+  'fromDate',
+  'toDate',
+  'locationId',
+  'subunitId',
+  'jobTitleId',
+  'policyId',
+];
+// WfoComplianceReportAPI::MAX_RANGE_DAYS, both ends included
+const MAX_RANGE_DAYS = 366;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const defaultFilters = () => ({
   fromDate: `${wfoToday().slice(0, 8)}01`,
@@ -268,8 +279,8 @@ export default {
 
   setup() {
     const filters = ref(defaultFilters());
-    // The filters of the last search: the table and its drill-down follow these
-    const searched = ref(toQuery(filters.value));
+    // The query of the last search, null until the first: the table, its drill-down and the CSV links follow it
+    const searched = ref(null);
     const http = new APIService(
       window.appGlobal.baseUrl,
       '/api/v2/wfo/reports/compliance',
@@ -282,7 +293,10 @@ export default {
       response,
       isLoading,
       execQuery: runQuery,
-    } = usePaginate(http, {query: searched});
+    } = usePaginate(http, {
+      query: computed(() => searched.value ?? {}),
+      prefetch: false,
+    });
     const execQuery = () => {
       searched.value = toQuery(filters.value);
       return runQuery();
@@ -315,6 +329,13 @@ export default {
             !this.filters.fromDate ||
             value >= this.filters.fromDate ||
             this.$t('general.to_date_should_be_after_from_date'),
+          (value) =>
+            !value ||
+            !this.filters.fromDate ||
+            (Date.parse(value) - Date.parse(this.filters.fromDate)) / DAY_MS +
+              1 <=
+              MAX_RANGE_DAYS ||
+            this.$t('wfo.date_range_too_long'),
         ],
       },
     };
@@ -324,9 +345,18 @@ export default {
     rows() {
       return this.items?.data ?? [];
     },
+    daysFilters() {
+      const filters = {};
+      DAYS_FILTER_KEYS.filter((key) => key in this.searched).forEach((key) => {
+        filters[key] = this.searched[key];
+      });
+      return filters;
+    },
   },
 
   created() {
+    // The first search: this month to date
+    this.execQuery();
     loadWfoLookups().then(({locations, subunits, jobTitles}) => {
       const options = (list) => list.map(({id, name}) => ({id, label: name}));
       this.lookups = {
@@ -342,7 +372,7 @@ export default {
       return compliance === null ? '–' : `${compliance}%`;
     },
     csvUrl(report) {
-      const query = new URLSearchParams(toQuery(this.filters)).toString();
+      const query = new URLSearchParams(this.searched).toString();
       return `${window.appGlobal.baseUrl}/wfo/export/${report}.csv?${query}`;
     },
     onSearch() {

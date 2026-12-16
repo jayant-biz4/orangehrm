@@ -69,6 +69,7 @@ const mockLangStrings: {[key: string]: string} = {
   'wfo.summary_csv': 'Summary CSV',
   'wfo.day_by_day_csv': 'Day-by-day CSV',
   'wfo.days_of': 'Days of {name}',
+  'wfo.date_range_too_long': 'The date range can be at most 366 days',
   'wfo.correction_present': 'Marked present',
   'wfo.correction_absent': 'Marked absent',
   'wfo.policy': 'Policy',
@@ -148,7 +149,7 @@ const DAYS = [
 
 const FieldStub = {
   name: 'FieldStub',
-  props: ['label', 'type', 'options', 'modelValue', 'optionLabel'],
+  props: ['label', 'type', 'options', 'modelValue', 'optionLabel', 'rules'],
   emits: ['update:modelValue'],
   template: '<div class="field"><slot /></div>',
 };
@@ -223,6 +224,13 @@ const setFilters = async (wrapper: VueWrapper<any>) => {
   await flushPromises();
 };
 
+// The filter form's search (submit-valid)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const search = async (wrapper: VueWrapper<any>) => {
+  (wrapper.vm as unknown as {onSearch: () => void}).onSearch();
+  await flushPromises();
+};
+
 const FILTERS = {
   fromDate: '2026-12-01',
   toDate: '2026-12-31',
@@ -293,9 +301,10 @@ describe('orangehrmWfoPlugin/pages/ComplianceReport.vue', () => {
     expect(reportCalls().pop()?.[1]).toEqual(expect.objectContaining(FILTERS));
   });
 
-  test('the CSV links carry the filters', async () => {
+  test('the CSV links carry the searched filters', async () => {
     const wrapper = await mountPage();
     await setFilters(wrapper);
+    await search(wrapper);
     const query =
       'fromDate=2026-12-01&toDate=2026-12-31&locationId=1&subunitId=2&jobTitleId=5&policyId=6&empNumber=4' +
       '&includePastEmployees=true&onlyWithViolations=true';
@@ -305,13 +314,54 @@ describe('orangehrmWfoPlugin/pages/ComplianceReport.vue', () => {
     expect(wrapper.find('.wfo-csv-days').attributes('href')).toBe(
       `/web/wfo/export/compliance-days.csv?${query}`,
     );
+    // Links, not buttons inside links
+    expect(wrapper.find('.wfo-csv-summary').element.tagName).toBe('A');
+    expect(wrapper.find('.wfo-csv-summary button').exists()).toBe(false);
   });
 
-  test('the CSV links leave out empty filters', async () => {
+  test('the CSV links ignore filters not searched yet', async () => {
     const wrapper = await mountPage();
+    await setFilters(wrapper);
     expect(wrapper.find('.wfo-csv-summary').attributes('href')).toBe(
       '/web/wfo/export/compliance.csv?fromDate=2027-01-01&toDate=2027-01-12',
     );
+  });
+
+  test('the date range can be at most 366 days', async () => {
+    const wrapper = await mountPage();
+    field(wrapper, 'From Date').vm.$emit('update:modelValue', '2026-01-01');
+    await flushPromises();
+    const check = (toDate: string) =>
+      field(wrapper, 'To Date')
+        .props('rules')
+        .map((rule: (value: string) => boolean | string) => rule(toDate))
+        .find((result: boolean | string) => result !== true) ?? true;
+    expect(check('2027-01-01')).toBe(true);
+    expect(check('2027-01-02')).toBe('The date range can be at most 366 days');
+  });
+
+  test('the drill-down sends only the filters the days API takes', async () => {
+    const wrapper = await mountPage();
+    await setFilters(wrapper);
+    await search(wrapper);
+    await wrapper
+      .findAll('.wfo-compliance-row')[1]
+      .find('.wfo-days')
+      .trigger('click');
+    await flushPromises();
+    const call = mockGetAll.mock.calls.find(
+      ([path]) => path === '/api/v2/wfo/reports/compliance/4/days',
+    );
+    expect(call?.[1]).toEqual({
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+      locationId: 1,
+      subunitId: 2,
+      jobTitleId: 5,
+      policyId: 6,
+      limit: 50,
+      offset: 0,
+    });
   });
 
   test('the drill-down loads the days with corrections and exceptions', async () => {
