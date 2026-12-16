@@ -144,3 +144,16 @@ The user tested the deploy and decided:
 - Tests: SchemaUpdateTest / WfoApiGateTest (WfoHr can CRUD rules and update the default policy; ESS 403), Jest for the dialog filtering and the moved sections, and the build commit.
 
 - [ ] RED → implement → eslint → Wfo suite → `yarn build`. Commits `feat(wfo): rules live under Bulk Assignments; job titles follow the sub-units`, `build: rebuild frontend for the rules move`.
+
+### Task 8: Remove the Bulk Assign form and the employment-status criterion; searchable job titles (user feedback, 2026-12-16)
+
+The user decided:
+- **Remove the one-time Bulk Assign form.** Rules plus Apply Rules replace it. WFO › Bulk Assignments keeps the Rules section (with "Everyone else"), Apply Rules…, and the Previous runs list with its run detail. Old manual runs stay viewable.
+- **Remove "Employment Status" from rules.** Rules always match current (active, not terminated) employees only, which they already do. Drop it from the dialog, the API body and validation, the matcher, the match counts, Needs Setup expected policies, and the list's columns.
+  - On upgrade, existing rules lose their status criterion. SchemaUpdate sets `emp_status_ids` to `[]` once, and the column stays for rollback.
+  - Tell the user if any rule on the test server had statuses.
+- **Searchable job-title picker in the rule dialog.** The list can be long, so type-to-filter, multi-select, with chips. It keeps the sub-unit filtering from Task 7. Make sub-units searchable too if the same component fits.
+
+Backend bulk-assign API (`POST /api/v2/wfo/assignments` with filters): remove the filters path if nothing else uses it (AssignmentService::assignBulk may stay as the internal engine of rule apply). Keep the bulk-run list/detail APIs. Update the tests that covered the manual bulk form and API, and the OpenAPI annotations.
+
+- [ ] RED → implement → eslint → Wfo suite → yarn build. Commits `feat(wfo): rules replace the bulk assign form; drop employment status from rules; searchable job titles`, plus a build commit.
