@@ -116,7 +116,7 @@ class WfoExceptionAttachmentAPI extends Endpoint implements CollectionEndpoint
      *     path="/api/v2/wfo/exceptions/{exceptionId}/attachments",
      *     tags={"WFO/Exceptions"},
      *     summary="Attach one file to an exception",
-     *     description="PDF, PNG or JPEG as detected from the content, agreeing with the extension; at most wfo.attachment_max_mb; at most 5 per exception (422).",
+     *     description="Only while the exception is pending. PDF, PNG or JPEG as detected from the content, agreeing with the extension; at most wfo.attachment_max_mb; at most 5 per exception (422).",
      *     operationId="add-wfo-exception-attachment",
      *     @OA\PathParameter(name="exceptionId", @OA\Schema(type="integer")),
      *     @OA\RequestBody(

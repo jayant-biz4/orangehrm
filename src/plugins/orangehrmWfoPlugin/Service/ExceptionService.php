@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use Closure;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -43,6 +44,7 @@ use OrangeHRM\Wfo\Evaluation\WfoEngine;
 use OrangeHRM\Wfo\Evaluation\WfoInputLoader;
 use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use Throwable;
 
 /**
  * Fork patch (WFO)
@@ -157,8 +159,9 @@ class ExceptionService
      */
     public function getOwnException(int $id): WfoException
     {
+        $empNumber = $this->getAuthEmpNumber();
         $exception = $this->getWfoExceptionDao()->getExceptionById($id);
-        if ($exception === null || $exception->getEmployee()->getEmpNumber() !== $this->getAuthEmpNumber()) {
+        if ($exception === null || $exception->getEmployee()->getEmpNumber() !== $empNumber) {
             throw new RecordNotFoundException();
         }
         return $exception;
@@ -203,6 +206,55 @@ class ExceptionService
      */
     public function apply(int $empNumber, array $data, bool $byHr): WfoException
     {
+        $create = $this->prepareCreate($empNumber, $data, $byHr);
+        $exception = $this->getWfoEmployeeLock()->run($empNumber, $create);
+        $this->evaluateAfterWrite([$empNumber]);
+        return $exception;
+    }
+
+    /**
+     * WfoHr raises an exception on the employee's behalf (FR-7.7) and, optionally, decides it in the same request:
+     * one employee lock and one transaction, so a refused decision leaves nothing behind
+     * @param array{date: DateTimeInterface, category: string, reason: string, makeupDate?: ?DateTimeInterface} $data
+     * @param string|null $decision one of DECISIONS, or null to leave it pending
+     * @param DateTimeInterface|null $makeupDate a make-up date named with the decision (as in decide())
+     * @throws ForbiddenException|InvalidParamException
+     */
+    public function raise(
+        int $empNumber,
+        array $data,
+        ?string $decision,
+        ?string $comment,
+        ?DateTimeInterface $makeupDate
+    ): WfoException {
+        $create = $this->prepareCreate($empNumber, $data, true);
+        $decide = $decision === null ? null : $this->prepareDecision($empNumber, $decision, $comment, $makeupDate);
+        $exception = null;
+        try {
+            $exception = $this->getWfoEmployeeLock()->run($empNumber, function () use ($create, $decide, &$exception) {
+                $exception = $create();
+                if ($decide !== null) {
+                    $decide($exception);
+                }
+                return $exception;
+            });
+        } catch (Throwable $e) {
+            // rolled back: the new row was never stored
+            if ($exception !== null) {
+                $this->getEntityManager()->detach($exception);
+            }
+            throw $e;
+        }
+        $this->evaluateAfterWrite([$empNumber]);
+        return $exception;
+    }
+
+    /**
+     * Checks everything that needs no lock, and returns the insert to run under the employee lock
+     * @throws ForbiddenException|InvalidParamException
+     */
+    private function prepareCreate(int $empNumber, array $data, bool $byHr): Closure
+    {
         $own = $this->getAuthUser()->getEmpNumber() === $empNumber;
         if ($byHr && $own) {
             throw new ForbiddenException(AssignmentService::SELF_CHANGE_MESSAGE);
@@ -239,33 +291,28 @@ class ExceptionService
         }
         $makeupDate = isset($data['makeupDate']) ? new DateTime($data['makeupDate']->format('Y-m-d')) : null;
 
-        $exception = $this->getWfoEmployeeLock()->run(
-            $empNumber,
-            function () use ($employee, $empNumber, $date, $category, $reason, $makeupDate, $byHr) {
-                $dao = $this->getWfoExceptionDao();
-                if ($dao->hasActiveExceptionOn($empNumber, $date)) {
-                    throw $this->invalidParam('date', self::ACTIVE_EXISTS_MESSAGE);
-                }
-                if ($makeupDate !== null) {
-                    $this->validateMakeupDate($empNumber, $date, $makeupDate, null);
-                }
-                $exception = new WfoException();
-                $exception->setEmployee($employee);
-                $exception->setDate($date);
-                $exception->setCategory($category);
-                $exception->setReason($reason);
-                $exception->setMakeupDate($makeupDate);
-                $exception->setStatus(WfoException::STATUS_PENDING);
-                $exception->setRaisedByHr($byHr);
-                $exception->setCreatedAt($this->getWfoClock()->nowUtc());
-                $exception->setCreatedBy($this->getUserReference());
-                $dao->saveException($exception);
-                $this->record($exception, WfoHistory::ACTION_CREATE, null);
-                return $exception;
+        return function () use ($employee, $empNumber, $date, $category, $reason, $makeupDate, $byHr): WfoException {
+            $dao = $this->getWfoExceptionDao();
+            if ($dao->hasActiveExceptionOn($empNumber, $date)) {
+                throw $this->invalidParam('date', self::ACTIVE_EXISTS_MESSAGE);
             }
-        );
-        $this->evaluateAfterWrite([$empNumber]);
-        return $exception;
+            if ($makeupDate !== null) {
+                $this->validateMakeupDate($empNumber, $date, $makeupDate, null);
+            }
+            $exception = new WfoException();
+            $exception->setEmployee($employee);
+            $exception->setDate($date);
+            $exception->setCategory($category);
+            $exception->setReason($reason);
+            $exception->setMakeupDate($makeupDate);
+            $exception->setStatus(WfoException::STATUS_PENDING);
+            $exception->setRaisedByHr($byHr);
+            $exception->setCreatedAt($this->getWfoClock()->nowUtc());
+            $exception->setCreatedBy($this->getUserReference());
+            $dao->saveException($exception);
+            $this->record($exception, WfoHistory::ACTION_CREATE, null);
+            return $exception;
+        };
     }
 
     /**
@@ -280,6 +327,25 @@ class ExceptionService
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(AssignmentService::SELF_CHANGE_MESSAGE);
         }
+        $decide = $this->prepareDecision($empNumber, $decision, $comment, $makeupDate);
+        $this->getWfoEmployeeLock()->run($empNumber, function () use ($exception, $decide) {
+            $this->getEntityManager()->refresh($exception);
+            $decide($exception);
+        });
+        $this->evaluateAfterWrite([$empNumber]);
+        return $exception;
+    }
+
+    /**
+     * Checks the decision's own parameters, and returns the change to run under the employee lock
+     * @throws InvalidParamException
+     */
+    private function prepareDecision(
+        int $empNumber,
+        string $decision,
+        ?string $comment,
+        ?DateTimeInterface $makeupDate
+    ): Closure {
         if (!in_array($decision, self::DECISIONS, true)) {
             throw $this->invalidParam('decision', self::DECISION_MESSAGE);
         }
@@ -295,36 +361,30 @@ class ExceptionService
         }
         $makeupDate = $makeupDate === null ? null : new DateTime($makeupDate->format('Y-m-d'));
 
-        $this->getWfoEmployeeLock()->run(
-            $empNumber,
-            function () use ($exception, $empNumber, $decision, $comment, $makeupDate) {
-                $this->getEntityManager()->refresh($exception);
-                if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
-                    throw $this->invalidParam('status', self::TRANSITION_MESSAGE);
-                }
-                $old = $this->getSnapshot($exception);
-                if ($makeupDate !== null
-                    && $makeupDate->format('Y-m-d') !== $exception->getMakeupDate()?->format('Y-m-d')) {
-                    $this->validateMakeupDate($empNumber, $exception->getDate(), $makeupDate, $exception->getId());
-                    $exception->setMakeupDate($makeupDate);
-                } elseif ($decision === WfoException::STATUS_APPROVED_MAKEUP && $exception->getMakeupDate() !== null) {
-                    $this->assertEarlierMakeupIsAhead($exception->getDate(), $exception->getMakeupDate());
-                }
-                if ($decision === WfoException::STATUS_APPROVED_WAIVED) {
-                    // a waived day needs no make-up: the named date is released
-                    $exception->setMakeupDate(null);
-                }
-                $exception->setStatus($decision);
-                $exception->setDecisionComment($comment);
-                $exception->setDecidedBy($this->getUserReference());
-                $exception->setDecidedAt($this->getWfoClock()->nowUtc());
-                $this->touch($exception);
-                $this->getWfoExceptionDao()->saveException($exception);
-                $this->record($exception, WfoHistory::ACTION_UPDATE, $old);
+        return function (WfoException $exception) use ($empNumber, $decision, $comment, $makeupDate): void {
+            if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
+                throw $this->invalidParam('status', self::TRANSITION_MESSAGE);
             }
-        );
-        $this->evaluateAfterWrite([$empNumber]);
-        return $exception;
+            $old = $this->getSnapshot($exception);
+            if ($makeupDate !== null
+                && $makeupDate->format('Y-m-d') !== $exception->getMakeupDate()?->format('Y-m-d')) {
+                $this->validateMakeupDate($empNumber, $exception->getDate(), $makeupDate, $exception->getId());
+                $exception->setMakeupDate($makeupDate);
+            } elseif ($decision === WfoException::STATUS_APPROVED_MAKEUP && $exception->getMakeupDate() !== null) {
+                $this->assertEarlierMakeupIsAhead($exception->getDate(), $exception->getMakeupDate());
+            }
+            if ($decision === WfoException::STATUS_APPROVED_WAIVED) {
+                // a waived day needs no make-up: the named date is released
+                $exception->setMakeupDate(null);
+            }
+            $exception->setStatus($decision);
+            $exception->setDecisionComment($comment);
+            $exception->setDecidedBy($this->getUserReference());
+            $exception->setDecidedAt($this->getWfoClock()->nowUtc());
+            $this->touch($exception);
+            $this->getWfoExceptionDao()->saveException($exception);
+            $this->record($exception, WfoHistory::ACTION_UPDATE, $old);
+        };
     }
 
     /**

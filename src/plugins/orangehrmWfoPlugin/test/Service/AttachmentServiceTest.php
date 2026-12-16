@@ -45,6 +45,7 @@ use OrangeHRM\Wfo\Service\AttachmentService;
 class AttachmentServiceTest extends KernelTestCase
 {
     public const NOW_UTC = '2027-01-12 06:00:00';
+    public const NOW_UTC_ISO = '2027-01-12T06:00:00Z';
     /**
      * The ESS role populate() had to create, removed again by cleanUp()
      */
@@ -257,7 +258,7 @@ class AttachmentServiceTest extends KernelTestCase
         }
     }
 
-    public function testDeleteOnlyWhilePending(): void
+    public function testAddAndDeleteOnlyWhilePending(): void
     {
         $id = self::insertException($this, 3, '2027-01-07');
         $first = $this->add($id, 'a.pdf', self::pdf())['id'];
@@ -273,6 +274,11 @@ class AttachmentServiceTest extends KernelTestCase
         $this->getEntityManager()->getConnection()->update('ohrm_wfo_exception', ['status' => WfoException::STATUS_APPROVED_WAIVED], ['id' => $id]);
         $this->assertRefused(
             fn () => $service->deleteExceptionAttachments($this->getException($id), [$second]),
+            AttachmentService::NOT_PENDING_MESSAGE,
+            'status'
+        );
+        $this->assertRefused(
+            fn () => $this->add($id, 'late.pdf', self::pdf()),
             AttachmentService::NOT_PENDING_MESSAGE,
             'status'
         );

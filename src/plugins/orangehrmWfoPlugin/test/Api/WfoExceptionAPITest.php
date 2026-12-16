@@ -31,6 +31,7 @@ use OrangeHRM\Tests\Wfo\Service\AttachmentServiceTest;
 use OrangeHRM\Wfo\Api\WfoExceptionAPI;
 use OrangeHRM\Wfo\Api\WfoExceptionAttachmentAPI;
 use OrangeHRM\Wfo\Service\AttachmentService;
+use OrangeHRM\Wfo\Service\ExceptionService;
 
 /**
  * /api/v2/wfo/exceptions and /exceptions/{exceptionId}/attachments, as WfoHr (employee 6, user 90). Employees of
@@ -97,11 +98,29 @@ class WfoExceptionAPITest extends KernelTestCase
     public function testDecideAndCancel(): void
     {
         $id = AttachmentServiceTest::insertException($this, 3, '2027-01-07');
+        $pending = $this->api([], [], ['id' => $id])->getOne()->normalize();
+        $this->assertSame(['2027-01-10T00:00:00Z', null, null], [$pending['createdAt'], $pending['decidedAt'], $pending['decidedBy']]);
+
         $approved = $this->api([], ['status' => 'APPROVED_WAIVED', 'comment' => 'Fine'], ['id' => $id])->update()->normalize();
         $this->assertSame(['APPROVED_WAIVED', 'Fine'], [$approved['status'], $approved['decisionComment']]);
+        $this->assertSame(AttachmentServiceTest::NOW_UTC_ISO, $approved['decidedAt']);
+        $this->assertSame(['empNumber' => 6, 'name' => 'Fay Unassigned'], $approved['decidedBy']);
 
-        $cancelled = $this->api([], ['status' => 'CANCELLED', 'comment' => 'Was in office'], ['id' => $id])->update()->normalize();
-        $this->assertSame(['CANCELLED', 'Was in office'], [$cancelled['status'], $cancelled['cancelReason']]);
+        // the cancel reason is `reason` (as on /my); errors name it, not the decision comment
+        foreach ([['status' => 'CANCELLED'], ['status' => 'CANCELLED', 'comment' => 'Was in office']] as $body) {
+            try {
+                $this->api([], $body, ['id' => $id])->update();
+                $this->fail('InvalidParamException expected');
+            } catch (InvalidParamException $e) {
+                $this->assertSame([ExceptionService::CANCEL_REASON_MESSAGE], array_map(
+                    fn ($error) => $error->getMessage(),
+                    array_values($e->getErrorBag())
+                ));
+                $this->assertArrayHasKey('reason', $e->getErrorBag());
+            }
+        }
+        $cancelled = $this->api([], ['status' => 'CANCELLED', 'reason' => 'Was in office'], ['id' => $id])->update()->normalize();
+        $this->assertSame(['CANCELLED', 'Was in office', 'Fine'], [$cancelled['status'], $cancelled['cancelReason'], $cancelled['decisionComment']]);
 
         $this->expectException(RecordNotFoundException::class);
         $this->api([], ['status' => 'REJECTED', 'comment' => 'No'], ['id' => 999999])->update();
@@ -128,6 +147,23 @@ class WfoExceptionAPITest extends KernelTestCase
     }
 
     /**
+     * The raise and its decision are one transaction: a refused decision stores nothing, and a retry works
+     */
+    public function testRaiseWithARefusedDecisionStoresNothing(): void
+    {
+        $body = ['empNumber' => 3, 'date' => '2027-01-07', 'category' => 'OTHER', 'reason' => 'Train late'];
+        try {
+            $this->api([], $body + ['decision' => 'REJECTED'])->create();
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertArrayHasKey('comment', $e->getErrorBag());
+        }
+        $this->assertSame(0, (int)$this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_wfo_exception'));
+        $data = $this->api([], $body + ['decision' => 'REJECTED', 'comment' => 'Was in office'])->create()->normalize();
+        $this->assertSame('REJECTED', $data['status']);
+    }
+
+    /**
      * T-R25: WfoHr on their own record (employee 3 here as HR)
      */
     public function testHrCanNotActOnTheirOwnRecord(): void
@@ -144,7 +180,7 @@ class WfoExceptionAPITest extends KernelTestCase
         $this->assertSame([], $this->attachmentApi($id)->getAll()->normalize());
     }
 
-    public function testHrAttachesForAnEmployeeAndRemovesOnlyWhilePending(): void
+    public function testHrAttachesAndRemovesOnlyWhilePending(): void
     {
         $id = AttachmentServiceTest::insertException($this, 3, '2027-01-07');
         $added = $this->attachmentApi($id, ['attachment' => WfoMyExceptionAPITest::base64Pdf()])->create()->normalize();
@@ -160,12 +196,18 @@ class WfoExceptionAPITest extends KernelTestCase
             ['status' => WfoException::STATUS_REJECTED],
             ['id' => $id]
         );
-        try {
-            $this->attachmentApi($id, ['ids' => [$added['id']]])->delete();
-            $this->fail('InvalidParamException expected');
-        } catch (InvalidParamException $e) {
-            $this->assertSame(AttachmentService::NOT_PENDING_MESSAGE, $e->getErrorBag()['status']->getMessage());
+        foreach ([
+            fn () => $this->attachmentApi($id, ['ids' => [$added['id']]])->delete(),
+            fn () => $this->attachmentApi($id, ['attachment' => WfoMyExceptionAPITest::base64Pdf()])->create(),
+        ] as $call) {
+            try {
+                $call();
+                $this->fail('InvalidParamException expected');
+            } catch (InvalidParamException $e) {
+                $this->assertSame(AttachmentService::NOT_PENDING_MESSAGE, $e->getErrorBag()['status']->getMessage());
+            }
         }
+        $this->assertSame(1, (int)$this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_wfo_attachment'));
         $this->expectException(RecordNotFoundException::class);
         $this->attachmentApi(999999)->getAll();
     }
@@ -173,6 +215,7 @@ class WfoExceptionAPITest extends KernelTestCase
     public function testValidation(): void
     {
         $update = $this->api()->getValidationRuleForUpdate();
+        $this->assertTrue(Validator::validate(['id' => 1, 'status' => 'CANCELLED', 'reason' => 'x'], $update));
         foreach (['APPROVED_MAKEUP', 'APPROVED_WAIVED', 'REJECTED', 'CANCELLED'] as $status) {
             $this->assertTrue(Validator::validate(['id' => 1, 'status' => $status], $update));
         }
@@ -183,6 +226,7 @@ class WfoExceptionAPITest extends KernelTestCase
         foreach ([
             [$update, ['id' => 1, 'status' => 'PENDING']],
             [$update, ['id' => 1, 'status' => 'REJECTED', 'comment' => str_repeat('x', 1001)]],
+            [$update, ['id' => 1, 'status' => 'CANCELLED', 'reason' => str_repeat('x', 1001)]],
             [$create, ['date' => '2027-01-07', 'category' => 'OTHER', 'reason' => 'x']],
             [$create, $body + ['decision' => 'CANCELLED']],
             [$this->api()->getValidationRuleForGetAll(), ['status' => 'OPEN']],

@@ -134,6 +134,8 @@ class WfoMyExceptionAPITest extends KernelTestCase
         AttachmentServiceTest::actAs($this, null, 90);
         $this->assertForbidden(fn () => $this->api()->getAll());
         $this->assertForbidden(fn () => $this->api([], [], ['id' => $id])->getOne());
+        // the same for an id that doesn't exist: no existence oracle
+        $this->assertForbidden(fn () => $this->api([], [], ['id' => 999999])->getOne());
         $this->assertForbidden(fn () => $this->api([], [
             'date' => '2027-01-07', 'category' => 'PERSONAL', 'reason' => 'Doctor visit',
         ])->create());

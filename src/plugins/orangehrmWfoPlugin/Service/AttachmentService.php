@@ -37,7 +37,7 @@ use Throwable;
  * Fork patch (WFO)
  * Files of exceptions (home-town requests later), stored like ohrm_claim_attachment (NFR-10, T-R29): PDF, PNG or
  * JPEG as detected by finfo, agreeing with the extension; at most `wfo.attachment_max_mb` each and MAX_FILES per
- * exception; removed only while the exception is pending. Who may call is decided by the endpoints (owner on
+ * exception; added and removed only while the exception is pending. Who may call is decided by the endpoints (owner on
  * /my, WfoHr otherwise) and by the file route.
  */
 class AttachmentService
@@ -63,7 +63,7 @@ class AttachmentService
     public const TYPE_MESSAGE = 'Only PDF, PNG and JPEG files can be attached';
     public const SIZE_MESSAGE = 'The file can be at most %d MB';
     public const COUNT_MESSAGE = 'At most 5 files can be attached';
-    public const NOT_PENDING_MESSAGE = 'Attachments can only be removed while the exception is pending';
+    public const NOT_PENDING_MESSAGE = 'Attachments can only be added or removed while the exception is pending';
 
     private ?WfoAttachmentDao $wfoAttachmentDao = null;
     private ?WfoSettingsService $wfoSettingsService = null;
@@ -122,6 +122,7 @@ class AttachmentService
         $id = $this->getWfoEmployeeLock()->run(
             $employee->getEmpNumber(),
             function () use ($dao, $exception, $employee, $fileName, $type, $content) {
+                $this->assertPending($exception);
                 if ($dao->countAttachments(WfoAttachment::OWNER_EXCEPTION, $exception->getId()) >= self::MAX_FILES) {
                     throw $this->invalidParam(self::COUNT_MESSAGE);
                 }
@@ -155,10 +156,7 @@ class AttachmentService
         return $this->getWfoEmployeeLock()->run(
             $exception->getEmployee()->getEmpNumber(),
             function () use ($dao, $exception, $ids) {
-                $this->getEntityManager()->refresh($exception);
-                if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
-                    throw $this->invalidParam(self::NOT_PENDING_MESSAGE, 'status');
-                }
+                $this->assertPending($exception);
                 $ids = array_values(array_unique(array_map('intval', $ids)));
                 $owned = $dao->getOwnedIds(WfoAttachment::OWNER_EXCEPTION, $exception->getId(), $ids);
                 if ($ids === [] || count($owned) !== count($ids)) {
@@ -168,6 +166,17 @@ class AttachmentService
                 return $ids;
             }
         );
+    }
+
+    /**
+     * @throws InvalidParamException
+     */
+    private function assertPending(WfoException $exception): void
+    {
+        $this->getEntityManager()->refresh($exception);
+        if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
+            throw $this->invalidParam(self::NOT_PENDING_MESSAGE, 'status');
+        }
     }
 
     /**

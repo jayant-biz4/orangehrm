@@ -393,6 +393,42 @@ class ExceptionServiceTest extends KernelTestCase
         );
     }
 
+    /**
+     * Raise and decision in one transaction: a decision refused inside the lock (an earlier make-up date of today or
+     * before) or before it (a rejection without a comment) stores nothing, and a retry then works
+     */
+    public function testRaiseWithARefusedDecisionStoresNothing(): void
+    {
+        $this->setAllowMakeupBefore();
+        $this->actAs(self::HR);
+        $data = ['date' => new DateTime('2027-01-14'), 'category' => WfoException::CATEGORY_OTHER, 'reason' => 'Train late'];
+        $service = new ExceptionService();
+        $this->assertInvalid(
+            fn () => $service->raise(self::EMPLOYEE, $data, WfoException::STATUS_APPROVED_MAKEUP, null, new DateTime('2027-01-11')),
+            'makeupDate',
+            ExceptionService::MAKEUP_BEFORE_PAST_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => $service->raise(self::EMPLOYEE, $data, WfoException::STATUS_REJECTED, null, null),
+            'comment',
+            ExceptionService::REJECT_COMMENT_MESSAGE
+        );
+        $connection = $this->getEntityManager()->getConnection();
+        $this->assertSame(0, (int)$connection->fetchOne('SELECT COUNT(*) FROM ohrm_wfo_exception'));
+        $this->assertSame(0, (int)$connection->fetchOne('SELECT COUNT(*) FROM ohrm_wfo_history'));
+
+        $raised = $service->raise(self::EMPLOYEE, $data, WfoException::STATUS_APPROVED_MAKEUP, 'Fine', new DateTime('2027-01-15'));
+        $this->assertSame(
+            [WfoException::STATUS_APPROVED_MAKEUP, '2027-01-15', true],
+            [$raised->getStatus(), $raised->getMakeupDate()->format('Y-m-d'), $raised->isRaisedByHr()]
+        );
+        $this->assertSame(1, (int)$connection->fetchOne('SELECT COUNT(*) FROM ohrm_wfo_exception'));
+        $this->assertSame(
+            ['CREATE', 'UPDATE'],
+            $connection->fetchFirstColumn('SELECT action FROM ohrm_wfo_history ORDER BY id')
+        );
+    }
+
     public function testSelfDecisionIsRefused(): void
     {
         $exception = $this->apply('2027-01-07');

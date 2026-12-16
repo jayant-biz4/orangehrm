@@ -43,6 +43,7 @@ use OrangeHRM\Wfo\Traits\Service\ExceptionServiceTrait;
  * Fork patch (WFO)
  * ESS (data group apiv2_wfo_my_exceptions): the logged-in employee's own exceptions only. Users with no employee
  * get 403 (T-R48); someone else's id is not found (T-R26); Exempt employees can't apply (403).
+ * Bodies: POST {date, category, reason, makeupDate?}; PUT {status: CANCELLED, reason?} cancels a pending one.
  */
 class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
 {

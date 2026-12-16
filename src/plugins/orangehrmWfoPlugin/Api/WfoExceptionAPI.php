@@ -43,6 +43,12 @@ use OrangeHRM\Wfo\Traits\Service\ExceptionServiceTrait;
  * Fork patch (WFO)
  * WfoHr decides, cancels (approved only) and raises exceptions on behalf; WfoViewer reads (data group
  * apiv2_wfo_exceptions). Nobody acts as HR on their own record (T-R25, 403).
+ * Bodies:
+ * - POST {empNumber, date, category, reason, makeupDate?, decision?, comment?}: raise, and decide at once
+ *   when `decision` is given (one transaction);
+ * - PUT {status: APPROVED_MAKEUP|APPROVED_WAIVED|REJECTED, comment?, makeupDate?} decides a pending one;
+ *   PUT {status: CANCELLED, reason} cancels an approved one. `comment` is the decision comment, `reason` the
+ *   cancel reason (as on /my/exceptions).
  */
 class WfoExceptionAPI extends Endpoint implements CrudEndpoint
 {
@@ -55,6 +61,7 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_TO_DATE = 'toDate';
     public const PARAMETER_DECISION = 'decision';
     public const PARAMETER_COMMENT = 'comment';
+    public const PARAMETER_REASON = 'reason';
     public const PARAMETER_MAKEUP_DATE = 'makeupDate';
 
     /**
@@ -163,7 +170,7 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/exceptions",
      *     tags={"WFO/Exceptions"},
      *     summary="Raise an exception on an employee's behalf, optionally deciding it at once",
-     *     description="Same rules as applying (plan ruling 2); raisedByHr is set. Your own record: 403.",
+     *     description="Same rules as applying (plan ruling 2); raisedByHr is set. With a decision (and its comment, required for REJECTED) it is decided in the same transaction: if the decision is refused, nothing is stored. Your own record: 403.",
      *     operationId="raise-wfo-exception",
      *     @OA\RequestBody(
      *         @OA\JsonContent(
@@ -200,17 +207,13 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
     {
         $body = RequestParams::PARAM_TYPE_BODY;
         $params = $this->getRequestParams();
-        $service = $this->getExceptionService();
-        $exception = $service->apply($params->getInt($body, self::PARAMETER_EMP_NUMBER), $this->getApplyData(), true);
-        $decision = $params->getStringOrNull($body, self::PARAMETER_DECISION);
-        if ($decision !== null) {
-            $exception = $service->decide(
-                $exception->getId(),
-                $decision,
-                $params->getStringOrNull($body, self::PARAMETER_COMMENT),
-                null
-            );
-        }
+        $exception = $this->getExceptionService()->raise(
+            $params->getInt($body, self::PARAMETER_EMP_NUMBER),
+            $this->getApplyData(),
+            $params->getStringOrNull($body, self::PARAMETER_DECISION),
+            $params->getStringOrNull($body, self::PARAMETER_COMMENT),
+            null
+        );
         return new EndpointResourceResult(WfoExceptionModel::class, $exception);
     }
 
@@ -235,7 +238,7 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/exceptions/{id}",
      *     tags={"WFO/Exceptions"},
      *     summary="Decide a pending exception, or cancel an approved one",
-     *     description="APPROVED_MAKEUP (optionally naming a new makeupDate), APPROVED_WAIVED, REJECTED (comment required), or CANCELLED for an approved one (comment required, kept as the cancel reason). Your own record: 403.",
+     *     description="Body by status: APPROVED_MAKEUP {comment?, makeupDate?} (a new make-up date, validated as when applying), APPROVED_WAIVED {comment?}, REJECTED {comment} (required), CANCELLED {reason} for an approved one (required). Errors name the field sent. Your own record: 403.",
      *     operationId="decide-wfo-exception",
      *     @OA\PathParameter(name="id", @OA\Schema(type="integer")),
      *     @OA\RequestBody(
@@ -247,7 +250,8 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
      *                 type="string",
      *                 enum={"APPROVED_MAKEUP", "APPROVED_WAIVED", "REJECTED", "CANCELLED"}
      *             ),
-     *             @OA\Property(property="comment", type="string", maxLength=1000, nullable=true),
+     *             @OA\Property(property="comment", type="string", maxLength=1000, nullable=true, description="The decision comment"),
+     *             @OA\Property(property="reason", type="string", maxLength=1000, nullable=true, description="The cancel reason (CANCELLED)"),
      *             @OA\Property(property="makeupDate", type="string", format="date", nullable=true)
      *         )
      *     ),
@@ -271,13 +275,12 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
         $params = $this->getRequestParams();
         $service = $this->getExceptionService();
         $status = $params->getString($body, self::PARAMETER_STATUS);
-        $comment = $params->getStringOrNull($body, self::PARAMETER_COMMENT);
         $exception = $status === WfoException::STATUS_CANCELLED
-            ? $service->cancel($this->getId(), $comment, true)
+            ? $service->cancel($this->getId(), $params->getStringOrNull($body, self::PARAMETER_REASON), true)
             : $service->decide(
                 $this->getId(),
                 $status,
-                $comment,
+                $params->getStringOrNull($body, self::PARAMETER_COMMENT),
                 $params->getDateTimeOrNull($body, self::PARAMETER_MAKEUP_DATE)
             );
         return new EndpointResourceResult(WfoExceptionModel::class, $exception);
@@ -298,6 +301,14 @@ class WfoExceptionAPI extends Endpoint implements CrudEndpoint
                 )
             ),
             $this->getCommentRule(),
+            $decorator->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_REASON,
+                    new Rule(Rules::STRING_TYPE),
+                    new Rule(Rules::LENGTH, [null, ExceptionService::TEXT_MAX_LENGTH])
+                ),
+                true
+            ),
             $decorator->notRequiredParamRule(
                 new ParamRule(self::PARAMETER_MAKEUP_DATE, new Rule(Rules::API_DATE)),
                 true
