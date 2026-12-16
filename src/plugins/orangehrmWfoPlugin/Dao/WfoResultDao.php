@@ -137,13 +137,15 @@ class WfoResultDao extends BaseDao
 
     /**
      * Final MISSED_OPEN days whose make-up window ends between $from and $to (inclusive) and that have no reminder
-     * yet (FR-10.3)
+     * yet (FR-10.3), of employees not terminated
      * @return array<int, array{emp_number: int, date: string, window_end: string}> by employee, then date
      */
     public function getMissesDueForReminder(string $from, string $to): array
     {
         $rows = $this->getConnection()->fetchAllAssociative(
             'SELECT day.emp_number, day.date, day.window_end FROM ' . self::DAY_TABLE . ' day
+            INNER JOIN hs_hr_employee employee
+                ON employee.emp_number = day.emp_number AND employee.termination_id IS NULL
             LEFT JOIN ' . self::REMINDER_TABLE . ' reminder
                 ON reminder.emp_number = day.emp_number AND reminder.miss_date = day.date
             WHERE day.status = :status AND day.is_final = 1 AND day.window_end BETWEEN :from AND :to

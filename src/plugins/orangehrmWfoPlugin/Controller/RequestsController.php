@@ -47,6 +47,7 @@ class RequestsController extends AbstractVueController
             Prop::TYPE_BOOLEAN,
             $userId !== null && $this->getWfoRoleResolver()->isHr($userId)
         ));
+        $component->addProp(new Prop('auth-emp-number', Prop::TYPE_NUMBER, $this->getAuthUser()->getEmpNumber()));
         $this->setComponent($component);
     }
 }

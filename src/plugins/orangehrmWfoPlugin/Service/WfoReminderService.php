@@ -27,6 +27,7 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Wfo\Dao\WfoResultDao;
 use OrangeHRM\Wfo\Mail\WfoMailer;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -73,7 +74,15 @@ class WfoReminderService
         $sentAt = $this->getWfoClock()->nowUtc()->format('Y-m-d H:i:s');
         $timezone = new DateTimeZone(WfoClock::TIMEZONE);
         $count = 0;
-        foreach ($misses as $miss) {
+        foreach ($misses as $index => $miss) {
+            if (!$this->getEntityManager()->isOpen()) {
+                // a failed flush closed it: nothing more can be queued in this run
+                $this->getLogger()->error('WFO make-up reminders stopped: the EntityManager is closed', [
+                    'queued' => $count,
+                    'skipped' => count($misses) - $index,
+                ]);
+                throw new RuntimeException('The EntityManager is closed');
+            }
             $employee = $this->getEntityManager()->find(Employee::class, $miss['emp_number']);
             if ((string)$employee?->getWorkEmail() === '') {
                 // nothing to send; not recorded, so a work email added later still gets the reminder

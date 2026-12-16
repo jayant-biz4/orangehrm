@@ -21,6 +21,7 @@ namespace OrangeHRM\Wfo\Command;
 
 use OrangeHRM\Core\Service\EmailQueueService;
 use OrangeHRM\Core\Traits\LoggerTrait;
+use OrangeHRM\Core\Traits\ORM\EntityManagerTrait;
 use OrangeHRM\Framework\Console\Command;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Service\WfoEmploymentGapService;
@@ -37,6 +38,7 @@ use Throwable;
  */
 class WfoEvaluateCommand extends Command
 {
+    use EntityManagerTrait;
     use EvaluationServiceTrait;
     use LoggerTrait;
 
@@ -124,18 +126,40 @@ class WfoEvaluateCommand extends Command
             ? $this->getEvaluationService()->evaluateAll()
             : $this->getEvaluationService()->evaluate([(int)$emp]);
         $this->getIO()->success(sprintf('Evaluated %d employee(s)', $count));
+        $failed = false;
         if ($emp === null) {
             try {
                 $reminders = $this->getWfoReminderService()->sendReminders();
                 $this->getIO()->note(sprintf('Queued %d make-up reminder(s)', $reminders));
             } catch (Throwable $e) {
+                $failed = true;
                 $this->getLogger()->error('WFO make-up reminders failed', ['error' => $e->getMessage()]);
                 $this->getIO()->warning('Make-up reminders failed: ' . $e->getMessage());
             } finally {
                 // FR-10.5: no web request follows a cron run, so nothing else would send the queue
-                $this->getEmailQueueService()->sendAllPendingMails();
+                $failed = !$this->sendQueue() || $failed;
             }
         }
-        return self::SUCCESS;
+        return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * @return bool false when the queue could not be sent; the next run sends what is left
+     */
+    private function sendQueue(): bool
+    {
+        if (!$this->getEntityManager()->isOpen()) {
+            $this->getLogger()->error('WFO: the EntityManager is closed, the email queue was not sent');
+            $this->getIO()->warning('The EntityManager is closed: the email queue was not sent');
+            return false;
+        }
+        try {
+            $this->getEmailQueueService()->sendAllPendingMails();
+            return true;
+        } catch (Throwable $e) {
+            $this->getLogger()->error('WFO: sending the email queue failed', ['error' => $e->getMessage()]);
+            $this->getIO()->warning('Sending the email queue failed: ' . $e->getMessage());
+            return false;
+        }
     }
 }

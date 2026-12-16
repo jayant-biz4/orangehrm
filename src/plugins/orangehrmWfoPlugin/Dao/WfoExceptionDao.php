@@ -68,7 +68,12 @@ class WfoExceptionDao extends BaseDao
     {
         $q = $this->createQueryBuilder(WfoException::class, 'exception')
             ->leftJoin('exception.employee', 'employee')
-            ->addSelect('employee');
+            ->addSelect('employee')
+            // the model names the decider: fetched with the list, not one query per row
+            ->leftJoin('exception.decidedBy', 'decidedBy')
+            ->addSelect('decidedBy')
+            ->leftJoin('decidedBy.employee', 'decidedByEmployee')
+            ->addSelect('decidedByEmployee');
         if ($filterParams->getEmpNumber() !== null) {
             $q->andWhere('exception.employee = :empNumber')
                 ->setParameter('empNumber', $filterParams->getEmpNumber());

@@ -147,7 +147,9 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   `meta.presenceSourceActive` is false and both pages show a banner. The list is current-only (not dated);
   changes are in the settings history.
 - WFO data of a purged employee is destroyed and included in the GDPR access export
-  (`orangehrmMaintenancePlugin/config/gdpr_*_employee_strategy`); user FKs become NULL.
+  (`orangehrmMaintenancePlugin/config/gdpr_*_employee_strategy`); user FKs become NULL. The purge loads the
+  employee's attachments with their contents (the LONGBLOBs) into memory, so an employee with many large files
+  needs PHP memory to match.
 
 ## Evaluation
 
@@ -256,6 +258,8 @@ Files on an exception, tables `ohrm_wfo_attachment` (content in a LONGBLOB, like
 - Read at `/wfo/attachments/{id}` (owner, `WfoHr`, `WfoViewer`; anyone else gets 404). PDFs always download;
   PNG/JPEG show inline with `?view=1`. Every read writes one `ohrm_wfo_attachment_access` row (`VIEW` or
   `DOWNLOAD`) in the same transaction.
+- The exception is saved, and WFO HR emailed, before the files are uploaded (one request each after it). HR may
+  open the request before every file is there; the apply page tells the employee to upload right away.
 
 ## Apply for Exception
 
@@ -299,6 +303,10 @@ Seeded in `ohrm_email` (+ processor `OrangeHRM\Wfo\Mail\WfoMailProcessor`, en_US
 | `wfo.exception.submitted` | WFO HR (with a work email, not the actor) | An exception is submitted |
 | `wfo.exception.decided` | The employee | HR decides or cancels |
 | `wfo.makeup.reminder` | The employee | A final open miss's window ends within 3 days |
+
+The submitted email is queued when the exception is saved, before its attachments are uploaded, so it can
+reach HR before the uploads finish. Terminated employees get no decided email and no reminder. The nightly
+command ends in FAILURE when the reminders or the queue flush failed (logged; the next night retries).
 
 Reminders are sent by the nightly `orangehrm:wfo:evaluate` command, after the evaluation, at least once per miss:
 `ohrm_wfo_reminder` records the miss in the same transaction as the queued email, so a failed queue is retried
@@ -447,7 +455,32 @@ these, restore the code first, then:
 ```sql
 DROP TABLE IF EXISTS ohrm_wfo_attachment_access, ohrm_wfo_attachment, ohrm_wfo_exception, ohrm_wfo_reminder;
 DELETE FROM ohrm_wfo_history WHERE entity = 'exception';
+
+-- Step 3 menu items, then the screens' permissions and the screens
+DELETE mi FROM ohrm_menu_item mi JOIN ohrm_screen s ON s.id = mi.screen_id
+  WHERE s.action_url IN ('applyException', 'viewRequests', 'complianceReport');
+DELETE urs FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id
+  WHERE s.action_url IN ('applyException', 'viewRequests', 'complianceReport');
+DELETE FROM ohrm_screen WHERE action_url IN ('applyException', 'viewRequests', 'complianceReport');
+
+-- Step 3 data groups and their permissions
+DELETE urdg FROM ohrm_user_role_data_group urdg JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id
+  WHERE dg.name IN ('apiv2_wfo_my_exceptions', 'apiv2_wfo_my_exception_attachments', 'apiv2_wfo_exceptions',
+    'apiv2_wfo_exception_attachments', 'apiv2_wfo_history', 'apiv2_wfo_reports_compliance',
+    'apiv2_wfo_reports_compliance_days');
+DELETE ap FROM ohrm_api_permission ap JOIN ohrm_data_group dg ON dg.id = ap.data_group_id
+  WHERE dg.name IN ('apiv2_wfo_my_exceptions', 'apiv2_wfo_my_exception_attachments', 'apiv2_wfo_exceptions',
+    'apiv2_wfo_exception_attachments', 'apiv2_wfo_history', 'apiv2_wfo_reports_compliance',
+    'apiv2_wfo_reports_compliance_days');
+DELETE FROM ohrm_data_group
+  WHERE name IN ('apiv2_wfo_my_exceptions', 'apiv2_wfo_my_exception_attachments', 'apiv2_wfo_exceptions',
+    'apiv2_wfo_exception_attachments', 'apiv2_wfo_history', 'apiv2_wfo_reports_compliance',
+    'apiv2_wfo_reports_compliance_days');
 ```
+
+Then `php bin/console cache:clear`. Rehearsed on 2026-12-17 on a local scratch database after
+`orangehrm:wfo:schema`, inside a transaction that was then rolled back: it removed the 3 menu items, the 3 screens
+with their 5 role rows and the 7 data groups with their 7 API permissions and 13 role rows, and nothing else.
 
 The seeded email rows stay behind after a table rollback; remove them (templates and processors first, FK order):
 

@@ -64,6 +64,8 @@ const mockLangStrings: {[key: string]: string} = {
   'wfo.reason': 'Reason',
   'wfo.makeup_date': 'Make-up Date',
   'wfo.attachments_hint': 'Up to {count} files: PDF, PNG or JPEG',
+  'wfo.hr_told_on_submit':
+    'HR is told when you submit; upload attachments right away.',
   'wfo.application_saved_upload_remaining':
     'The application is saved. Submit again to upload the remaining files.',
   'general.date': 'Date',
@@ -386,6 +388,9 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
   test('attachments: PDF, PNG or JPEG within the size limit, at most 5, removable', async () => {
     const wrapper = await mountPage();
     expect(wrapper.text()).toContain('Up to 5 files: PDF, PNG or JPEG');
+    expect(wrapper.text()).toContain(
+      'HR is told when you submit; upload attachments right away.',
+    );
 
     await addFile(wrapper, {...PDF, name: 'run.html', type: 'text/html'});
     expect(

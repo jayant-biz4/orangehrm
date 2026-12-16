@@ -103,6 +103,7 @@ class WfoExceptionMailTest extends KernelTestCase
     {
         $connection = $this->getEntityManager()->getConnection();
         EvaluationServiceTest::cleanUp($connection);
+        self::unterminate($connection);
         self::unconfigureMail($connection);
         TestDataService::truncateSpecificTables([
             WfoException::class,
@@ -140,6 +141,32 @@ class WfoExceptionMailTest extends KernelTestCase
     {
         ServiceContainer::getContainer()->set(Services::CONFIG_SERVICE, new ConfigService());
         ServiceContainer::getContainer()->set(Services::CACHE, MockCacheService::getCache());
+    }
+
+    /**
+     * The employee left on Sun 2027-01-10; unterminate() undoes it
+     */
+    public static function terminate(KernelTestCase $test, int $empNumber): void
+    {
+        $connection = $test->getEntityManager()->getConnection();
+        $connection->executeStatement('INSERT IGNORE INTO ohrm_emp_termination_reason (id, name) VALUES (1, \'Other\')');
+        $connection->insert('ohrm_emp_termination', [
+            'emp_number' => $empNumber,
+            'reason_id' => 1,
+            'termination_date' => '2027-01-10',
+        ]);
+        $connection->update(
+            'hs_hr_employee',
+            ['termination_id' => $connection->lastInsertId()],
+            ['emp_number' => $empNumber]
+        );
+        $test->getEntityManager()->clear();
+    }
+
+    public static function unterminate(Connection $connection): void
+    {
+        $connection->executeStatement('UPDATE hs_hr_employee SET termination_id = NULL');
+        $connection->executeStatement('DELETE FROM ohrm_emp_termination');
     }
 
     public static function unconfigureMail(Connection $connection): void
@@ -277,6 +304,17 @@ class WfoExceptionMailTest extends KernelTestCase
         $this->assertSame(['cid@example.com'], $mails[0]['to']);
         $this->assertStringContainsString('Cancelled', $mails[0]['subject']);
         $this->assertStringContainsString('Posted to a client', $mails[0]['body']);
+    }
+
+    public function testNoDecisionMailToATerminatedEmployee(): void
+    {
+        $exception = $this->apply();
+        $this->clearQueue();
+        self::terminate($this, self::EMPLOYEE);
+        $this->actAs(self::HR);
+        (new ExceptionService())->decide($exception->getId(), WfoException::STATUS_REJECTED, 'No', null);
+
+        $this->assertSame([], self::queued($this));
     }
 
     public function testNoMailConfiguredQueuesNothing(): void

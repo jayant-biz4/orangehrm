@@ -106,6 +106,9 @@
                 {{ $t('wfo.attachments_hint', {count: maxFiles}) }}
                 {{ $t('general.accepts_up_to_n_mb', {count: maxFileSizeMb}) }}
               </oxd-text>
+              <oxd-text tag="p" class="wfo-hint wfo-hr-told">
+                {{ $t('wfo.hr_told_on_submit') }}
+              </oxd-text>
               <div v-for="(item, index) in files" :key="index" class="wfo-file">
                 <oxd-text tag="span">{{ item.name }}</oxd-text>
                 <oxd-icon-button name="trash" @click="removeFile(index)" />

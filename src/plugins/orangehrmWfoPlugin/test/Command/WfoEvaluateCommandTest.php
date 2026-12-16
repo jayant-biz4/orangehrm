@@ -19,11 +19,14 @@
 
 namespace OrangeHRM\Tests\Wfo\Command;
 
+use Doctrine\ORM\EntityManager;
 use OrangeHRM\Core\Service\EmailQueueService;
+use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Wfo\Service\EvaluationServiceTest;
 use OrangeHRM\Wfo\Command\WfoEvaluateCommand;
 use OrangeHRM\Wfo\Service\WfoReminderService;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -41,9 +44,28 @@ class WfoEvaluateCommandTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        self::reopenEntityManager();
         $this->setWfoModuleStatus(0);
         EvaluationServiceTest::cleanUp($this->getEntityManager()->getConnection());
         parent::tearDown();
+    }
+
+    /**
+     * A test that closed the shared EntityManager puts an open one in its place
+     */
+    public static function reopenEntityManager(): void
+    {
+        $entityManager = Doctrine::getEntityManager();
+        if ($entityManager->isOpen()) {
+            return;
+        }
+        $property = new ReflectionProperty(Doctrine::class, 'entityManager');
+        $property->setAccessible(true);
+        $property->setValue(null, EntityManager::create(
+            $entityManager->getConnection(),
+            $entityManager->getConfiguration(),
+            $entityManager->getEventManager()
+        ));
     }
 
     private function setWfoModuleStatus(int $status): void
@@ -132,8 +154,44 @@ class WfoEvaluateCommandTest extends KernelTestCase
         $command->setEmailQueueService($queueService);
         $tester = new CommandTester($command);
 
-        $this->assertSame(0, $tester->execute([]));
+        $this->assertSame(1, $tester->execute([]));
         $this->assertStringContainsString('Make-up reminders failed: database gone', $tester->getDisplay());
+    }
+
+    public function testFailedFlushFailsTheRun(): void
+    {
+        $this->setWfoModuleStatus(1);
+        $reminderService = $this->getMockBuilder(WfoReminderService::class)->onlyMethods(['sendReminders'])->getMock();
+        $reminderService->method('sendReminders')->willReturn(0);
+        $queueService = $this->getMockBuilder(EmailQueueService::class)->onlyMethods(['sendAllPendingMails'])->getMock();
+        $queueService->expects($this->once())->method('sendAllPendingMails')
+            ->willThrowException(new RuntimeException('smtp down'));
+        $command = new WfoEvaluateCommand();
+        $command->setWfoReminderService($reminderService);
+        $command->setEmailQueueService($queueService);
+        $tester = new CommandTester($command);
+
+        $this->assertSame(1, $tester->execute([]));
+        $this->assertStringContainsString('Sending the email queue failed: smtp down', $tester->getDisplay());
+    }
+
+    public function testClosedEntityManagerSkipsTheFlush(): void
+    {
+        $this->setWfoModuleStatus(1);
+        $reminderService = $this->getMockBuilder(WfoReminderService::class)->onlyMethods(['sendReminders'])->getMock();
+        $reminderService->method('sendReminders')->willReturnCallback(function () {
+            Doctrine::getEntityManager()->close();
+            throw new RuntimeException('flush failed');
+        });
+        $queueService = $this->getMockBuilder(EmailQueueService::class)->onlyMethods(['sendAllPendingMails'])->getMock();
+        $queueService->expects($this->never())->method('sendAllPendingMails');
+        $command = new WfoEvaluateCommand();
+        $command->setWfoReminderService($reminderService);
+        $command->setEmailQueueService($queueService);
+        $tester = new CommandTester($command);
+
+        $this->assertSame(1, $tester->execute([]));
+        $this->assertStringContainsString('email queue was not sent', $tester->getDisplay());
     }
 
     public function testOneEmployee(): void

@@ -30,6 +30,7 @@ let mockSummaryFails: boolean;
 let mockApplications: any[];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mockAttachments: {[id: string]: any[]};
+let mockAttachmentsFail: boolean;
 const mockUpdate = jest.fn();
 
 // The date composable needs the layout's date format and the oxd library; dates stay as the API sends them
@@ -55,6 +56,7 @@ jest.mock('@/core/util/services/api.service', () => ({
         /^\/api\/v2\/wfo\/my\/exceptions\/(\d+)\/attachments$/,
       );
       if (attachments) {
+        if (mockAttachmentsFail) return Promise.reject(new Error('500'));
         return Promise.resolve({
           data: {data: mockAttachments[attachments[1]] ?? []},
         });
@@ -207,6 +209,7 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     mockSummaryFails = false;
     mockApplications = [];
     mockAttachments = {};
+    mockAttachmentsFail = false;
     mockUpdate.mockReset().mockResolvedValue({data: {data: {}}});
   });
 
@@ -587,6 +590,24 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     });
     expect(wrapper.findAll('.wfo-application')).toHaveLength(1);
     expect(wrapper.find('button.wfo-cancel').exists()).toBe(false);
+  });
+
+  test('attachments failing to load: no links, no unhandled rejection', async () => {
+    const unhandled = jest.fn();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const nodeProcess = (globalThis as any).process;
+    nodeProcess.on('unhandledRejection', unhandled);
+    mockApplications = [application({id: 7})];
+    mockAttachmentsFail = true;
+    try {
+      const wrapper = await mountPage({});
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(wrapper.findAll('.wfo-application')).toHaveLength(1);
+      expect(wrapper.find('.wfo-application a').exists()).toBe(false);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      nodeProcess.off('unhandledRejection', unhandled);
+    }
   });
 
   test('no applications yet', async () => {

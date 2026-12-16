@@ -144,9 +144,9 @@ const ButtonStub = {
 };
 const slot = {template: '<div><slot /></div>'};
 
-const mountPage = async (isHr: boolean) => {
+const mountPage = async (isHr: boolean, authEmpNumber: number | null = 6) => {
   const wrapper = mount(Requests, {
-    props: {isHr},
+    props: {isHr, authEmpNumber},
     global: {
       mocks: {
         $t: mockT,
@@ -287,6 +287,47 @@ describe('orangehrmWfoPlugin/pages/Requests.vue', () => {
     ['.wfo-approve-makeup', '.wfo-approve-waived', '.wfo-reject'].forEach(
       (selector) => expect(wrapper.find(selector).exists()).toBe(false),
     );
+  });
+
+  test('HR sees no action buttons on their own exception', async () => {
+    const wrapper = await mountPage(true, 3);
+    await open(wrapper, 0);
+    [
+      '.wfo-approve-makeup',
+      '.wfo-approve-waived',
+      '.wfo-reject',
+      '.wfo-cancel-exception',
+    ].forEach((selector) =>
+      expect(wrapper.find(selector).exists()).toBe(false),
+    );
+    await wrapper.find('.dialog button').trigger('click');
+    await flushPromises();
+    // Someone else's approved one can still be cancelled
+    await open(wrapper, 1);
+    expect(wrapper.find('.wfo-cancel-exception').exists()).toBe(true);
+  });
+
+  test('attachments failing to load: an empty list, no unhandled rejection', async () => {
+    const unhandled = jest.fn();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const nodeProcess = (globalThis as any).process;
+    nodeProcess.on('unhandledRejection', unhandled);
+    const defaultGetAll = mockGetAll.getMockImplementation();
+    mockGetAll.mockImplementation((path: string, params: object) =>
+      path === '/api/v2/wfo/exceptions/1/attachments'
+        ? Promise.reject(new Error('500'))
+        : defaultGetAll?.(path, params),
+    );
+    try {
+      const wrapper = await mountPage(false);
+      await open(wrapper, 0);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(wrapper.find('.wfo-attachment-link').exists()).toBe(false);
+      expect(wrapper.find('.wfo-history').text()).toContain('Ann Lee');
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      nodeProcess.off('unhandledRejection', unhandled);
+    }
   });
 
   test('HR approves as make-up with a changed make-up date', async () => {

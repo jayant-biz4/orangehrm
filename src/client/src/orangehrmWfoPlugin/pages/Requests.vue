@@ -146,6 +146,7 @@
       v-if="selected"
       :exception="selected"
       :is-hr="isHr"
+      :auth-emp-number="authEmpNumber"
       @close="selected = null"
       @saved="onSaved"
     />
@@ -186,6 +187,10 @@ export default {
     isHr: {
       type: Boolean,
       default: false,
+    },
+    authEmpNumber: {
+      type: Number,
+      default: null,
     },
   },
 

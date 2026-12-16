@@ -664,6 +664,9 @@ langStrings:
     value: 'Up to {count} files: PDF, PNG or JPEG'
     unitId: attachments_hint
   -
+    value: 'HR is told when you submit; upload attachments right away.'
+    unitId: hr_told_on_submit
+  -
     value: 'The application is saved. Submit again to upload the remaining files.'
     unitId: application_saved_upload_remaining
   -

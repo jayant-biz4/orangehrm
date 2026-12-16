@@ -34,7 +34,7 @@ use OrangeHRM\Wfo\Dao\WfoRoleRuleDao;
  * Fork patch (WFO)
  * Recipients and template values of the WFO emails (technical spec §10, plan ruling 5):
  * - `hr`: the HR role rules expanded to employees with a work email, each once, without the person who acted;
- * - `employee`: the employee the request or miss belongs to, when they have a work email.
+ * - `employee`: the employee the request or miss belongs to, when they have a work email and are not terminated.
  * Links are absolute only when `instance.base_url` is set; the templates say where to go otherwise.
  */
 class WfoMailProcessor implements MailProcessor
@@ -79,7 +79,11 @@ class WfoMailProcessor implements MailProcessor
                 );
                 break;
             case self::RECIPIENT_EMPLOYEE:
-                $employees = (string)$event->getEmployee()->getWorkEmail() === '' ? [] : [$event->getEmployee()];
+                $employee = $event->getEmployee();
+                // nothing to a past employee
+                $employees = (string)$employee->getWorkEmail() === '' || $employee->getEmployeeTerminationRecord() !== null
+                    ? []
+                    : [$employee];
                 break;
             default:
                 $employees = [];

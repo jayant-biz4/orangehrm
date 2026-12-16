@@ -20,6 +20,7 @@
 namespace OrangeHRM\Tests\Wfo\Service;
 
 use DateTime;
+use Doctrine\Persistence\Proxy;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
@@ -27,6 +28,7 @@ use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Wfo\Dto\WfoExceptionSearchFilterParams;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\EvaluationService;
 use OrangeHRM\Wfo\Service\ExceptionService;
@@ -45,6 +47,8 @@ class ExceptionServiceTest extends KernelTestCase
     private const HR = 6;
     private const EMPLOYEE = 3;
 
+    private ?int $createdRoleId = null;
+
     protected function setUp(): void
     {
         $connection = $this->getEntityManager()->getConnection();
@@ -61,6 +65,10 @@ class ExceptionServiceTest extends KernelTestCase
         $connection->executeStatement("DELETE FROM ohrm_wfo_setting WHERE name = 'allow_makeup_before'");
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.exception_backdate_days'");
         TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class]);
+        $connection->executeStatement('DELETE FROM ohrm_user WHERE id = 60');
+        if ($this->createdRoleId !== null) {
+            $connection->delete('ohrm_user_role', ['id' => $this->createdRoleId]);
+        }
         parent::tearDown();
     }
 
@@ -543,6 +551,87 @@ class ExceptionServiceTest extends KernelTestCase
             'makeupDate',
             ExceptionService::MAKEUP_NOT_WORK_DAY_MESSAGE
         );
+    }
+
+    /**
+     * From Wed 2027-01-13 employee 3's schedule is Tue+Fri (no longer Thu), and the employee is evaluated again
+     */
+    private function moveThursdayToFriday(): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_schedule', [
+            'emp_number' => self::EMPLOYEE,
+            'effective_from' => '2027-01-13',
+            'weekdays' => 18,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        (new EvaluationService())->evaluate([self::EMPLOYEE]);
+    }
+
+    public function testApprovalRevalidatesTheNamedMakeupDate(): void
+    {
+        $exception = $this->apply('2027-01-07', '2027-01-15');
+        $this->moveThursdayToFriday();
+        $this->actAs(self::HR);
+        $this->assertInvalid(
+            fn () => $this->decide($exception->getId(), WfoException::STATUS_APPROVED_MAKEUP),
+            'makeupDate',
+            ExceptionService::MAKEUP_EXPECTED_MESSAGE
+        );
+    }
+
+    public function testApprovalOfADayNoLongerExpectedIsRefused(): void
+    {
+        $exception = $this->apply('2027-01-14');
+        $this->moveThursdayToFriday();
+        $this->actAs(self::HR);
+        $this->assertInvalid(
+            fn () => $this->decide($exception->getId(), WfoException::STATUS_APPROVED_WAIVED),
+            'date',
+            ExceptionService::NOT_EXPECTED_MESSAGE
+        );
+        $this->assertSame(
+            WfoException::STATUS_REJECTED,
+            $this->decide($exception->getId(), WfoException::STATUS_REJECTED, 'No')->getStatus()
+        );
+    }
+
+    public function testApprovalKeepsAMakeupDateThatBecameAHoliday(): void
+    {
+        $exception = $this->apply('2027-01-07', '2027-01-08');
+        $this->loadLeaveAndHoliday();
+        $this->actAs(self::HR);
+        $approved = $this->decide($exception->getId(), WfoException::STATUS_APPROVED_MAKEUP);
+        $this->assertSame('2027-01-08', $approved->getMakeupDate()->format('Y-m-d'));
+    }
+
+    public function testListFetchesTheDeciderWithTheExceptions(): void
+    {
+        $exception = $this->apply('2027-01-07');
+        $this->actAs(self::HR);
+        $this->decide($exception->getId(), WfoException::STATUS_APPROVED_WAIVED);
+        // the mocked auth user has no user id: the decider is a user of employee 6
+        $connection = $this->getEntityManager()->getConnection();
+        $roleId = $connection->fetchOne("SELECT id FROM ohrm_user_role WHERE name = 'ESS'");
+        if ($roleId === false) {
+            $connection->insert('ohrm_user_role', ['name' => 'ESS', 'display_name' => 'ESS', 'is_assignable' => 1, 'is_predefined' => 1]);
+            $roleId = $this->createdRoleId = (int)$connection->lastInsertId();
+        }
+        $connection->insert('ohrm_user', ['id' => 60, 'user_role_id' => $roleId, 'emp_number' => self::HR, 'user_name' => 'wfo-hr']);
+        $connection->update('ohrm_wfo_exception', ['decided_by' => 60], ['id' => $exception->getId()]);
+        $this->getEntityManager()->clear();
+
+        $filterParams = new WfoExceptionSearchFilterParams();
+        $list = (new ExceptionService())->getExceptions($filterParams);
+        $this->assertCount(1, $list);
+        $user = $list[0]->getDecidedBy();
+        $this->assertFalse($user instanceof Proxy && !$user->__isInitialized(), 'decidedBy is fetched with the list');
+        $employee = $user->getEmployee();
+        $this->assertFalse(
+            $employee instanceof Proxy && !$employee->__isInitialized(),
+            'decidedBy.employee is fetched with the list'
+        );
+        $this->assertSame(self::HR, $employee->getEmpNumber());
+        $this->assertSame(1, (new ExceptionService())->getExceptionCount($filterParams));
     }
 
     public function testStatusTransitions(): void

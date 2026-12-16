@@ -406,12 +406,16 @@ class ExceptionService
                 throw $this->invalidParam('status', self::TRANSITION_MESSAGE);
             }
             $old = $this->getSnapshot($exception);
-            if ($makeupDate !== null
-                && $makeupDate->format('Y-m-d') !== $exception->getMakeupDate()?->format('Y-m-d')) {
-                $this->validateMakeupDate($empNumber, $exception->getDate(), $makeupDate, $exception->getId());
-                $exception->setMakeupDate($makeupDate);
-            } elseif ($decision === WfoException::STATUS_APPROVED_MAKEUP && $exception->getMakeupDate() !== null) {
-                $this->assertEarlierMakeupIsAhead($exception->getDate(), $exception->getMakeupDate());
+            // the schedule may have changed since the apply: an approval checks the day again
+            if ($decision !== WfoException::STATUS_REJECTED
+                && !$this->isExpectedDay($empNumber, $exception->getDate()->format('Y-m-d'))) {
+                throw $this->invalidParam('date', self::NOT_EXPECTED_MESSAGE);
+            }
+            $named = $makeupDate ?? $exception->getMakeupDate();
+            if ($decision === WfoException::STATUS_APPROVED_MAKEUP && $named !== null) {
+                // FR-7.9: a make-up date that became a holiday or full-day leave falls back, so those don't refuse
+                $this->validateMakeupDate($empNumber, $exception->getDate(), $named, $exception->getId(), true);
+                $exception->setMakeupDate($named);
             }
             if ($decision === WfoException::STATUS_APPROVED_WAIVED) {
                 // a waived day needs no make-up: the named date is released
@@ -493,14 +497,16 @@ class ExceptionService
     /**
      * Ruling 2: a work day, after the date (or before it when `allow_makeup_before` was on on the date), not an
      * expected day, no full holiday, no full-day leave, inside the miss's window, and named by no other active
-     * exception of the employee (S23)
+     * exception of the employee (S23). On a decision ($onDecide) a holiday or full-day leave does not refuse it: the
+     * make-up falls back (FR-7.9)
      * @throws InvalidParamException
      */
     private function validateMakeupDate(
         int $empNumber,
         DateTimeInterface $date,
         DateTimeInterface $makeupDate,
-        ?int $excludeId
+        ?int $excludeId,
+        bool $onDecide = false
     ): void {
         $day = $date->format('Y-m-d');
         $makeup = $makeupDate->format('Y-m-d');
@@ -519,13 +525,15 @@ class ExceptionService
         if ($this->isExpectedDay($empNumber, $makeup)) {
             throw $this->invalidParam('makeupDate', self::MAKEUP_EXPECTED_MESSAGE);
         }
-        $locationId = $inputDao->getEmployeeFacts([$empNumber])[$empNumber]['locationId'] ?? null;
-        $holiday = $inputDao->getHolidays($locationId, $makeup, $makeup)[$makeup] ?? null;
-        if ($holiday === WorkWeek::WORKWEEK_LENGTH_FULL_DAY) {
-            throw $this->invalidParam('makeupDate', self::MAKEUP_HOLIDAY_MESSAGE);
-        }
-        if (($inputDao->getLeave([$empNumber], $makeup, $makeup)[$empNumber][$makeup] ?? null) === EmployeeInputs::LEAVE_FULL) {
-            throw $this->invalidParam('makeupDate', self::MAKEUP_LEAVE_MESSAGE);
+        if (!$onDecide) {
+            $locationId = $inputDao->getEmployeeFacts([$empNumber])[$empNumber]['locationId'] ?? null;
+            $holiday = $inputDao->getHolidays($locationId, $makeup, $makeup)[$makeup] ?? null;
+            if ($holiday === WorkWeek::WORKWEEK_LENGTH_FULL_DAY) {
+                throw $this->invalidParam('makeupDate', self::MAKEUP_HOLIDAY_MESSAGE);
+            }
+            if (($inputDao->getLeave([$empNumber], $makeup, $makeup)[$empNumber][$makeup] ?? null) === EmployeeInputs::LEAVE_FULL) {
+                throw $this->invalidParam('makeupDate', self::MAKEUP_LEAVE_MESSAGE);
+            }
         }
         // The window runs forward from the miss; a day before it is allowed by the setting alone
         if (!$before) {

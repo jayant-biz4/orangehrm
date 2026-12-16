@@ -194,6 +194,11 @@ export default {
       type: Boolean,
       default: false,
     },
+    // The logged-in user's employee: WFO HR does not act on their own exception (T-R25)
+    authEmpNumber: {
+      type: Number,
+      default: null,
+    },
   },
   emits: ['close', 'saved'],
 
@@ -220,11 +225,16 @@ export default {
       const {firstName, lastName} = this.exception.employee;
       return `${firstName} ${lastName}`;
     },
+    canAct() {
+      return (
+        this.isHr && this.exception.employee.empNumber !== this.authEmpNumber
+      );
+    },
     canDecide() {
-      return this.isHr && this.exception.status === 'PENDING';
+      return this.canAct && this.exception.status === 'PENDING';
     },
     canCancel() {
-      return this.isHr && APPROVED.includes(this.exception.status);
+      return this.canAct && APPROVED.includes(this.exception.status);
     },
   },
 
@@ -236,6 +246,10 @@ export default {
       .getAll()
       .then(({data}) => {
         this.attachments = data.data;
+      })
+      .catch(() => {
+        // The API service shows the error toast
+        this.attachments = [];
       });
   },
 

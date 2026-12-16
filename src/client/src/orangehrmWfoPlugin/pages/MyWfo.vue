@@ -429,6 +429,10 @@ export default {
           .getAll()
           .then(({data}) => {
             this.attachments[row.id] = data.data;
+          })
+          .catch(() => {
+            // The API service shows the error toast
+            this.attachments[row.id] = [];
           });
       });
     },

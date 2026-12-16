@@ -23,8 +23,11 @@ use OrangeHRM\Entity\Mail;
 use OrangeHRM\Entity\WfoReminder;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
+use OrangeHRM\Tests\Wfo\Command\WfoEvaluateCommandTest;
 use OrangeHRM\Tests\Wfo\Mail\WfoExceptionMailTest;
+use OrangeHRM\Wfo\Mail\WfoMailer;
 use OrangeHRM\Wfo\Service\WfoReminderService;
+use RuntimeException;
 
 /**
  * Make-up reminders (FR-10.3, plan ruling 5). Fixture WfoEvaluation.yaml for the employees; the day rows are
@@ -69,8 +72,10 @@ class WfoReminderServiceTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        WfoEvaluateCommandTest::reopenEntityManager();
         $connection = $this->getEntityManager()->getConnection();
         EvaluationServiceTest::cleanUp($connection);
+        WfoExceptionMailTest::unterminate($connection);
         WfoExceptionMailTest::unconfigureMail($connection);
         TestDataService::truncateSpecificTables([WfoReminder::class, Mail::class]);
         parent::tearDown();
@@ -128,6 +133,31 @@ class WfoReminderServiceTest extends KernelTestCase
 
         $this->assertEquals([[5, '2027-01-07']], $this->reminders());
         $this->assertSame([['esha@example.com']], array_column(WfoExceptionMailTest::queued($this), 'to'));
+    }
+
+    public function testTerminatedEmployeeIsNotReminded(): void
+    {
+        WfoExceptionMailTest::terminate($this, 1);
+
+        $this->assertSame(1, (new WfoReminderService())->sendReminders());
+
+        $this->assertEquals([[5, '2027-01-07']], $this->reminders());
+        $this->assertSame([['esha@example.com']], array_column(WfoExceptionMailTest::queued($this), 'to'));
+    }
+
+    public function testClosedEntityManagerStopsTheRun(): void
+    {
+        $mailer = $this->getMockBuilder(WfoMailer::class)->onlyMethods(['queueMakeupReminder'])->getMock();
+        $mailer->expects($this->once())->method('queueMakeupReminder')->willReturnCallback(function () {
+            // as a failed flush does
+            $this->getEntityManager()->close();
+            return false;
+        });
+        $service = $this->getMockBuilder(WfoReminderService::class)->onlyMethods(['getWfoMailer'])->getMock();
+        $service->method('getWfoMailer')->willReturn($mailer);
+
+        $this->expectException(RuntimeException::class);
+        $service->sendReminders();
     }
 
     public function testNoMailConfiguredSendsAndRecordsNothing(): void
