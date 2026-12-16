@@ -126,3 +126,21 @@ History entity `assignment_rule`. `AssignmentRuleService::getPolicyFor(int $empN
 ### Task 6: Docs
 
 - [ ] `docs/fork-wfo.md` (rules, migration of defaults, apply, rollback). Spec §4.1/§6/FR-2.9 notes. Commit `docs(wfo): assignment rules`.
+
+### Task 7: Rules move to Bulk Assignments; job titles filtered by sub-unit (user feedback, 2026-12-16)
+
+The user tested the deploy and decided:
+- The rules section moves from Admin › Configuration › WFO Policies to WFO › Bulk Assignments. WFO Policies is for policies only. The "Everyone else" (default policy) row moves with the rules.
+- Both Admin and WfoHr may edit rules and the default policy. Bulk Assignments stays a WfoHr-only page, and that is fine.
+- In the rule dialog, once sub-units are chosen, the job-title list shows only titles mapped to those sub-units (`ohrm_job_title_subunit`, fork "job titles by sub-unit"), with `include_children` respected. With no sub-unit chosen, all titles are listed. Ids already on the rule stay selectable.
+
+**Files:**
+- Modify: `installer/Migration/Fork/Wfo/permission/api.yaml` + SchemaUpdate:
+  - `apiv2_wfo_assignment_rules` → Admin and WfoHr CRUD;
+  - the default-policy API data group → also WfoHr read/update.
+  Re-running must grant this on installed systems too.
+- Modify: `client/src/orangehrmWfoPlugin/pages/Policies.vue` (remove the rules section and the default-policy row/editor if they now live with the rules), `pages/BulkAssignments.vue` (rules section with the Everyone-else row, next to Apply Rules…), `components/AssignmentRuleList.vue`, `components/AssignmentRuleDialog.vue` (job-title options filtered by the chosen sub-units).
+- The sub-unit → job title source: reuse the existing job-title/sub-unit API if one serves "titles for sub-units" (check `orangehrmAdminPlugin` for the job-title-subunit fork's endpoint). Otherwise add `GET /api/v2/wfo/lookups/...` (WfoLookupAPI pattern) returning job titles mapped to given sub-unit ids, descendants included when asked.
+- Tests: SchemaUpdateTest / WfoApiGateTest (WfoHr can CRUD rules and update the default policy; ESS 403), Jest for the dialog filtering and the moved sections, and the build commit.
+
+- [ ] RED → implement → eslint → Wfo suite → `yarn build`. Commits `feat(wfo): rules live under Bulk Assignments; job titles follow the sub-units`, `build: rebuild frontend for the rules move`.
