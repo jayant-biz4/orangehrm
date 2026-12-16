@@ -582,3 +582,30 @@ langStrings:
   -
     value: 'Details'
     unitId: details
+  -
+    value: 'Excused: holiday'
+    unitId: day_reason_holiday
+  -
+    value: 'Excused: leave'
+    unitId: day_reason_leave
+  -
+    value: 'Excused: home-town period'
+    unitId: day_reason_hometown
+  -
+    value: 'Excused: waived'
+    unitId: day_reason_waived
+  -
+    value: 'Excused: client posting'
+    unitId: day_reason_client_posting
+  -
+    value: 'No schedule set'
+    unitId: day_reason_no_schedule
+  -
+    value: 'Not employed'
+    unitId: day_reason_terminated
+  -
+    value: 'No office presence source'
+    unitId: day_reason_no_presence_source
+  -
+    value: 'No days yet'
+    unitId: no_days_yet

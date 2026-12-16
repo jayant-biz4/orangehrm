@@ -25,6 +25,9 @@
         {{ $t('wfo.my_wfo') }}
       </oxd-text>
       <oxd-divider />
+      <oxd-text v-if="loadFailed" tag="p" class="wfo-my-wfo-text">
+        {{ $t('general.unexpected_error') }}
+      </oxd-text>
       <template v-if="summary">
         <oxd-text v-if="!summary.started" tag="p" class="wfo-my-wfo-text">
           {{
@@ -105,7 +108,7 @@
             :key="period.periodStart"
             class="wfo-period-card"
           >
-            <oxd-text tag="p" class="wfo-period-card-title">
+            <oxd-text tag="h6" class="wfo-period-card-title">
               {{
                 $t('wfo.period_dates', {
                   from: formatApiDate(period.periodStart),
@@ -146,12 +149,13 @@
           {{ $t('wfo.upcoming_office_days') }}
         </oxd-text>
         <oxd-divider />
-        <oxd-text tag="p" class="wfo-my-wfo-text">
-          {{
-            summary.upcomingDays.length
-              ? summary.upcomingDays.map(formatApiDate).join(', ')
-              : $t('wfo.no_upcoming_office_days')
-          }}
+        <ul v-if="summary.upcomingDays.length" class="wfo-upcoming-days">
+          <li v-for="date in summary.upcomingDays" :key="date">
+            <oxd-text tag="span">{{ formatApiDate(date) }}</oxd-text>
+          </li>
+        </ul>
+        <oxd-text v-else tag="p" class="wfo-my-wfo-text">
+          {{ $t('wfo.no_upcoming_office_days') }}
         </oxd-text>
         <oxd-text tag="h6" class="orangehrm-main-title">
           {{ $t('wfo.open_makeups') }}
@@ -193,6 +197,13 @@
             :loading="isLoading"
             row-decorator="oxd-table-decorator-card"
           />
+          <oxd-text
+            v-if="!isLoading && !dayRows.length"
+            tag="p"
+            class="wfo-my-wfo-text"
+          >
+            {{ $t('wfo.no_days_yet') }}
+          </oxd-text>
         </div>
         <div class="orangehrm-bottom-container">
           <oxd-pagination
@@ -217,6 +228,7 @@ export default {
 
   setup() {
     const summary = ref(null);
+    const loadFailed = ref(false);
     const {formatApiDate} = useWfoDate();
     const http = new APIService(
       window.appGlobal.baseUrl,
@@ -237,15 +249,22 @@ export default {
         new APIService(window.appGlobal.baseUrl, '/api/v2/wfo/my/days'),
         {prefetch: false, toastNoRecords: false},
       );
-    http.getAll().then(({data}) => {
-      summary.value = data.data;
-      if (showResults.value) {
-        execQuery();
-      }
-    });
+    // The API service already shows the error toast; the page says so too
+    http
+      .getAll()
+      .then(({data}) => {
+        summary.value = data.data;
+        if (showResults.value) {
+          execQuery();
+        }
+      })
+      .catch(() => {
+        loadFailed.value = true;
+      });
 
     return {
       summary,
+      loadFailed,
       showResults,
       periods,
       formatApiDate,
@@ -306,7 +325,9 @@ export default {
           date: this.formatApiDate(day.windowEnd),
         });
       }
-      return '';
+      return day.statusReason
+        ? this.$t(`wfo.day_reason_${day.statusReason.toLowerCase()}`)
+        : '';
     },
   },
 };

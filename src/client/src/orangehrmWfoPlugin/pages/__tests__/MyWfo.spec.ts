@@ -25,6 +25,7 @@ let mockSummary: any;
 let mockDays: any[];
 let mockDaysTotal: number;
 const mockDaysParams: object[] = [];
+let mockSummaryFails: boolean;
 
 // The date composable needs the layout's date format and the oxd library; dates stay as the API sends them
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
@@ -41,7 +42,9 @@ jest.mock('@/core/util/services/api.service', () => ({
           data: {data: mockDays, meta: {total: mockDaysTotal}},
         });
       }
-      return Promise.resolve({data: {data: mockSummary}});
+      return mockSummaryFails
+        ? Promise.reject(new Error('500'))
+        : Promise.resolve({data: {data: mockSummary}});
     },
   })),
 }));
@@ -96,6 +99,11 @@ const langStrings: {[key: string]: string} = {
   'wfo.first_device_punch': 'First device punch',
   'wfo.last_device_punch': 'Last device punch',
   'wfo.details': 'Details',
+  'wfo.day_reason_holiday': 'Excused: holiday',
+  'wfo.day_reason_leave': 'Excused: leave',
+  'wfo.day_reason_no_presence_source': 'No office presence source',
+  'wfo.no_days_yet': 'No days yet',
+  'general.unexpected_error': 'Unexpected Error!',
   'general.date': 'Date',
   'general.status': 'Status',
 };
@@ -126,7 +134,10 @@ const mountPage = async (data: object) => {
     global: {
       mocks: {$t},
       stubs: {
-        'oxd-text': {template: '<div><slot /></div>'},
+        'oxd-text': {
+          props: ['tag'],
+          template: '<component :is="tag || \'div\'"><slot /></component>',
+        },
         'oxd-divider': true,
         'oxd-card-table': {
           props: ['items', 'headers'],
@@ -152,6 +163,7 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     mockDays = [];
     mockDaysTotal = 0;
     mockDaysParams.length = 0;
+    mockSummaryFails = false;
   });
 
   test('before go-live: shows the start date, no Other requests link', async () => {
@@ -282,7 +294,7 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     });
     const cards = wrapper.findAll('.wfo-period-card');
     expect(cards).toHaveLength(2);
-    expect(cards[0].text()).toContain('2026-12-14 – 2026-12-20');
+    expect(cards[0].find('h6').text()).toBe('2026-12-14 – 2026-12-20');
     expect(cards[0].text()).toContain('Period in progress');
     expect(cards[0].text()).toContain('Required office days: 3');
     expect(cards[0].text()).toContain('Days in office: 1');
@@ -304,7 +316,9 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
       upcomingDays: ['2026-12-17', '2026-12-22'],
     });
     expect(wrapper.text()).toContain('Upcoming Office Days');
-    expect(wrapper.text()).toContain('2026-12-17, 2026-12-22');
+    expect(
+      wrapper.findAll('.wfo-upcoming-days li').map((item) => item.text()),
+    ).toEqual(['2026-12-17', '2026-12-22']);
     expect(wrapper.text()).not.toContain('No expected office days');
   });
 
@@ -392,5 +406,58 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     mockDaysParams.forEach((params) =>
       expect(params).not.toHaveProperty('empNumber'),
     );
+  });
+
+  test('day list shows why a day was excused; a make-up detail wins', async () => {
+    const day = {
+      statusReason: null,
+      deviceIn: null,
+      deviceOut: null,
+      windowEnd: null,
+      makeupDay: null,
+      makeupFor: null,
+      final: true,
+    };
+    mockDays = [
+      {...day, date: '2026-12-15', status: 'EXCUSED', statusReason: 'LEAVE'},
+      {...day, date: '2026-12-14', status: 'EXCUSED', statusReason: 'HOLIDAY'},
+      {
+        ...day,
+        date: '2026-12-11',
+        status: 'NOT_EVALUATED',
+        statusReason: 'NO_PRESENCE_SOURCE',
+      },
+      {
+        ...day,
+        date: '2026-12-10',
+        status: 'MADE_UP',
+        statusReason: 'LEAVE',
+        makeupDay: '2026-12-16',
+      },
+    ];
+    mockDaysTotal = 4;
+    const wrapper = await mountPage({});
+    const details = wrapper
+      .findAll('.day')
+      .map((row) => row.text().split(' | ')[4]);
+    expect(details).toEqual([
+      'Excused: leave',
+      'Excused: holiday',
+      'No office presence source',
+      'Made up on 2026-12-16',
+    ]);
+    expect(wrapper.text()).not.toContain('No days yet');
+  });
+
+  test('day list empty state', async () => {
+    const wrapper = await mountPage({});
+    expect(wrapper.text()).toContain('No days yet');
+  });
+
+  test('summary failing to load: a message, not a blank page', async () => {
+    mockSummaryFails = true;
+    const wrapper = await mountPage({});
+    expect(wrapper.text()).toContain('Unexpected Error!');
+    expect(mockDaysParams).toHaveLength(0);
   });
 });
