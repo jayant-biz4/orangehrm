@@ -26,7 +26,21 @@
   >
     Punch in/out is not available on mobile phones. Please use a computer.
   </oxd-text>
-  <oxd-form v-else :loading="isLoading" @submit-valid="onSave">
+  <oxd-form v-else ref="formRef" :loading="isLoading" @submit-valid="onSave">
+    <!-- Fork patch (back-dated punch out) -->
+    <oxd-text
+      v-if="isBackDated"
+      tag="p"
+      role="status"
+      class="orangehrm-attendance-open-punch-in"
+    >
+      {{
+        $t('attendance.punch_in_still_open', {
+          date: previousAttendanceRecordDate,
+          time: previousAttendanceRecordTime,
+        })
+      }}
+    </oxd-text>
     <oxd-form-row>
       <oxd-grid :cols="4" class="orangehrm-full-width-grid">
         <template v-if="attendanceRecord.previousRecord">
@@ -73,7 +87,7 @@
             v-model="attendanceRecord.date"
             :label="$t('general.date')"
             :rules="rules.date"
-            :disabled="!isEditable"
+            :disabled="!canEditDateTime"
             required
           />
         </oxd-grid-item>
@@ -83,7 +97,7 @@
           <oxd-input-field
             v-model="attendanceRecord.time"
             :label="$t('general.time')"
-            :disabled="!isEditable"
+            :disabled="!canEditDateTime"
             :rules="rules.time"
             type="time"
             :placeholder="$t('attendance.hh_mm')"
@@ -209,13 +223,21 @@ export default {
         date: [
           required,
           validDateFormat(this.userDateFormat),
+          this.validateBackDatedPunchOut,
           promiseDebounce(this.validateDate, 500),
         ],
-        time: [required, promiseDebounce(this.validateDate, 500)],
+        time: [
+          required,
+          this.validateBackDatedPunchOut,
+          promiseDebounce(this.validateDate, 500),
+        ],
         note: [shouldNotExceedCharLength(250)],
       },
       previousRecordTimezone: null,
       previousRecordSource: null,
+      // Fork patch (back-dated punch out): today in the browser's timezone, by the server clock
+      today: null,
+      clockOffset: 0,
       // Fork patch: decided once on load. Uses the physical screen and input type, which a
       // phone browser's "Desktop site" mode does not change (it only widens the layout viewport).
       isPhoneBlocked:
@@ -227,7 +249,19 @@ export default {
   computed: {
     // Fork patch: date/time shown follows the server clock (punch now, time not editable)
     followsClock() {
-      return !this.date && !this.isEditable;
+      return !this.date && !this.canEditDateTime;
+    },
+    // Fork patch (back-dated punch out): own punch out of a punch in left open on an earlier day. The punch in's
+    // date is where it was punched in, today is where the punch out is sent from (the browser).
+    isBackDated() {
+      const previous = this.attendanceRecord.previousRecord;
+      if (this.employeeId || !this.attendanceRecordId || !previous) {
+        return false;
+      }
+      return !!this.today && previous.userDate < this.today;
+    },
+    canEditDateTime() {
+      return this.isEditable || this.isBackDated;
     },
     previousAttendanceRecordDate() {
       if (!this.attendanceRecord?.previousRecord) return null;
@@ -248,6 +282,15 @@ export default {
       );
     },
   },
+  watch: {
+    // Fork patch (back-dated punch out): the rule on each field reads the other one
+    'attendanceRecord.date'() {
+      this.revalidateField(this.$t('general.time'), this.attendanceRecord.time);
+    },
+    'attendanceRecord.time'() {
+      this.revalidateField(this.$t('general.date'), this.attendanceRecord.date);
+    },
+  },
   beforeMount() {
     if (this.isPhoneBlocked) return;
     this.isLoading = true;
@@ -265,8 +308,12 @@ export default {
     // fetch and set attendance record on initial load
     // Fork patch: no per-minute polling of the server time (it also re-ran the overlap check);
     // the time is refreshed when the tab is shown again and just before saving instead
-    this.setCurrentDateTime()
-      .then(() => {
+    // Fork patch (back-dated punch out): date and time are filled in once the open punch in is known. Changing the
+    // time to empty after showing the clock's would run the enabled field's Required rule on load.
+    let currentDate = null;
+    this.setCurrentDateTime(false)
+      .then((now) => {
+        currentDate = now;
         let url = '/api/v2/attendance/records/latest';
         if (this.employeeId) {
           url = `/api/v2/attendance/records/latest?empNumber=${this.employeeId}`;
@@ -283,6 +330,12 @@ export default {
           // Fork patch (attendance sources)
           const sourceKey = sourceLabelKey(meta?.sources?.punchIn);
           this.previousRecordSource = sourceKey ? this.$t(sourceKey) : null;
+        }
+        if (this.isBackDated) {
+          this.attendanceRecord.date =
+            this.attendanceRecord.previousRecord.userDate;
+        } else {
+          this.setDateTime(currentDate);
         }
       })
       .then(() => {
@@ -304,7 +357,8 @@ export default {
   },
   methods: {
     onVisibilityChange() {
-      if (document.visibilityState === 'visible') {
+      // Fork patch (back-dated punch out): keep an entered time
+      if (document.visibilityState === 'visible' && this.followsClock) {
         this.setCurrentDateTime();
       }
     },
@@ -340,7 +394,8 @@ export default {
             : reloadPage();
         });
     },
-    setCurrentDateTime() {
+    // Fork patch (back-dated punch out): `assign` false only reads the server clock
+    setCurrentDateTime(assign = true) {
       return new Promise((resolve, reject) => {
         this.http
           .request({method: 'GET', url: '/api/v2/attendance/current-datetime'})
@@ -350,12 +405,58 @@ export default {
               `${utcDate} ${utcTime} +00:00`,
               'yyyy-MM-dd HH:mm xxx',
             );
-            this.attendanceRecord.date =
-              this.date ?? formatDate(currentDate, 'yyyy-MM-dd');
-            this.attendanceRecord.time = formatDate(currentDate, 'HH:mm');
-            resolve();
+            this.today = formatDate(currentDate, 'yyyy-MM-dd');
+            this.clockOffset = currentDate.getTime() - Date.now();
+            if (assign) this.setDateTime(currentDate);
+            resolve(currentDate);
           })
           .catch((error) => reject(error));
+      });
+    },
+    setDateTime(currentDate) {
+      this.attendanceRecord.date =
+        this.date ?? formatDate(currentDate, 'yyyy-MM-dd');
+      this.attendanceRecord.time = formatDate(currentDate, 'HH:mm');
+    },
+    // Fork patch (back-dated punch out): after the open punch in, not in the future. Compared as instants: the
+    // punch in by its UTC time, the punch out in the browser's timezone, which is the one it is sent with.
+    validateBackDatedPunchOut() {
+      const {date, time, previousRecord} = this.attendanceRecord;
+      if (!this.isBackDated || !date || !time) {
+        return true;
+      }
+      const punchOut = parseDate(`${date} ${time}`, 'yyyy-MM-dd HH:mm');
+      if (punchOut === null) {
+        return true;
+      }
+      const punchIn = parseDate(
+        `${previousRecord.utcDate} ${previousRecord.utcTime} +00:00`,
+        'yyyy-MM-dd HH:mm xxx',
+      );
+      if (punchOut <= punchIn) {
+        return this.$t(
+          'time.punch_out_time_should_be_later_than_punch_in_time',
+        );
+      }
+      if (punchOut.getTime() > Date.now() + this.clockOffset) {
+        return this.$t('attendance.punch_out_cannot_be_in_the_future');
+      }
+      return true;
+    },
+    // Fork patch (back-dated punch out): re-runs a filled field's rules, so a stale error clears. After the next tick:
+    // the date input is re-created when the time changes.
+    revalidateField(label, value) {
+      if (!this.isBackDated || !value) return;
+      this.$nextTick(() => {
+        const form = this.$refs.formRef;
+        const field = form?.fieldset.find((item) => item.label === label);
+        if (!field) return;
+        field.validate().then((result) => {
+          form.errorbag = [
+            ...form.errorbag.filter((item) => item.cid !== result.cid),
+            ...(result.errors.length > 0 ? [result] : []),
+          ];
+        });
       });
     },
     validateDate() {

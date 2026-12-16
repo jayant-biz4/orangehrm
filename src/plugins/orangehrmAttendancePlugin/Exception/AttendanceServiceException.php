@@ -88,6 +88,15 @@ class AttendanceServiceException extends Exception
     }
 
     /**
+     * Fork patch (back-dated punch out)
+     * @return static
+     */
+    public static function punchOutInFuture(): self
+    {
+        return new self('Punch Out Time Should Not Be in the Future');
+    }
+
+    /**
      * @return static
      */
     public static function invalidTimezoneDetails(): self

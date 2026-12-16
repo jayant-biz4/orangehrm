@@ -29,6 +29,7 @@ use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\Service\NumberHelperTrait;
+use OrangeHRM\Entity\AttendanceRecord;
 use OrangeHRM\Entity\WorkflowStateMachine;
 
 class MyAttendanceRecordAPI extends EmployeeAttendanceRecordAPI
@@ -39,6 +40,9 @@ class MyAttendanceRecordAPI extends EmployeeAttendanceRecordAPI
 
     public const MOBILE_USER_AGENT_PATTERN =
         '/Mobi|Android|iPhone|iPod|iPad|Windows Phone|Opera Mini|IEMobile|BlackBerry|webOS/i';
+
+    // Fork patch (back-dated punch out): set by extractPunchOutDateTime()
+    private bool $punchOutBackDated = false;
 
     /**
      * @inheritDoc
@@ -73,6 +77,65 @@ class MyAttendanceRecordAPI extends EmployeeAttendanceRecordAPI
             throw AttendanceServiceException::invalidDateTime();
         }
         return $userDateTime;
+    }
+
+    /**
+     * Fork patch (back-dated punch out): an own punch out is never in the future. When the open punch in is from an
+     * earlier day, any time after the punch in may be entered, even when users can't change the current time.
+     * @inheritDoc
+     */
+    protected function extractPunchOutDateTime(
+        string $dateTime,
+        float $timezoneOffset,
+        AttendanceRecord $punchInRecord
+    ): DateTime {
+        $timezone = $this->getDateTimeHelper()->getTimezoneByTimezoneOffset($timezoneOffset);
+        $this->punchOutBackDated = $this->isPunchInFromEarlierDay($punchInRecord, $timezone);
+        if (!$this->punchOutBackDated) {
+            $punchOutDateTime = $this->extractPunchDateTime($dateTime, $timezoneOffset);
+            $this->throwIfPunchOutInFuture($punchOutDateTime);
+            return $punchOutDateTime;
+        }
+
+        $punchOutDateTime = new DateTime($dateTime, $timezone);
+        $this->throwIfPunchOutInFuture($punchOutDateTime);
+        $punchInUtcDateTime = $punchInRecord->getDecorator()->getPunchInUTCDateTime();
+        if ($punchOutDateTime->getTimestamp() <= $punchInUtcDateTime->getTimestamp()) {
+            throw AttendanceServiceException::punchOutTimeBehindThanPunchInTime();
+        }
+        return $punchOutDateTime;
+    }
+
+    /**
+     * Fork patch (back-dated punch out): the punch in's date where it was punched in, against today where the punch
+     * out is sent from
+     */
+    private function isPunchInFromEarlierDay(AttendanceRecord $punchInRecord, DateTimeZone $punchOutTimezone): bool
+    {
+        $today = $this->getDateTimeHelper()->getNow()->setTimezone($punchOutTimezone)->format('Y-m-d');
+        return $punchInRecord->getPunchInUserTime()->format('Y-m-d') < $today;
+    }
+
+    /**
+     * Fork patch (back-dated punch out): the usual 180 seconds of clock difference are allowed
+     * @throws AttendanceServiceException
+     */
+    private function throwIfPunchOutInFuture(DateTime $punchOutDateTime): void
+    {
+        if ($punchOutDateTime->getTimestamp() - $this->getDateTimeHelper()->getNow()->getTimestamp() > 180) {
+            throw AttendanceServiceException::punchOutInFuture();
+        }
+    }
+
+    /**
+     * Fork patch (back-dated punch out): only a back-dated punch out's time is entered by the employee; more than
+     * 180 seconds before now tells it from one entered as the current time. Same-day punch outs stay unmarked.
+     * @inheritDoc
+     */
+    protected function isPunchOutTimeEntered(DateTime $punchOutUtcDateTime): bool
+    {
+        return $this->punchOutBackDated
+            && $this->getDateTimeHelper()->getNow()->getTimestamp() - $punchOutUtcDateTime->getTimestamp() > 180;
     }
 
     /**
