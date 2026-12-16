@@ -75,14 +75,24 @@ class WfoRoleResolver
 
     public function isHr(int $userId): bool
     {
+        return $this->hasRole($userId, self::ROLE_HR);
+    }
+
+    public function isViewer(int $userId): bool
+    {
+        return $this->hasRole($userId, self::ROLE_VIEWER);
+    }
+
+    private function hasRole(int $userId, string $role): bool
+    {
         if (!isset($this->roleNames[$userId])) {
             $user = $this->getUserService()->getSystemUser($userId);
             if (!$user instanceof User) {
                 return false;
             }
-            return in_array(self::ROLE_HR, $this->getRoleNames($user), true);
+            return in_array($role, $this->getRoleNames($user), true);
         }
-        return in_array(self::ROLE_HR, $this->roleNames[$userId], true);
+        return in_array($role, $this->roleNames[$userId], true);
     }
 
     /**

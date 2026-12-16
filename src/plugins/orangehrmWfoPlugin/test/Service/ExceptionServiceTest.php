@@ -244,7 +244,46 @@ class ExceptionServiceTest extends KernelTestCase
         $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-07'), 'makeupDate', ExceptionService::MAKEUP_AFTER_MESSAGE);
 
         $this->setAllowMakeupBefore();
-        $this->assertSame('2027-01-04', $this->apply('2027-01-07', '2027-01-04')->getMakeupDate()->format('Y-m-d'));
+        // Thu 21 with Mon 18: earlier, and still ahead of today (Tue 12)
+        $this->assertSame('2027-01-18', $this->apply('2027-01-21', '2027-01-18')->getMakeupDate()->format('Y-m-d'));
+    }
+
+    /**
+     * The engine honours an earlier make-up day only when approved strictly before it: today or before is refused,
+     * at apply and when WfoHr approves after the named day has come
+     */
+    public function testEarlierMakeupDateMustBeAfterToday(): void
+    {
+        $this->setAllowMakeupBefore();
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-04'), 'makeupDate', ExceptionService::MAKEUP_BEFORE_PAST_MESSAGE);
+        $this->assertInvalid(fn () => $this->apply('2027-01-14', '2027-01-11'), 'makeupDate', ExceptionService::MAKEUP_BEFORE_PAST_MESSAGE);
+        // today itself
+        $this->assertInvalid(fn () => $this->apply('2027-01-14', '2027-01-12'), 'makeupDate', ExceptionService::MAKEUP_BEFORE_PAST_MESSAGE);
+
+        $exception = $this->apply('2027-01-21', '2027-01-18');
+        CorrectionServiceTest::actAs($this, self::HR, '2027-01-18 06:00:00');
+        $this->assertInvalid(
+            fn () => $this->decide($exception->getId(), WfoException::STATUS_APPROVED_MAKEUP),
+            'makeupDate',
+            ExceptionService::MAKEUP_BEFORE_PAST_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => $this->decide($exception->getId(), WfoException::STATUS_APPROVED_MAKEUP, null, '2027-01-15'),
+            'makeupDate',
+            ExceptionService::MAKEUP_BEFORE_PAST_MESSAGE
+        );
+        // waived needs no make-up day
+        $this->assertSame(
+            WfoException::STATUS_APPROVED_WAIVED,
+            $this->decide($exception->getId(), WfoException::STATUS_APPROVED_WAIVED)->getStatus()
+        );
+    }
+
+    public function testMakeupDateNeedsAMissWithAWindow(): void
+    {
+        // employee 1 was present on Thu 7: no miss, no window
+        $this->actAs(1);
+        $this->assertInvalid(fn () => $this->apply('2027-01-07', '2027-01-08', 1), 'makeupDate', ExceptionService::MAKEUP_NO_WINDOW_MESSAGE);
     }
 
     public function testMakeupDateMustBeAFreeWorkDay(): void
@@ -318,6 +357,22 @@ class ExceptionServiceTest extends KernelTestCase
         $this->assertForbidden(fn () => $this->apply('2027-01-07', null, 5), ExceptionService::EXEMPT_MESSAGE);
     }
 
+    /**
+     * WfoHr may raise one for a past FIXED day of an employee who became Exempt today; the employee may not
+     */
+    public function testHrRaisesForAnEmployeeExemptSinceToday(): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_assignment', [
+            'emp_number' => self::EMPLOYEE,
+            'policy_id' => null,
+            'effective_from' => '2027-01-12',
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $this->assertForbidden(fn () => $this->apply('2027-01-07'), ExceptionService::EXEMPT_MESSAGE);
+        $this->actAs(self::HR);
+        $this->assertSame(WfoException::STATUS_PENDING, $this->apply('2027-01-07', null, self::EMPLOYEE, true)->getStatus());
+    }
+
     public function testEmployeeAppliesOnlyForThemselves(): void
     {
         $this->assertForbidden(fn () => $this->apply('2027-01-07', null, 2), ExceptionService::OWN_ONLY_MESSAGE);
@@ -371,14 +426,20 @@ class ExceptionServiceTest extends KernelTestCase
 
         $this->assertInvalid(
             fn () => $this->decide($waived->getId(), WfoException::STATUS_APPROVED_WAIVED, null, '2027-01-13'),
-            'makeupDate'
+            'makeupDate',
+            ExceptionService::MAKEUP_ONLY_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => $this->decide($waived->getId(), WfoException::STATUS_APPROVED_WAIVED, str_repeat('x', 1001)),
+            'comment',
+            ExceptionService::COMMENT_MESSAGE
         );
         $done = $this->decide($waived->getId(), WfoException::STATUS_APPROVED_WAIVED);
         $this->assertSame(WfoException::STATUS_APPROVED_WAIVED, $done->getStatus());
         $this->assertNull($done->getMakeupDate());
 
         $this->assertInvalid(fn () => $this->decide($rejected->getId(), WfoException::STATUS_REJECTED), 'comment', ExceptionService::REJECT_COMMENT_MESSAGE);
-        $this->assertInvalid(fn () => $this->decide($rejected->getId(), WfoException::STATUS_CANCELLED, 'x'), 'decision');
+        $this->assertInvalid(fn () => $this->decide($rejected->getId(), WfoException::STATUS_CANCELLED, 'x'), 'decision', ExceptionService::DECISION_MESSAGE);
         $this->assertSame(
             WfoException::STATUS_REJECTED,
             $this->decide($rejected->getId(), WfoException::STATUS_REJECTED, 'No')->getStatus()
@@ -420,6 +481,11 @@ class ExceptionServiceTest extends KernelTestCase
 
         $this->actAs(self::HR);
         $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), '  ', true), 'reason', ExceptionService::CANCEL_REASON_MESSAGE);
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->cancel($exception->getId(), str_repeat('x', 1001), true),
+            'reason',
+            ExceptionService::CANCEL_REASON_LENGTH_MESSAGE
+        );
         $cancelled = (new ExceptionService())->cancel($exception->getId(), 'Was in office', true);
         $this->assertSame(WfoException::STATUS_CANCELLED, $cancelled->getStatus());
         $this->assertSame('Was in office', $cancelled->getCancelReason());

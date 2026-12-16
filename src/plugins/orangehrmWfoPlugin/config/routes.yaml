@@ -202,6 +202,64 @@ apiv2_wfo_evaluations:
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoEvaluationAPI
 
+apiv2_wfo_my_exceptions:
+  path: /api/v2/wfo/my/exceptions
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyExceptionAPI
+
+apiv2_wfo_my_exception:
+  path: /api/v2/wfo/my/exceptions/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyExceptionAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_my_exception_attachments:
+  path: /api/v2/wfo/my/exceptions/{exceptionId}/attachments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyExceptionAttachmentAPI
+  requirements:
+    exceptionId: \d+
+
+apiv2_wfo_exceptions:
+  path: /api/v2/wfo/exceptions
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoExceptionAPI
+
+apiv2_wfo_exception:
+  path: /api/v2/wfo/exceptions/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoExceptionAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_exception_attachments:
+  path: /api/v2/wfo/exceptions/{exceptionId}/attachments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoExceptionAttachmentAPI
+  requirements:
+    exceptionId: \d+
+
+# File route: access is checked in the controller (T-R9)
+wfo_attachment:
+  path: /wfo/attachments/{id}
+  controller: OrangeHRM\Wfo\Controller\File\WfoAttachmentController::handle
+  methods: [ GET ]
+  requirements:
+    id: \d+
+
 # Pages. The path segment after /wfo is the screen action_url seeded in ohrm_screen
 wfo_view_my_wfo:
   path: /wfo/viewMyWfo

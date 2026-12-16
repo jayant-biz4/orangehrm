@@ -42,7 +42,11 @@ use OrangeHRM\Time\Service\ProjectService;
 use OrangeHRM\Wfo\Api\WfoAssignmentAPI;
 use OrangeHRM\Wfo\Api\WfoClientPostingAPI;
 use OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI;
+use OrangeHRM\Wfo\Api\WfoExceptionAPI;
+use OrangeHRM\Wfo\Api\WfoExceptionAttachmentAPI;
 use OrangeHRM\Wfo\Api\WfoLookupAPI;
+use OrangeHRM\Wfo\Api\WfoMyExceptionAPI;
+use OrangeHRM\Wfo\Api\WfoMyExceptionAttachmentAPI;
 use OrangeHRM\Wfo\Api\WfoPolicyAPI;
 use OrangeHRM\Wfo\Api\WfoRoleRuleAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleAPI;
@@ -163,5 +167,35 @@ class WfoApiPermissionTest extends KernelTestCase
         $this->assertFalse($this->getPermissions(7, WfoLookupAPI::class)->canRead());
         $this->assertFalse($this->getPermissions(7, WfoEmployeeLookupAPI::class)->canRead());
         $this->assertFalse($this->getPermissions(7, WfoPolicyAPI::class)->canRead());
+    }
+
+    /**
+     * @return bool[] read, create, update, delete
+     */
+    private function getCrud(int $userId, string $apiClass): array
+    {
+        $permissions = $this->getPermissions($userId, $apiClass);
+        return [$permissions->canRead(), $permissions->canCreate(), $permissions->canUpdate(), $permissions->canDelete()];
+    }
+
+    public function testExceptionDataGroups(): void
+    {
+        // the Admin (user 5) is also a WFO viewer
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_role_rule', [
+            'role' => WfoRoleRule::ROLE_VIEWER,
+            'rule_type' => WfoRoleRule::RULE_TYPE_USER,
+            'ref_id' => 5,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        // WfoHr decides and raises; the viewer only reads
+        $this->assertSame([true, true, true, false], $this->getCrud(1, WfoExceptionAPI::class));
+        $this->assertSame([true, true, false, true], $this->getCrud(1, WfoExceptionAttachmentAPI::class));
+        $this->assertSame([true, false, false, false], $this->getCrud(5, WfoExceptionAPI::class));
+        $this->assertSame([true, false, false, false], $this->getCrud(5, WfoExceptionAttachmentAPI::class));
+        // a plain ESS user has only the /my endpoints
+        $this->assertSame([false, false, false, false], $this->getCrud(7, WfoExceptionAPI::class));
+        $this->assertSame([false, false, false, false], $this->getCrud(7, WfoExceptionAttachmentAPI::class));
+        $this->assertSame([true, true, true, false], $this->getCrud(7, WfoMyExceptionAPI::class));
+        $this->assertSame([true, true, false, true], $this->getCrud(7, WfoMyExceptionAttachmentAPI::class));
     }
 }

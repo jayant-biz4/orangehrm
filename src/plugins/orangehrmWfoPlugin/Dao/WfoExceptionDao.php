@@ -21,8 +21,10 @@ namespace OrangeHRM\Wfo\Dao;
 
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\WfoException;
+use OrangeHRM\Wfo\Dto\WfoExceptionSearchFilterParams;
 
 /**
  * Fork patch (WFO): exceptions (FR-7), and the stored day rows their rules read
@@ -32,6 +34,48 @@ class WfoExceptionDao extends BaseDao
     public function getExceptionById(int $id): ?WfoException
     {
         return $this->getRepository(WfoException::class)->find($id);
+    }
+
+    /**
+     * @return WfoException[]
+     */
+    public function getExceptions(WfoExceptionSearchFilterParams $filterParams): array
+    {
+        $q = $this->getExceptionsQueryBuilder($filterParams);
+        $this->setSortingAndPaginationParams($q, $filterParams);
+        return $q->addOrderBy('exception.id', $filterParams->getSortOrder())->getQuery()->execute();
+    }
+
+    public function getExceptionCount(WfoExceptionSearchFilterParams $filterParams): int
+    {
+        return (int)$this->getExceptionsQueryBuilder($filterParams)
+            ->select('COUNT(exception.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function getExceptionsQueryBuilder(WfoExceptionSearchFilterParams $filterParams): QueryBuilder
+    {
+        $q = $this->createQueryBuilder(WfoException::class, 'exception')
+            ->leftJoin('exception.employee', 'employee')
+            ->addSelect('employee');
+        if ($filterParams->getEmpNumber() !== null) {
+            $q->andWhere('exception.employee = :empNumber')
+                ->setParameter('empNumber', $filterParams->getEmpNumber());
+        }
+        if ($filterParams->getStatus() !== null) {
+            $q->andWhere('exception.status = :status')
+                ->setParameter('status', $filterParams->getStatus());
+        }
+        if ($filterParams->getFromDate() !== null) {
+            $q->andWhere('exception.date >= :fromDate')
+                ->setParameter('fromDate', $filterParams->getFromDate(), Types::DATE_MUTABLE);
+        }
+        if ($filterParams->getToDate() !== null) {
+            $q->andWhere('exception.date <= :toDate')
+                ->setParameter('toDate', $filterParams->getToDate(), Types::DATE_MUTABLE);
+        }
+        return $q;
     }
 
     public function saveException(WfoException $exception): WfoException

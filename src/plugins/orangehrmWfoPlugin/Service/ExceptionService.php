@@ -35,6 +35,7 @@ use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoExceptionDao;
+use OrangeHRM\Wfo\Dto\WfoExceptionSearchFilterParams;
 use OrangeHRM\Wfo\Evaluation\DayResult;
 use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
 use OrangeHRM\Wfo\Evaluation\EngineSupport;
@@ -88,6 +89,8 @@ class ExceptionService
     public const COMMENT_MESSAGE = 'The comment can have at most 1000 characters';
     public const REJECT_COMMENT_MESSAGE = 'A comment is required to reject';
     public const CANCEL_REASON_MESSAGE = 'A reason is required to cancel an approved exception';
+    public const CANCEL_REASON_LENGTH_MESSAGE = 'The cancel reason can have at most 1000 characters';
+    public const MAKEUP_BEFORE_PAST_MESSAGE = 'A make-up date before the date must be after today';
     public const TRANSITION_MESSAGE = 'The exception can not be changed in its current status';
 
     private ?WfoExceptionDao $wfoExceptionDao = null;
@@ -140,6 +143,60 @@ class ExceptionService
     }
 
     /**
+     * The logged-in user's employee, for /my/* (T-R48: none → 403)
+     * @throws ForbiddenException
+     */
+    public function getAuthEmpNumber(): int
+    {
+        return $this->getAuthUser()->getEmpNumber() ?? throw new ForbiddenException();
+    }
+
+    /**
+     * T-R26: looked up by (id, the logged-in employee); someone else's is not found
+     * @throws ForbiddenException|RecordNotFoundException
+     */
+    public function getOwnException(int $id): WfoException
+    {
+        $exception = $this->getWfoExceptionDao()->getExceptionById($id);
+        if ($exception === null || $exception->getEmployee()->getEmpNumber() !== $this->getAuthEmpNumber()) {
+            throw new RecordNotFoundException();
+        }
+        return $exception;
+    }
+
+    /**
+     * @throws RecordNotFoundException
+     */
+    public function getException(int $id): WfoException
+    {
+        return $this->getWfoExceptionDao()->getExceptionById($id) ?? throw new RecordNotFoundException();
+    }
+
+    /**
+     * T-R25: WfoHr does not act on their own record
+     * @throws ForbiddenException
+     */
+    public function assertNotOwnRecord(WfoException $exception): void
+    {
+        if ($this->getAuthUser()->getEmpNumber() === $exception->getEmployee()->getEmpNumber()) {
+            throw new ForbiddenException(AssignmentService::SELF_CHANGE_MESSAGE);
+        }
+    }
+
+    /**
+     * @return WfoException[]
+     */
+    public function getExceptions(WfoExceptionSearchFilterParams $filterParams): array
+    {
+        return $this->getWfoExceptionDao()->getExceptions($filterParams);
+    }
+
+    public function getExceptionCount(WfoExceptionSearchFilterParams $filterParams): int
+    {
+        return $this->getWfoExceptionDao()->getExceptionCount($filterParams);
+    }
+
+    /**
      * @param array{date: DateTimeInterface, category: string, reason: string, makeupDate?: ?DateTimeInterface} $data
      * @param bool $byHr raised by WfoHr on the employee's behalf (FR-7.7); else the employee applies for themselves
      * @throws ForbiddenException|InvalidParamException
@@ -158,7 +215,8 @@ class ExceptionService
             throw $this->invalidParam('empNumber', 'No such employee');
         }
         $today = $this->getWfoClock()->today();
-        $current = $this->getWfoEmployeeSetupDao()->getAssignmentOn($empNumber, $today);
+        // WfoHr may raise one for a past FIXED day of an employee who is Exempt today: that day's rules decide
+        $current = $byHr ? null : $this->getWfoEmployeeSetupDao()->getAssignmentOn($empNumber, $today);
         if ($current !== null && $current->getPolicy() === null) {
             throw new ForbiddenException(self::EXEMPT_MESSAGE);
         }
@@ -249,6 +307,8 @@ class ExceptionService
                     && $makeupDate->format('Y-m-d') !== $exception->getMakeupDate()?->format('Y-m-d')) {
                     $this->validateMakeupDate($empNumber, $exception->getDate(), $makeupDate, $exception->getId());
                     $exception->setMakeupDate($makeupDate);
+                } elseif ($decision === WfoException::STATUS_APPROVED_MAKEUP && $exception->getMakeupDate() !== null) {
+                    $this->assertEarlierMakeupIsAhead($exception->getDate(), $exception->getMakeupDate());
                 }
                 if ($decision === WfoException::STATUS_APPROVED_WAIVED) {
                     // a waived day needs no make-up: the named date is released
@@ -285,7 +345,7 @@ class ExceptionService
         }
         $reason = $reason === null || trim($reason) === '' ? null : trim($reason);
         if ($reason !== null && mb_strlen($reason) > self::TEXT_MAX_LENGTH) {
-            throw $this->invalidParam('reason', self::REASON_MESSAGE);
+            throw $this->invalidParam('reason', self::CANCEL_REASON_LENGTH_MESSAGE);
         }
         $from = $byHr ? WfoException::APPROVED_STATUSES : [WfoException::STATUS_PENDING];
 
@@ -346,6 +406,7 @@ class ExceptionService
         if ($makeup <= $day && !$before) {
             throw $this->invalidParam('makeupDate', self::MAKEUP_AFTER_MESSAGE);
         }
+        $this->assertEarlierMakeupIsAhead($date, $makeupDate);
         $inputDao = $this->getWfoInputLoader()->getWfoInputDao();
         $workWeek = $inputDao->getWorkWeek();
         if (($workWeek[EngineSupport::isoWeekday($makeup)] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY)
@@ -378,6 +439,19 @@ class ExceptionService
         }
         if ($this->getWfoExceptionDao()->isMakeupDateNamed($empNumber, $makeupDate, $excludeId)) {
             throw $this->invalidParam('makeupDate', self::MAKEUP_TAKEN_MESSAGE);
+        }
+    }
+
+    /**
+     * The engine honours an earlier make-up day only when it was approved strictly before that day, so an earlier
+     * date of today or before could never count (this also keeps it inside the backdate limit)
+     * @throws InvalidParamException
+     */
+    private function assertEarlierMakeupIsAhead(DateTimeInterface $date, DateTimeInterface $makeupDate): void
+    {
+        $makeup = $makeupDate->format('Y-m-d');
+        if ($makeup < $date->format('Y-m-d') && $makeup <= $this->getWfoClock()->today()->format('Y-m-d')) {
+            throw $this->invalidParam('makeupDate', self::MAKEUP_BEFORE_PAST_MESSAGE);
         }
     }
 
