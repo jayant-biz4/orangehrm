@@ -68,7 +68,10 @@
         {{ $t('general.attachments') }}
       </oxd-text>
       <div>
-        <oxd-text v-if="!attachments.length" class="wfo-attachments-none">
+        <oxd-text v-if="attachmentsFailed" class="wfo-attachments-error">
+          {{ $t('general.unexpected_error') }}
+        </oxd-text>
+        <oxd-text v-else-if="!attachments.length" class="wfo-attachments-none">
           {{ $t('wfo.none') }}
         </oxd-text>
         <a
@@ -125,7 +128,7 @@ export default {
   },
 
   data() {
-    return {attachments: []};
+    return {attachments: [], attachmentsFailed: false};
   },
 
   created() {
@@ -140,6 +143,7 @@ export default {
       .catch(() => {
         // The API service shows the error toast
         this.attachments = [];
+        this.attachmentsFailed = true;
       });
   },
 

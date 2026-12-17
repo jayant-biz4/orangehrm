@@ -28,6 +28,7 @@ use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Leave\Service\OptionalHolidayService;
 use OrangeHRM\Wfo\Dao\WfoExceptionDao;
 use OrangeHRM\Wfo\Dao\WfoReportDao;
+use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
 use OrangeHRM\Wfo\Traits\Service\ExceptionServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
@@ -65,7 +66,8 @@ class MyWfoService
 
     /**
      * Ruling 1: the current Monday to Sunday, work-week days only
-     * @return list<array{date: string, officeDay: bool, status: ?string, statusReason: ?string, isToday: bool}>
+     * @return list<array{date: string, officeDay: bool, status: ?string, statusReason: ?string, isToday: bool,
+     *     holiday: array{name: string, half: bool}|null, leave: ?string, exception: array{id: int, status: string}|null}>
      */
     public function getThisWeek(int $empNumber): array
     {
@@ -73,6 +75,7 @@ class MyWfoService
         $monday = $today->modify('-' . ((int)$today->format('N') - 1) . ' days');
         $rows = $this->getRowsByDate($empNumber, $monday->format('Y-m-d'), $monday->modify('+6 days')->format('Y-m-d'));
         $workWeek = $this->getReportService()->getWfoInputDao()->getWorkWeek();
+        $flags = $this->getDayFlags($empNumber, $monday->format('Y-m-d'), $monday->modify('+6 days')->format('Y-m-d'));
 
         $week = [];
         for ($i = 0; $i < 7; $i++) {
@@ -88,6 +91,9 @@ class MyWfoService
                 'status' => $row['status'] ?? null,
                 'statusReason' => $row['statusReason'] ?? null,
                 'isToday' => $day == $today,
+                'holiday' => $flags['holidays'][$date] ?? null,
+                'leave' => $flags['leave'][$date] ?? null,
+                'exception' => $flags['exceptions'][$date] ?? null,
             ];
         }
         return $week;
@@ -96,6 +102,8 @@ class MyWfoService
     /**
      * Ruling 2. 'punchIn' is the earliest punch-in of the presence sources today, as the overlay reads it
      * @return array{date: string, officeDay: bool, status: ?string, punchIn: ?string,
+     *     holiday: array{name: string, half: bool}|null, leave: ?string,
+     *     exception: array{id: int, status: string}|null,
      *     nextOfficeDay: array{date: string, holidayName: ?string}|null}
      */
     public function getToday(int $empNumber): array
@@ -108,17 +116,18 @@ class MyWfoService
             $date,
             $this->getWfoSettingsService()->getPresenceSources()
         );
-        $next = $this->getUpcomingOfficeDays($empNumber, 1)[0] ?? null;
+        $flags = $this->getDayFlags($empNumber, $date, $date);
+        $next = $this->getNextOfficeDay($empNumber);
 
         return [
             'date' => $date,
             'officeDay' => $this->isOfficeDay($row),
             'status' => $row['status'] ?? null,
             'punchIn' => WfoReportDao::toMinutes($presence[$empNumber][$date]['in'] ?? null),
-            'nextOfficeDay' => $next === null ? null : [
-                'date' => $next['date'],
-                'holidayName' => $next['holiday']['name'] ?? null,
-            ],
+            'holiday' => $flags['holidays'][$date] ?? null,
+            'leave' => $flags['leave'][$date] ?? null,
+            'exception' => $flags['exceptions'][$date] ?? null,
+            'nextOfficeDay' => $next,
         ];
     }
 
@@ -225,9 +234,59 @@ class MyWfoService
                     ? null
                     : ['id' => $exception['id'], 'status' => $exception['status'], 'category' => $exception['category']],
                 'canApply' => $exception === null && $row['date'] >= $earliestApplicable,
-                'canEdit' => $exception !== null && $exception['status'] === WfoException::STATUS_PENDING,
+                'canEdit' => $exception !== null && $exception['status'] === WfoException::STATUS_PENDING
+                    && !$exception['raisedByHr'],
             ];
         }, $rows);
+    }
+
+    /**
+     * The first of the next expected days that is not a full holiday or a full-day leave
+     * @return array{date: string, holidayName: ?string}|null
+     */
+    private function getNextOfficeDay(int $empNumber): ?array
+    {
+        $upcoming = $this->getUpcomingOfficeDays($empNumber);
+        if ($upcoming === []) {
+            return null;
+        }
+        $leave = $this->getReportService()->getWfoInputDao()->getLeave(
+            [$empNumber],
+            $upcoming[0]['date'],
+            end($upcoming)['date']
+        )[$empNumber] ?? [];
+        foreach ($upcoming as $day) {
+            $fullHoliday = $day['holiday'] !== null && !$day['holiday']['half'];
+            if ($fullHoliday || ($leave[$day['date']] ?? null) === EmployeeInputs::LEAVE_FULL) {
+                continue;
+            }
+            return ['date' => $day['date'], 'holidayName' => $day['holiday']['name'] ?? null];
+        }
+        return null;
+    }
+
+    /**
+     * Holiday (name, half), leave (EmployeeInputs::LEAVE_*) and active exception per date of the range
+     * @return array{holidays: array<string, array{name: string, half: bool}>, leave: array<string, string>,
+     *     exceptions: array<string, array{id: int, status: string}>}
+     */
+    private function getDayFlags(int $empNumber, string $from, string $to): array
+    {
+        $inputDao = $this->getReportService()->getWfoInputDao();
+        $locationId = $inputDao->getEmployeeFacts([$empNumber])[$empNumber]['locationId'] ?? null;
+        $holidays = array_map(
+            fn (array $holiday) => ['name' => $holiday['name'], 'half' => $holiday['length'] !== 0],
+            $inputDao->getHolidaysWithNames($locationId, $from, $to)
+        );
+        $exceptions = array_map(
+            fn (array $exception) => ['id' => $exception['id'], 'status' => $exception['status']],
+            $this->getWfoExceptionDao()->getActiveExceptionsByDate($empNumber, $from, $to)
+        );
+        return [
+            'holidays' => $holidays,
+            'leave' => $inputDao->getLeave([$empNumber], $from, $to)[$empNumber] ?? [],
+            'exceptions' => $exceptions,
+        ];
     }
 
     /**

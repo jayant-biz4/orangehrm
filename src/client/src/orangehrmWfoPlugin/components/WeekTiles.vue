@@ -46,6 +46,9 @@
         <span v-else-if="day.modifier === '--remote'" class="wfo-tile-note">
           {{ $t('wfo.remote_day') }}
         </span>
+        <span v-else-if="day.note" class="wfo-tile-note" :title="day.note">
+          {{ day.note }}
+        </span>
         <span v-if="day.title" class="wfo-sr-only">{{ day.title }}</span>
       </div>
     </div>
@@ -55,6 +58,7 @@
 <script>
 import {
   dayOfMonth,
+  isFullDayOff,
   statusKind,
   weekdayShort,
 } from '@/orangehrmWfoPlugin/util/weekDays';
@@ -81,22 +85,30 @@ export default {
   },
 
   computed: {
+    // A full holiday or full-day leave is no office day to do
+    countedDays() {
+      return this.days.filter((day) => day.officeDay && !isFullDayOff(day));
+    },
     officeCount() {
-      return this.days.filter((day) => day.officeDay).length;
+      return this.countedDays.length;
     },
     doneCount() {
-      return this.days.filter(
-        (day) => day.officeDay && DONE_STATUSES.includes(day.status),
+      return this.countedDays.filter((day) =>
+        DONE_STATUSES.includes(day.status),
       ).length;
     },
     tiles() {
       return this.days.map((day) => {
         const kind = day.officeDay ? statusKind(day.status) : null;
         let modifier = '--pending';
+        let note = '';
         if (!day.officeDay) {
           modifier = '--remote';
         } else if (kind) {
           modifier = `--${kind}`;
+        } else if (day.status === 'NOT_YET') {
+          // The engine knows nothing of these before the night after the day
+          ({modifier, note} = this.pendingDayStyle(day));
         }
         return {
           date: day.date,
@@ -105,10 +117,37 @@ export default {
           dayNumber: dayOfMonth(day.date),
           kind,
           modifier,
+          note,
           // Screen readers get the status the icon shows
           title: kind ? this.$t(`wfo.status_${day.status.toLowerCase()}`) : '',
         };
       });
+    },
+  },
+
+  methods: {
+    // One state wins: a holiday, then leave, then an applied exception
+    pendingDayStyle(day) {
+      if (day.holiday) {
+        return {
+          modifier: '--holiday',
+          note: day.holiday.half
+            ? this.$t('wfo.half_holiday')
+            : day.holiday.name,
+        };
+      }
+      if (day.leave === 'FULL') {
+        return {modifier: '--leave', note: this.$t('wfo.on_leave')};
+      }
+      if (day.exception) {
+        return {
+          modifier: '--exception',
+          note: this.$t(
+            `wfo.exception_status_${day.exception.status.toLowerCase()}`,
+          ),
+        };
+      }
+      return {modifier: '--pending', note: ''};
     },
   },
 };
@@ -143,6 +182,21 @@ export default {
     border-color: #f4f4f7;
     color: #8a8e98;
   }
+  &.--holiday {
+    background: #ece6fb;
+    border-color: #7b61c9;
+    color: #4b3592;
+  }
+  &.--leave {
+    background: #f4f4f7;
+    border-color: #c9ccd4;
+    color: #5d616b;
+  }
+  &.--exception {
+    background: #e5f0fb;
+    border-color: #2f6fb5;
+    color: #1d4f86;
+  }
   &.--attended {
     background: #e7f4ea;
     border-color: #b7dcc0;
@@ -166,6 +220,13 @@ export default {
   line-height: 1;
 }
 .wfo-tile-note {
+  max-width: 100%;
+  padding: 0 4px;
+  box-sizing: border-box;
   font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

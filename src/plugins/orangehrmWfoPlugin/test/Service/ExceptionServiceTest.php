@@ -778,6 +778,29 @@ class ExceptionServiceTest extends KernelTestCase
         );
     }
 
+    public function testUpdateKeepsAnUnchangedMakeupDateEvenIfItBecameAHoliday(): void
+    {
+        $id = $this->apply('2027-01-07', '2027-01-08')->getId();
+        $this->getEntityManager()->getConnection()->insert(
+            'ohrm_holiday',
+            ['description' => 'Late holiday', 'date' => '2027-01-08', 'recurring' => 0, 'length' => 0]
+        );
+        $updated = (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', 'Typo fixed', '2027-01-08');
+        $this->assertSame('Typo fixed', $updated->getReason());
+        $this->assertSame('2027-01-08', $updated->getMakeupDate()->format('Y-m-d'));
+    }
+
+    public function testUpdateOfAnExceptionRaisedByHrRefused(): void
+    {
+        $id = $this->apply('2027-01-07')->getId();
+        $this->getEntityManager()->getConnection()->update('ohrm_wfo_exception', ['raised_by_hr' => 1], ['id' => $id]);
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', 'x', null),
+            'status',
+            ExceptionService::RAISED_BY_HR_MESSAGE
+        );
+    }
+
     public function testHistoryIsWritten(): void
     {
         $id = $this->apply('2027-01-07', '2027-01-08')->getId();

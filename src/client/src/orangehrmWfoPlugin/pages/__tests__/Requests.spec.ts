@@ -100,6 +100,7 @@ const mockLangStrings: {[key: string]: string} = {
   'general.attachments': 'Attachments',
   'general.view': 'View',
   'general.save': 'Save',
+  'general.unexpected_error': 'Unexpected Error!',
 };
 const mockT = (key: string, params: {[key: string]: string} = {}): string =>
   (mockLangStrings[key] ?? key).replace(
@@ -359,6 +360,35 @@ describe('orangehrmWfoPlugin/pages/Requests.vue', () => {
     expect(wrapper.find('.wfo-recent-row').exists()).toBe(false);
     expect(wrapper.find('.wfo-recent-empty').text()).toBe(
       'No other exceptions',
+    );
+  });
+
+  test('recent exceptions failing to load: an error line, not "No other exceptions"', async () => {
+    const defaultGetAll = mockGetAll.getMockImplementation();
+    mockGetAll.mockImplementation((path: string, params: {limit?: number}) =>
+      path === '/api/v2/wfo/exceptions' && params.limit === 9
+        ? Promise.reject(new Error('500'))
+        : defaultGetAll?.(path, params),
+    );
+    const wrapper = await mountPage(false);
+    await open(wrapper, 0);
+    expect(wrapper.find('.wfo-recent-empty').exists()).toBe(false);
+    expect(wrapper.find('.wfo-recent-error').text()).toBe('Unexpected Error!');
+  });
+
+  test('attachments failing to load: an error line, not "None"', async () => {
+    const defaultGetAll = mockGetAll.getMockImplementation();
+    mockGetAll.mockImplementation((path: string, params: object) =>
+      path === '/api/v2/wfo/exceptions/1/attachments'
+        ? Promise.reject(new Error('500'))
+        : defaultGetAll?.(path, params),
+    );
+    const wrapper = await mountPage(false);
+    await open(wrapper, 0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(wrapper.find('.wfo-attachments-none').exists()).toBe(false);
+    expect(wrapper.find('.wfo-attachments-error').text()).toBe(
+      'Unexpected Error!',
     );
   });
 

@@ -157,12 +157,13 @@ class WfoExceptionDao extends BaseDao
 
     /**
      * The employee's active exceptions (PENDING / APPROVED_*) in the range, one per date
-     * @return array<string, array{id: int, status: string, category: string, makeupDate: ?string}> by date
+     * @return array<string, array{id: int, status: string, category: string, makeupDate: ?string,
+     *     raisedByHr: bool}> by date
      */
     public function getActiveExceptionsByDate(int $empNumber, string $from, string $to): array
     {
         $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
-            'SELECT id, date, status, category, makeup_date FROM ohrm_wfo_exception WHERE emp_number = ?'
+            'SELECT id, date, status, category, makeup_date, raised_by_hr FROM ohrm_wfo_exception WHERE emp_number = ?'
             . ' AND date BETWEEN ? AND ? AND status IN (?, ?, ?) ORDER BY date, id',
             [$empNumber, $from, $to, ...WfoException::ACTIVE_STATUSES]
         );
@@ -173,6 +174,7 @@ class WfoExceptionDao extends BaseDao
                 'status' => $row['status'],
                 'category' => $row['category'],
                 'makeupDate' => $row['makeup_date'],
+                'raisedByHr' => (bool)$row['raised_by_hr'],
             ];
         }
         return $exceptions;

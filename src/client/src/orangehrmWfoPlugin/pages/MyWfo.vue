@@ -85,6 +85,9 @@ const NO_TODAY = {
   officeDay: false,
   status: null,
   punchIn: null,
+  holiday: null,
+  leave: null,
+  exception: null,
   nextOfficeDay: null,
 };
 
@@ -164,7 +167,7 @@ export default {
         return this.$t('wfo.you_are_in');
       }
       if (this.today.status === 'NOT_YET') {
-        return this.$t('wfo.not_in_yet');
+        return this.pendingTodayState() ?? this.$t('wfo.not_in_yet');
       }
       return this.$t(`wfo.status_${this.today.status.toLowerCase()}`);
     },
@@ -174,6 +177,25 @@ export default {
       return this.$t('wfo.next_office_day', {
         date: next.holidayName ? `${date} (${next.holidayName})` : date,
       });
+    },
+  },
+
+  methods: {
+    // Holiday, leave and an applied exception are only in the stored results after the night
+    pendingTodayState() {
+      const today = this.today;
+      if (today.holiday && !today.holiday.half) {
+        return this.$t('wfo.holiday_named', {name: today.holiday.name});
+      }
+      if (today.leave === 'FULL') {
+        return this.$t('wfo.on_leave');
+      }
+      if (today.exception) {
+        return this.$t(
+          `wfo.exception_status_${today.exception.status.toLowerCase()}`,
+        );
+      }
+      return null;
     },
   },
 };

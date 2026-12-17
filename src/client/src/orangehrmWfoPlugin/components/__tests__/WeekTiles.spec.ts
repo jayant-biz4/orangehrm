@@ -73,4 +73,27 @@ describe('orangehrmWfoPlugin/components/WeekTiles.vue', () => {
     expect(wrapper.find('.wfo-week-tile').classes()).toContain('--today');
     expect(wrapper.find('.wfo-dow').text()).toContain('· Today');
   });
+
+  test('a pending day that is a holiday, leave or has an exception is styled so and leaves the count', () => {
+    const wrapper = mountTiles([
+      day('2026-12-21', 'ATTENDED'),
+      day('2026-12-22', 'NOT_YET', {holiday: {name: 'Year end', half: false}}),
+      day('2026-12-23', 'NOT_YET', {leave: 'FULL'}),
+      day('2026-12-24', 'NOT_YET', {exception: {id: 3, status: 'PENDING'}}),
+      day('2026-12-25', 'NOT_YET', {holiday: {name: 'Half thing', half: true}}),
+    ]);
+    const tiles = wrapper.findAll('.wfo-week-tile');
+    expect(tiles.map((tile) => tile.classes()[1])).toEqual([
+      '--attended',
+      '--holiday',
+      '--leave',
+      '--exception',
+      '--holiday',
+    ]);
+    expect(tiles[1].text()).toContain('Year end');
+    expect(tiles[2].text()).toContain('On leave');
+    expect(tiles[3].text()).toContain('Exception pending');
+    expect(tiles[4].text()).toContain('Half holiday');
+    expect(wrapper.text()).toContain('1 of 3 office days done');
+  });
 });

@@ -168,6 +168,19 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     expect(wrapper.text()).not.toContain('Secret Policy Name');
   });
 
+  test.each([
+    [{holiday: {name: 'Year end', half: false}}, 'Holiday: Year end'],
+    [{leave: 'FULL'}, 'On leave'],
+    [{exception: {id: 2, status: 'APPROVED_WAIVED'}}, 'Approved, waived'],
+  ])('today with %j is not "Not in yet"', async (flags, text) => {
+    const wrapper = await mountPage({
+      today: {...dashboard.today, status: 'NOT_YET', punchIn: null, ...flags},
+    });
+    const state = wrapper.find('.wfo-today-state').text();
+    expect(state).toContain(text);
+    expect(state).not.toContain('Not in yet');
+  });
+
   test('before go-live: only the start date banner, no dashboard', async () => {
     const wrapper = await mountPage({started: false, goLiveDate: '2027-01-04'});
     expect(wrapper.text()).toContain('WFO starts on 2027-01-04');

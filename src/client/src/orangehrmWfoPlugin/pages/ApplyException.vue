@@ -48,7 +48,7 @@
                 required
               />
               <oxd-text
-                v-if="!dates.length && !editing"
+                v-if="!offeredDates.length && !editing"
                 tag="p"
                 class="wfo-hint"
               >
@@ -223,13 +223,14 @@
                 <td class="wfo-row-actions">
                   <template v-if="item.status === 'PENDING'">
                     <a
+                      v-if="!item.raisedByHr"
                       class="wfo-edit"
                       href="#"
                       @click.prevent="onEdit(item.id)"
                     >
                       {{ $t('general.edit') }}
                     </a>
-                    ·
+                    <template v-if="!item.raisedByHr"> · </template>
                     <a
                       class="wfo-cancel"
                       href="#"
@@ -286,7 +287,6 @@
 import {computed, ref} from 'vue';
 import usePaginate from '@/core/util/composable/usePaginate';
 import {APIService} from '@/core/util/services/api.service';
-import {navigate} from '@/core/util/helper/navigation';
 import {
   maxFileSize,
   required,
@@ -306,7 +306,6 @@ import {
 } from '@/orangehrmWfoPlugin/util/wfo';
 
 const EXCEPTIONS_PATH = '/api/v2/wfo/my/exceptions';
-const MY_WFO_URL = '/wfo/viewMyWfo';
 const CATEGORIES = ['PERSONAL', 'ILLNESS', 'OFFICIAL', 'OTHER'];
 const FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 const FIELDS = ['date', 'category', 'reason', 'makeupDate'];
@@ -398,6 +397,8 @@ export default {
       // The file input's value; a chosen file moves to files at once
       file: null,
       files: [],
+      // The dates offered: the prop, kept current as exceptions are applied for and cancelled
+      offeredDates: [...this.dates],
       // Pending exceptions in all, for the chip
       pendingCount: 0,
       // The files already uploaded to the exception being edited
@@ -452,7 +453,7 @@ export default {
       const dates =
         this.editing && this.exception.date
           ? [this.exception.date.id]
-          : this.dates;
+          : this.offeredDates;
       return dates.map((date) => ({
         id: date,
         label: this.formatApiDate(date),
@@ -517,8 +518,8 @@ export default {
         .get(id)
         .then(({data}) => {
           const item = data.data;
-          // Only a pending exception can be changed
-          if (item.status !== 'PENDING') return;
+          // Only a pending exception, not one raised by HR, can be changed
+          if (item.status !== 'PENDING' || item.raisedByHr) return;
           this.resetForm();
           this.editId = item.id;
           this.exception = {
@@ -604,6 +605,10 @@ export default {
         return;
       }
       this.$toast.updateSuccess();
+      const date = this.rows.find((item) => item.id === id)?.date;
+      if (date && !this.offeredDates.includes(date)) {
+        this.offeredDates = [...this.offeredDates, date].sort();
+      }
       if (this.editId === id) this.resetForm();
       // The last row of a page after the first: the page is gone
       if (this.rows.length === 1 && this.currentPage > 1) {
@@ -678,13 +683,17 @@ export default {
         }
         if (this.editing) {
           this.$toast.updateSuccess();
-          this.resetForm();
-          await this.execQuery();
-          this.loadPendingCount();
         } else {
           this.$toast.saveSuccess();
-          navigate(MY_WFO_URL);
+          // The date now has an active exception
+          const applied = this.exception.date?.id;
+          this.offeredDates = this.offeredDates.filter(
+            (date) => date !== applied,
+          );
         }
+        this.resetForm();
+        await this.execQuery();
+        this.loadPendingCount();
       } catch (error) {
         this.showErrors(error);
       } finally {

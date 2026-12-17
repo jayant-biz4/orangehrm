@@ -73,7 +73,10 @@
         {{ $t('general.attachments') }}
       </oxd-text>
       <div>
-        <oxd-text v-if="!attachments.length" class="wfo-attachments-none">
+        <oxd-text v-if="attachmentsFailed" class="wfo-attachments-error">
+          {{ $t('general.unexpected_error') }}
+        </oxd-text>
+        <oxd-text v-else-if="!attachments.length" class="wfo-attachments-none">
           {{ $t('wfo.none') }}
         </oxd-text>
         <a
@@ -183,6 +186,13 @@
         </tbody>
       </table>
       <oxd-text
+        v-else-if="recentFailed"
+        tag="p"
+        class="wfo-hint wfo-recent-error"
+      >
+        {{ $t('general.unexpected_error') }}
+      </oxd-text>
+      <oxd-text
         v-else-if="recentLoaded"
         tag="p"
         class="wfo-hint wfo-recent-empty"
@@ -257,8 +267,10 @@ export default {
     return {
       isLoading: false,
       attachments: [],
+      attachmentsFailed: false,
       recent: [],
       recentLoaded: false,
+      recentFailed: false,
       makeupDate: this.exception.makeupDate,
       comment: '',
       reason: '',
@@ -296,6 +308,7 @@ export default {
       .catch(() => {
         // The API service shows the error toast
         this.attachments = [];
+        this.attachmentsFailed = true;
       });
     this.loadRecent();
   },
@@ -315,6 +328,7 @@ export default {
         .catch(() => {
           // The API service shows the error toast
           this.recent = [];
+          this.recentFailed = true;
         })
         .finally(() => {
           this.recentLoaded = true;

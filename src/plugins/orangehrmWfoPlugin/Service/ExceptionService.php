@@ -97,6 +97,7 @@ class ExceptionService
     public const MAKEUP_BEFORE_PAST_MESSAGE = 'A make-up date before the date must be after today';
     public const TRANSITION_MESSAGE = 'The exception can not be changed in its current status';
     public const NOT_PENDING_MESSAGE = 'Only a pending exception can be changed.';
+    public const RAISED_BY_HR_MESSAGE = 'This exception was raised by WFO HR and can\'t be changed.';
 
     private ?WfoExceptionDao $wfoExceptionDao = null;
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
@@ -504,7 +505,10 @@ class ExceptionService
             if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
                 throw $this->invalidParam('status', self::NOT_PENDING_MESSAGE);
             }
-            if ($makeup !== null) {
+            if ($exception->isRaisedByHr()) {
+                throw $this->invalidParam('status', self::RAISED_BY_HR_MESSAGE);
+            }
+            if ($makeup !== null && $makeup->format('Y-m-d') !== $exception->getMakeupDate()?->format('Y-m-d')) {
                 $this->validateMakeupDate($empNumber, $exception->getDate(), $makeup, $exception->getId());
             }
             $old = $this->getSnapshot($exception);

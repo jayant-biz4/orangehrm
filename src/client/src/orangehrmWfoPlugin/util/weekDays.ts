@@ -55,3 +55,11 @@ const STATUS_KINDS: {[status: string]: string} = {
  */
 export const statusKind = (status: string | null): string | null =>
   (status && STATUS_KINDS[status]) || null;
+
+/**
+ * A full holiday or full-day leave: no office presence is expected that day
+ */
+export const isFullDayOff = (day: {
+  holiday?: {half: boolean} | null;
+  leave?: string | null;
+}): boolean => (!!day.holiday && !day.holiday.half) || day.leave === 'FULL';

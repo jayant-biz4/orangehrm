@@ -37,6 +37,16 @@ const mountList = (days: object[]) =>
   mount(UpcomingOfficeDays, {props: {days}, global: {mocks: {$t}}});
 
 describe('orangehrmWfoPlugin/components/UpcomingOfficeDays.vue', () => {
+  test('a half holiday reads Half holiday, a full one its name', () => {
+    const wrapper = mountList([
+      entry('2026-12-29', {holiday: {name: 'Half thing', half: true}}),
+    ]);
+    const tile = wrapper.find('.wfo-upcoming-tile');
+    expect(tile.classes()).toContain('--holiday');
+    expect(tile.text()).toContain('Half holiday');
+    expect(tile.text()).not.toContain('Half thing');
+  });
+
   test('holiday, optional holiday, exception and make-up tiles carry their modifiers', () => {
     const wrapper = mountList([
       entry('2026-12-29', {holiday: {name: 'Year end', half: false}}),

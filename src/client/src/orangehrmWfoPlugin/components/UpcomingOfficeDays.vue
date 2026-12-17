@@ -113,7 +113,12 @@ export default {
     // One state wins: a holiday, then an applied exception, then an optional holiday, then a make-up
     tileStyle(day) {
       if (day.holiday) {
-        return {modifier: '--holiday', note: day.holiday.name};
+        return {
+          modifier: '--holiday',
+          note: day.holiday.half
+            ? this.$t('wfo.half_holiday')
+            : day.holiday.name,
+        };
       }
       if (day.exception) {
         return {

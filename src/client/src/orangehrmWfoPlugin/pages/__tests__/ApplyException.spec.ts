@@ -332,6 +332,7 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
       return Promise.resolve({data: {data: {id: 2}}});
     });
     const wrapper = await mountPage();
+    const listCalls = mockGetAll.mock.calls.length;
     await fill(wrapper, '2027-01-15');
     await addFile(wrapper, PDF);
     await addFile(wrapper, PNG);
@@ -366,7 +367,16 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
       {attachment: PNG},
     ]);
     expect(mockSaveSuccess).toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledWith('/wfo/viewMyWfo');
+    // Stays on the page: the form is reset, the applied date is no longer offered, the list is read again
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(field(wrapper, 'Date').props('modelValue')).toBeNull();
+    expect(field(wrapper, 'Reason').props('modelValue')).toBe('');
+    expect(
+      (field(wrapper, 'Date').props('options') as {id: string}[]).map(
+        (option) => option.id,
+      ),
+    ).toEqual(['2027-01-07', '2027-01-14']);
+    expect(mockGetAll.mock.calls.length).toBe(listCalls + 2);
   });
 
   test('no make-up date is sent as null', async () => {
@@ -378,7 +388,7 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     await flushPromises();
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(mockCreate.mock.calls[0][1].makeupDate).toBeNull();
-    expect(mockNavigate).toHaveBeenCalledWith('/wfo/viewMyWfo');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   test('a make-up date refused by the API shows its message next to the field', async () => {
@@ -469,7 +479,7 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
       '/api/v2/wfo/my/exceptions/41/attachments',
       '/api/v2/wfo/my/exceptions/41/attachments',
     ]);
-    expect(mockNavigate).toHaveBeenCalledWith('/wfo/viewMyWfo');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   test('attachments: PDF, PNG or JPEG within the size limit, at most 5, removable', async () => {
@@ -632,6 +642,32 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     expect(mockUpdateSuccess).toHaveBeenCalled();
     // The list and the pending count are read again
     expect(mockGetAll.mock.calls.length).toBe(calls + 2);
+  });
+
+  test('Cancel offers the cancelled date again', async () => {
+    mockGetAll.mockResolvedValue(
+      listOf(exceptionItem({id: 7, date: '2027-01-08'})),
+    );
+    mockUpdate.mockResolvedValue({data: {data: exceptionItem({})}});
+    const wrapper = await mountPage();
+    await wrapper.find('.wfo-cancel').trigger('click');
+    await flushPromises();
+    expect(
+      (field(wrapper, 'Date').props('options') as {id: string}[]).map(
+        (option) => option.id,
+      ),
+    ).toEqual(['2027-01-07', '2027-01-08', '2027-01-12', '2027-01-14']);
+  });
+
+  test('an exception raised by HR has no Edit link', async () => {
+    mockGetAll.mockResolvedValue(
+      listOf(exceptionItem({raisedByHr: true}), exceptionItem({id: 8})),
+    );
+    const wrapper = await mountPage();
+    const rows = wrapper.findAll('.wfo-my-exception');
+    expect(rows[0].find('.wfo-edit').exists()).toBe(false);
+    expect(rows[0].find('.wfo-cancel').exists()).toBe(true);
+    expect(rows[1].find('.wfo-edit').exists()).toBe(true);
   });
 
   test('Edit in the list loads that exception into the form', async () => {

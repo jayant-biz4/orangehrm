@@ -272,8 +272,12 @@ with no stored rows has no setup evaluated yet, so no days are offered. Exempt e
   button leaves edit mode (it asks before discarding changes). Uploaded attachments are listed with delete; the
   5-file cap counts uploaded plus new files.
 - **Right, "My exceptions":** the employee's exceptions (paged, 10 per page), chips All / Pending only (with a
-  count) / Decided, newest first. Row actions: Edit and Cancel (`PENDING`, Cancel asks first), View (every row: a
+  count) / Decided (every status but `PENDING`, so cancelled ones too), newest first. Row actions: Edit (`PENDING`,
+  not raised by HR) and Cancel (`PENDING`, asks first), View (every row: a
   read-only dialog `MyExceptionView` with details, attachments and the change history).
+- **After applying** the page stays: success toast, form reset, list, pending count and date options reloaded (the
+  applied date leaves the options; a cancelled one returns). A failed fetch of recent exceptions or attachments
+  shows an error line, not "No other exceptions" / "None".
 - **Query props** (`Controller/ApplyExceptionController.php`): `?date=YYYY-MM-DD` preselects the date (only if it
   is among the offered dates); `?id=<id>` loads that exception into edit mode if it is `PENDING`. Invalid values
   are ignored. My WFO links to both.
@@ -363,13 +367,13 @@ Page `/wfo/myWfo`. It loads only `/my/summary`. Code: `Service/MyWfoService.php`
 
 | Key | Content |
 |---|---|
-| `thisWeek` | Current Monday-Sunday, work-week days only: `{date, officeDay, status, statusReason, isToday}`. `officeDay` = a row with `expected` other than `NONE`. The header counts ATTENDED, ATTENDED_MANUAL, MADE_UP, EXCUSED and EXCUSED_PENDING as done |
-| `today` | `{date, officeDay, status, punchIn, nextOfficeDay}`. `punchIn` ("HH:mm") is the earliest presence from the configured sources, null if none; `nextOfficeDay` is `{date, holidayName}` or null |
+| `thisWeek` | Current Monday-Sunday, work-week days only: `{date, officeDay, status, statusReason, isToday, holiday {name, half}, leave (FULL/HALF/PENDING), exception {id, status}}`. `officeDay` = a row with `expected` other than `NONE`. The header counts ATTENDED, ATTENDED_MANUAL, MADE_UP, EXCUSED and EXCUSED_PENDING as done |
+| `today` | `{date, officeDay, status, punchIn, holiday, leave, exception, nextOfficeDay}` (the three flags as in `thisWeek`; the engine stores a future or current day as NOT_YET, so the page uses them to show Holiday / On leave / the exception instead of "Not in yet", and a full holiday or full-day leave leaves the "x of y done" count). `punchIn` ("HH:mm") is the earliest presence from the configured sources, null if none; `nextOfficeDay` is `{date, holidayName}` or null and skips full holidays and full-day leave |
 | `upcomingOfficeDays` | The next 8 expected dates after today, plus named make-up dates (stored `makeup_named` rows and approved make-up exception dates), ascending: `{date, kind (OFFICE/MAKEUP), holiday {name, half}, optionalHoliday {name}, exception {id, status}}` |
 | `missedDays` | The last 6 past expected days (up to `asOf`, descending) that are `MISSED_OPEN`, `MADE_UP`, `VIOLATION` or waived `EXCUSED`: `{date, status, windowEnd, makeupDay, flagNoApproval, exception {id, status, category}, canApply, canEdit}` |
 
 - `canApply` = no active exception and the date is within `wfo.exception_backdate_days`; `canEdit` = the
-  exception is `PENDING`. A rejected or cancelled exception shows as `exception: null`.
+  exception is `PENDING` and not raised by HR (`raised_by_hr`; `update` refuses it with 422 "This exception was raised by WFO HR and can't be changed."). `update` re-validates the make-up date only when it changed. A half holiday reads "Half holiday" in Upcoming and This Week. A rejected or cancelled exception shows as `exception: null`.
 - Holiday names come from `ohrm_holiday.description` (`WfoInputDao::getHolidaysWithNames`); optional holiday
   names are read from `ohrm_optional_holiday` for the dates `OptionalHolidayService` gives the employee.
 - The page: This Week tiles and a Today card, Upcoming Office Days (grouped by week, one state per tile:

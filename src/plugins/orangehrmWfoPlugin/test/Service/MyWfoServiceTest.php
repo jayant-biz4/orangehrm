@@ -176,6 +176,9 @@ class MyWfoServiceTest extends KernelTestCase
         $this->assertSame([false, false, false, true, false], array_column($week, 'isToday'));
         $this->assertSame([null, 'ATTENDED', null, 'NOT_YET', null], array_column($week, 'status'));
         $this->assertNull($week[1]['statusReason']);
+        $this->assertNull($week[1]['holiday']);
+        $this->assertNull($week[1]['leave']);
+        $this->assertNull($week[1]['exception']);
     }
 
     public function testTodayPunchInFromPresence(): void
@@ -262,12 +265,88 @@ class MyWfoServiceTest extends KernelTestCase
     {
         $this->day('2026-12-31');
         $this->connection()->insert('ohrm_holiday', [
-            'description' => 'Year end', 'date' => '2026-12-31', 'recurring' => 0, 'length' => 0,
+            'description' => 'Year end', 'date' => '2026-12-31', 'recurring' => 0, 'length' => 4,
         ]);
         $this->assertSame(
             ['date' => '2026-12-31', 'holidayName' => 'Year end'],
             $this->service()->getToday(self::EMP)['nextOfficeDay']
         );
+    }
+
+    private function leave(string $date, int $status, int $durationType = 0): void
+    {
+        $connection = $this->connection();
+        $connection->executeStatement("INSERT IGNORE INTO ohrm_leave_type (id, name, deleted) VALUES (1, 'Casual', 0)");
+        $connection->executeStatement(
+            'INSERT IGNORE INTO ohrm_leave_request (id, leave_type_id, date_applied, emp_number) VALUES (1, 1, ?, ?)',
+            ['2026-12-01', self::EMP]
+        );
+        $connection->insert('ohrm_leave', [
+            'leave_request_id' => 1, 'leave_type_id' => 1, 'emp_number' => self::EMP, 'status' => $status,
+            'date' => $date, 'length_hours' => $durationType === 0 ? 8 : 4,
+            'length_days' => $durationType === 0 ? 1 : 0.5, 'duration_type' => $durationType,
+        ]);
+    }
+
+    public function testTodayAndWeekCarryHolidayLeaveAndException(): void
+    {
+        $this->day('2026-12-22');
+        $this->day('2026-12-24');
+        $this->connection()->insert('ohrm_holiday', [
+            'description' => 'Christmas Eve', 'date' => '2026-12-24', 'recurring' => 0, 'length' => 0,
+        ]);
+        $this->leave('2026-12-22', 2);
+        $id = $this->exception('2026-12-24', 'PENDING');
+
+        $today = $this->service()->getToday(self::EMP);
+        $this->assertSame(['name' => 'Christmas Eve', 'half' => false], $today['holiday']);
+        $this->assertNull($today['leave']);
+        $this->assertSame(['id' => $id, 'status' => 'PENDING'], $today['exception']);
+
+        $byDate = array_column($this->service()->getThisWeek(self::EMP), null, 'date');
+        $this->assertSame('FULL', $byDate['2026-12-22']['leave']);
+        $this->assertNull($byDate['2026-12-22']['holiday']);
+        $this->assertNull($byDate['2026-12-22']['exception']);
+        $this->assertSame(['name' => 'Christmas Eve', 'half' => false], $byDate['2026-12-24']['holiday']);
+        $this->assertSame(['id' => $id, 'status' => 'PENDING'], $byDate['2026-12-24']['exception']);
+    }
+
+    public function testTodayLeaveStates(): void
+    {
+        $this->day('2026-12-24');
+        $this->leave('2026-12-24', 1);
+        $this->assertSame('PENDING', $this->service()->getToday(self::EMP)['leave']);
+    }
+
+    public function testNextOfficeDaySkipsFullHolidayFullLeaveButNotHalfHoliday(): void
+    {
+        foreach (['2026-12-24', '2026-12-29', '2026-12-31', '2027-01-05', '2027-01-07'] as $date) {
+            $this->day($date);
+        }
+        $this->connection()->insert('ohrm_holiday', [
+            'description' => 'Year end', 'date' => '2026-12-29', 'recurring' => 0, 'length' => 0,
+        ]);
+        $this->leave('2026-12-31', 2);
+        $this->connection()->insert('ohrm_holiday', [
+            'description' => 'Half thing', 'date' => '2027-01-05', 'recurring' => 0, 'length' => 4,
+        ]);
+
+        $this->assertSame(
+            ['date' => '2027-01-05', 'holidayName' => 'Half thing'],
+            $this->service()->getToday(self::EMP)['nextOfficeDay']
+        );
+    }
+
+    public function testMissedDaysCanEditIsFalseForAnExceptionRaisedByHr(): void
+    {
+        $this->day('2026-12-22', ['status' => 'MISSED_OPEN', 'window_end' => '2027-01-05']);
+        $this->day('2026-12-18', ['status' => 'MISSED_OPEN', 'window_end' => '2027-01-01']);
+        $this->exception('2026-12-22', 'PENDING', ['raised_by_hr' => 1]);
+        $this->exception('2026-12-18', 'PENDING');
+
+        $byDate = array_column($this->service()->getMissedDays(self::EMP), null, 'date');
+        $this->assertFalse($byDate['2026-12-22']['canEdit']);
+        $this->assertTrue($byDate['2026-12-18']['canEdit']);
     }
 
     public function testMissedDaysLastSixWithFlags(): void

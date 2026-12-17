@@ -909,3 +909,12 @@ langStrings:
   -
     value: 'Yes, discard changes'
     unitId: yes_discard_changes
+  -
+    value: 'Holiday: {name}'
+    unitId: holiday_named
+  -
+    value: 'Half holiday'
+    unitId: half_holiday
+  -
+    value: 'On leave'
+    unitId: on_leave
