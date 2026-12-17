@@ -124,16 +124,8 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
   (pre-filled with the default; `"source": "add_employee"`). No WFO field appears in PIM after creation;
   later changes are made in WFO > Employee Policies. Edits to existing employees assign nothing.
-- Schedule upload (WFO > Schedules, `WfoHr` only): a .xlsx (first sheet; formulas are not calculated, their
-  saved value is used; zip-bomb guard of 20 MB unpacked) or .csv (at most 2 MB, 2,000 rows) with columns Employee
-  Id, Policy (name or `Exempt`), Weekdays, Client, Client from, Client to, Effective from. `POST
-  /api/v2/wfo/schedule-uploads` checks every row by running it through the assignment, schedule and posting
-  services in a transaction that is rolled back; the file waits in the cache for an hour, for its uploader
-  only. `PUT` checks every row again and saves each valid row (all or nothing per row); with rows in error it
-  needs `saveValidRows: true`. Each change is audited as usual, plus one `schedule_upload` / `UPLOAD` entry.
-  The template (`/wfo/export/schedule-template.xlsx`, WfoHr checked in the controller) has text-formatted
-  columns and a Policy dropdown of the active policies and Exempt.
-  Not yet: the block start column (block plans come later).
+- Schedules (WFO > Schedules, `WfoHr` only): three tabs, Set schedule, Uploads and Client postings. See
+  "Schedules page" below.
 - The one-time Bulk Assign form is gone: assignment rules plus Apply Rules replace it, and `POST
   /api/v2/wfo/assignments` takes one employee only (no `filters`). Each rule apply is stored as a run
   (`ohrm_wfo_bulk_assignment`, its skips, and `ohrm_wfo_history.bulk_assignment_id`) and listed under Previous
@@ -208,6 +200,108 @@ keeps their old rows and the run goes on. Only the same-second case is not cover
 
 Presence: `AttendanceQueryService::getRecordsFromSources` returns records of all sources; the sources
 passed are the ones the evaluation looks for, not a filter.
+
+## Schedules page
+
+WFO > Schedules (`/wfo/viewSchedules?tab=set|uploads|postings`, `WfoHr` only) has three tabs.
+Plan: `docs/superpowers/plans/2026-12-17-wfo-schedules-redesign.md`.
+
+### Where a schedule came from
+
+`ohrm_wfo_schedule` has two more columns, `upload_id` (FK to `ohrm_wfo_schedule_upload`, SET NULL) and
+`remark` (255). The source shown everywhere is:
+- **Upload**: `upload_id` set.
+- **Edit**: a remark and an author, no upload.
+- **Earlier setup**: rows from before this change.
+
+An upload and an edit carry the same weight: the row with the latest effective date wins, and a save on the
+same Monday replaces the row, its remark and its upload.
+
+### Set schedule
+
+- Filters: location, sub-unit (with its sub-units), job title, employee, and "Not set only". `GET
+  /api/v2/wfo/schedule-employees` returns current employees with their policy today, office days, effective
+  date and source. It is capped at 1000 (422 "Narrow the filters").
+- HR ticks employees, picks the office days on Mon–Sun tiles, a Monday and a remark (required).
+- `POST /api/v2/wfo/schedules/bulk` runs first with `dryRun: true`. Each employee goes through
+  `ScheduleService::save()` in its own transaction, so the policy check, lock, history and Monday rule are
+  the usual ones.
+  - Skipped: Exempt, flexible or block policy, no policy, the wrong number of days, or HR's own record.
+  - The UI lists the skipped employees, and "Save for N of M" saves the rest.
+  - A client-posted employee on a fixed policy is saved.
+  - Evaluation runs once, after the real save.
+- Each row has a History action that lists the employee's schedule rows with their source and remark.
+
+### Uploads
+
+- An upload is scoped to a location and a sub-unit (the top sub-unit means all) and has one effective date
+  (a Monday).
+- The file has two columns that count, `Employee Id` and `Weekdays`. `Name`, `Location`, `Sub-unit`, `Job
+  title`, `Policy`, `Office days needed` and `Current office days` are read and ignored. Any other column is
+  refused, including the old `Client`, `Client from`, `Client to` and `Effective from`. Policy is never set
+  by a file: it comes from the assignment rules, and each row is checked against it.
+- Row errors:
+  - an employee outside the scope (one of their locations must be the upload's, and their sub-unit must be
+    inside the scope's);
+  - an Employee Id that appears twice;
+  - blank Weekdays;
+  - weekdays that don't fit the policy;
+  - **covered by a narrower upload**: once a sub-unit inside the scope has its own upload at the same
+    location, effective on or before this one, its people are refused here ("Covered by the … upload").
+    The narrower sub-unit keeps control of its people.
+- Employees missing from a new file keep their old days. An employee with two locations can be set by either
+  location's upload; the later one wins, and the earlier upload's detail shows it.
+- Check, then save:
+  - `POST /api/v2/wfo/schedule-uploads` (`file`, `locationId`, `subunitId`, `effectiveFrom`) checks the file
+    and keeps it in the cache for an hour, for the uploader only.
+  - `PUT` saves:
+    1. stores the original file;
+    2. inserts the `ohrm_wfo_schedule_upload` row (scope, date, counts, per-row results in `rows` JSON);
+    3. saves each valid row with `upload_id`;
+    4. writes one `schedule_upload` / `UPLOAD` history entry with the upload id;
+    5. evaluates once.
+  - An unexpected error on one row becomes that row's error ("Couldn't save this row: try again").
+- Status is derived per location + sub-unit, ordered by effective date then id:
+  - **Upcoming**: effective after today.
+  - **Current**: the latest one effective on or before today.
+  - **Replaced** (with the next one's date): older ones.
+  - `GET /api/v2/wfo/schedule-uploads?status=active|all` lists them; `GET /api/v2/wfo/schedule-uploads/{id}`
+    is the detail.
+- The detail page `/wfo/scheduleUpload/{id}` shows each row's state now:
+  - In force, or Starts on a later date;
+  - Changed by edit, or Changed by upload (another upload set a later row);
+  - Not saved (with the error).
+- Files: the template, `/wfo/export/schedule-template.xlsx?locationId=&subunitId=&effectiveFrom=`, lists the
+  scope's current employees who aren't covered by a narrower upload. It carries their policy, the office days
+  it needs and their current days pre-filled in Weekdays; only Weekdays is unlocked (the sheet protection has
+  no password).
+  The original file is downloaded from `/wfo/export/schedule-uploads/{id}/file`.
+
+### Stored files
+
+Original upload files are kept in `src/wfo-uploads/`:
+- created on first use (0750) with an `.htaccess` that denies everything, plus an empty `index.html`;
+- each file is named by a random UUID with no extension;
+- served only through the HR-only controller above.
+
+Include the folder in backups. On deploy, make sure the web server user can create it in `src/` (or create it
+owned by www-data, 0750), and check that a direct URL to it gives 403 or 404.
+
+### Current schedule export
+
+`/wfo/export/current-schedule.xlsx` (the button on Set schedule and Uploads) has one row per current
+employee. Columns: Employee Id, Name, Location(s), Sub-unit, Job title, Policy, Office days (today), Effective
+from, Set by, Upload, Remark, Next change, Next office days. The header is frozen with an autofilter, so the
+sheet can be filtered in Excel. Every cell is written as text.
+
+### Client postings
+
+- HR posts an employee to a client location from a start date to an end date. The end date is required for
+  new postings; older open-ended ones still show and can be ended.
+- The employee is exempt for those dates: posted days are not office days (`WfoEngine`).
+- The tab lists postings across employees, filtered by employee and Current / Upcoming / Past / All. It uses
+  `GET /api/v2/wfo/client-postings` without `empNumber`, with `status` and paging.
+- Postings are no longer set by an upload.
 
 ## Exceptions (step 3)
 
@@ -498,7 +592,7 @@ Restore the code first, then (FK-safe order):
 DROP TABLE IF EXISTS ohrm_wfo_attachment_access, ohrm_wfo_attachment, ohrm_wfo_exception, ohrm_wfo_reminder,
   ohrm_wfo_assignment_rule, ohrm_wfo_day_result, ohrm_wfo_period_result, ohrm_wfo_correction,
   ohrm_wfo_employment_gap, ohrm_wfo_history, ohrm_wfo_bulk_assignment_skip, ohrm_wfo_bulk_assignment,
-  ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule,
+  ohrm_wfo_module_log, ohrm_wfo_client_posting, ohrm_wfo_schedule, ohrm_wfo_schedule_upload,
   ohrm_wfo_assignment, ohrm_wfo_job_title_default, ohrm_wfo_policy_version, ohrm_wfo_policy,
   ohrm_wfo_role_rule, ohrm_wfo_setting;
 
@@ -653,6 +747,11 @@ DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated';
   `Api/WfoMySummaryAPI.php`; pages in `src/client/src/orangehrmWfoPlugin/` (Daily Report, My WFO).
 - My WFO redesign: `Service/MyWfoService.php`; components `WeekTiles`, `UpcomingOfficeDays`, `MissedDaysList`
   (My WFO) and `MyExceptionView` (WFO Exceptions) in `src/client/src/orangehrmWfoPlugin/components/`.
+- Schedules redesign: `Service/ScheduleBulkService.php`, `ScheduleUploadService.php`, `ScheduleUploadStatus.php`,
+  `ScheduleFileStore.php`, `CurrentScheduleExport.php`, `Dao/WfoScheduleUploadDao.php`, `entity/WfoScheduleUpload.php`,
+  `Controller/ScheduleUploadController.php`, `Controller/File/{ScheduleTemplate,CurrentScheduleExport,ScheduleUploadFile}Controller.php`;
+  components `WfoTabs`, `WeekdayTiles`, `SetScheduleTab`, `EmployeeScheduleHistory`, `UploadsTab`, `ClientPostingsTab`
+  and page `ScheduleUploadDetail`.
 - New-employee hook: `Subscriber/WfoNewEmployeeSubscriber.php` (Doctrine `postPersist` on `Employee` marks
   it new; PIM's `EMPLOYEE_SAVED`/`EMPLOYEE_ADDED` then assigns) and `Service/WfoNewEmployees.php`.
 - Patched core files (marked `Fork patch (WFO)`): `src/lib/framework/Services.php` (service ids),
