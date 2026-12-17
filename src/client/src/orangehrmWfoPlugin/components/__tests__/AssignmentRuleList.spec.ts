@@ -43,6 +43,8 @@ jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
   loadWfoLookups: () =>
     Promise.resolve({
       subunits: [{id: 3, name: 'Delivery', level: 0}],
+      allSubunits: [{id: 3, name: 'Delivery', level: 0}],
+      rootSubunitId: null,
       jobTitles: [
         {id: 7, name: 'CTO', subunitIds: []},
         {id: 8, name: 'Architect', subunitIds: [3]},

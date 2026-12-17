@@ -30,7 +30,7 @@
         <div>
           <oxd-text tag="h6" class="orangehrm-main-title">
             {{ upload.location.name ?? $t('wfo.deleted_scope_name') }} ·
-            {{ upload.subunit.name ?? $t('wfo.deleted_scope_name') }}
+            {{ subunitName }}
             <span class="wfo-pill" :class="`--${upload.status.toLowerCase()}`">
               {{ statusText }}
             </span>
@@ -112,6 +112,7 @@ import {APIService} from '@/core/util/services/api.service';
 import {navigate} from '@/core/util/helper/navigation';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import {toWfoDateTime} from '@/orangehrmWfoPlugin/util/wfo';
+import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 
 // Which `now` values each row filter keeps (null: all)
 const FILTERS = {
@@ -145,11 +146,20 @@ export default {
   data() {
     return {
       upload: null,
+      // the top sub-unit: an upload scoped to it covers the whole location
+      rootSubunitId: null,
       filter: {id: 'ALL', label: this.$t('wfo.rows_filter_all')},
     };
   },
 
   computed: {
+    subunitName() {
+      const {subunit} = this.upload;
+      if (subunit.id !== null && subunit.id === this.rootSubunitId) {
+        return this.$t('wfo.all_subunits');
+      }
+      return subunit.name ?? this.$t('wfo.deleted_scope_name');
+    },
     filterOptions() {
       return [
         {id: 'ALL', label: this.$t('wfo.rows_filter_all')},
@@ -213,6 +223,9 @@ export default {
   },
 
   created() {
+    loadWfoLookups().then(({rootSubunitId}) => {
+      this.rootSubunitId = rootSubunitId;
+    });
     this.http.get(this.uploadId).then(({data}) => {
       this.upload = data.data;
     });

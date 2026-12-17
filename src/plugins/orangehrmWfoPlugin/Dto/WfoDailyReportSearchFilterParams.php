@@ -28,7 +28,9 @@ class WfoDailyReportSearchFilterParams extends FilterParams
 {
     public const TAB_EXPECTED = 'expected';
     public const TAB_EXTRA = 'extra';
-    public const TABS = [self::TAB_EXPECTED, self::TAB_EXTRA];
+    // Expected rows without office presence: every status but attended
+    public const TAB_NOT_IN = 'not_in';
+    public const TABS = [self::TAB_EXPECTED, self::TAB_EXTRA, self::TAB_NOT_IN];
 
     private string $date;
     private string $tab = self::TAB_EXPECTED;

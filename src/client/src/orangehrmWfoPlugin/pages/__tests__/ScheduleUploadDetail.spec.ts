@@ -22,6 +22,9 @@ import ScheduleUploadDetail from '../ScheduleUploadDetail.vue';
 
 const mockGet = jest.fn();
 
+jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
+  loadWfoLookups: () => Promise.resolve({rootSubunitId: 1}),
+}));
 jest.mock('@/core/util/helper/navigation', () => ({navigate: jest.fn()}));
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
   __esModule: true,
@@ -105,8 +108,8 @@ const ButtonStub = {
   template: '<button>{{ label }}</button>',
 };
 
-const mountPage = async () => {
-  mockGet.mockResolvedValue({data: {data: DETAIL}});
+const mountPage = async (detail = DETAIL) => {
+  mockGet.mockResolvedValue({data: {data: detail}});
   const wrapper = mount(ScheduleUploadDetail, {
     props: {uploadId: 9},
     global: {
@@ -136,6 +139,15 @@ describe('orangehrmWfoPlugin/pages/ScheduleUploadDetail.vue', () => {
     expect(wrapper.find('.wfo-detail-file').attributes('href')).toBe(
       'http://x/wfo/export/schedule-uploads/9/file',
     );
+  });
+
+  test('an upload for the top sub-unit reads as the whole location', async () => {
+    const wrapper = await mountPage({
+      ...DETAIL,
+      subunit: {id: 1, name: 'Biz4solutions'},
+    });
+    expect(wrapper.text()).toContain('Pune · All sub-units');
+    expect(wrapper.text()).not.toContain('Biz4solutions');
   });
 
   test('the back link goes to the uploads tab', async () => {

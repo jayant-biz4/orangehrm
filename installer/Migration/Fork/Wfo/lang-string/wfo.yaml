@@ -691,6 +691,9 @@ langStrings:
     value: 'Present, not expected'
     unitId: present_not_expected
   -
+    value: 'Expected, not in'
+    unitId: expected_not_in
+  -
     value: 'Provisional: not final yet'
     unitId: provisional_not_final
   -
@@ -1000,7 +1003,7 @@ langStrings:
     value: 'Download template for {scope}'
     unitId: download_template_for
   -
-    value: 'Every employee in the file must be in the chosen location and sub-unit. A narrower sub-unit''s upload wins over its parent''s for its own people.'
+    value: 'Every employee in the file must be in the chosen location and sub-unit (no sub-unit: the whole location). A narrower sub-unit''s upload wins over its parent''s for its own people.'
     unitId: upload_scope_note
   -
     value: 'Lists the employees of this scope and their policy.'
@@ -1107,3 +1110,6 @@ langStrings:
   -
     value: '(deleted)'
     unitId: deleted_scope_name
+  -
+    value: 'All sub-units'
+    unitId: all_subunits

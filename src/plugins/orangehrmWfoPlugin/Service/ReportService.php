@@ -219,9 +219,17 @@ class ReportService
             $filterParams->getJobTitleId(),
             $filterParams->getPolicyId(),
         ]);
-        return $this->overlaidRows[$key] ??= $this->overlay(
-            $this->getWfoReportDao()->getDayRows($filterParams),
-            $this->getAsOf()
-        );
+        if (!isset($this->overlaidRows[$key])) {
+            // The DAO reads the Expected rows for the Not in tab; attendance is known only after the overlay
+            $rows = $this->overlay($this->getWfoReportDao()->getDayRows($filterParams), $this->getAsOf());
+            if ($filterParams->getTab() === WfoDailyReportSearchFilterParams::TAB_NOT_IN) {
+                $attended = [WfoDayResult::STATUS_ATTENDED, WfoDayResult::STATUS_ATTENDED_MANUAL];
+                $rows = array_values(
+                    array_filter($rows, fn (array $row) => !in_array($row['status'], $attended, true))
+                );
+            }
+            $this->overlaidRows[$key] = $rows;
+        }
+        return $this->overlaidRows[$key];
     }
 }

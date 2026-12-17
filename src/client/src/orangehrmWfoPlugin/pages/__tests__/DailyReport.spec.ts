@@ -69,6 +69,7 @@ const mockLangStrings: {[key: string]: string} = {
   'wfo.daily_report': 'Daily Report',
   'wfo.expected': 'Expected',
   'wfo.present_not_expected': 'Present, not expected',
+  'wfo.expected_not_in': 'Expected, not in',
   'wfo.provisional_not_final': 'Provisional: not final yet',
   'wfo.results_update_nightly': 'Results update nightly',
   'wfo.missed': 'Missed',
@@ -290,6 +291,16 @@ describe('orangehrmWfoPlugin/pages/DailyReport.vue', () => {
     expect(rows[0].text()).toContain('Extra office day');
     expect(rows[0].text()).not.toContain('NONE');
     expect(rows[0].text()).not.toContain('Scheduled office day');
+  });
+
+  test('third tab: Expected, not in', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('.wfo-tab-not-in').text()).toBe('Expected, not in');
+    await wrapper.find('.wfo-tab-not-in').trigger('click');
+    await flushPromises();
+    expect(reportCalls().pop()?.[1]).toEqual(
+      expect.objectContaining({tab: 'not_in'}),
+    );
   });
 
   test('renders the totals of the Expected tab', async () => {

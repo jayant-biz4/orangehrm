@@ -82,7 +82,7 @@ class WfoDailyReportAPI extends Endpoint implements CollectionEndpoint
      *         name="tab",
      *         in="query",
      *         required=false,
-     *         @OA\Schema(type="string", enum={"expected", "extra"}, default="expected")
+     *         @OA\Schema(type="string", enum={"expected", "extra", "not_in"}, default="expected")
      *     ),
      *     @OA\Parameter(name="locationId", in="query", required=false, @OA\Schema(type="integer")),
      *     @OA\Parameter(name="subunitId", in="query", required=false, @OA\Schema(type="integer")),

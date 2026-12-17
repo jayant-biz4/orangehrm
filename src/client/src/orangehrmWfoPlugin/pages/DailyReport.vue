@@ -128,6 +128,13 @@
           :label="$t('wfo.present_not_expected')"
           @click="onTab('extra')"
         />
+        <oxd-button
+          class="wfo-tab-not-in"
+          type="button"
+          :display-type="filters.tab === 'not_in' ? 'secondary' : 'ghost'"
+          :label="$t('wfo.expected_not_in')"
+          @click="onTab('not_in')"
+        />
       </div>
       <div v-if="totals" class="wfo-totals">
         <span class="wfo-total">

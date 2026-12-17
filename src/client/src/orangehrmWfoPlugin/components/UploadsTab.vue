@@ -40,7 +40,6 @@
             type="select"
             :label="$t('general.sub_unit')"
             :options="lookups.subunits"
-            required
           />
         </oxd-grid-item>
         <oxd-grid-item class="wfo-upload-effective">
@@ -195,7 +194,7 @@
               <td>
                 {{ upload.location.name ?? $t('wfo.deleted_scope_name') }}
               </td>
-              <td>{{ upload.subunit.name ?? $t('wfo.deleted_scope_name') }}</td>
+              <td>{{ scopeSubunitName(upload.subunit) }}</td>
               <td>{{ formatApiDate(upload.effectiveFrom) }}</td>
               <td>
                 <span class="wfo-pill" :class="pillClass(upload.status)">
@@ -282,6 +281,8 @@ export default {
       isLoading: false,
       isListLoading: false,
       lookups: {locations: [], subunits: []},
+      // the top sub-unit: no sub-unit chosen means the whole location
+      rootSubunitId: null,
       form: {
         location: null,
         subunit: null,
@@ -325,9 +326,18 @@ export default {
     // "Pune · Engineering" once the template can be built, else ''
     scopeLabel() {
       const {location, subunit, effectiveFrom} = this.form;
-      return location && subunit && effectiveFrom && isMonday(effectiveFrom)
-        ? `${location.label} · ${subunit.label}`
+      return location &&
+        this.subunitId &&
+        effectiveFrom &&
+        isMonday(effectiveFrom)
+        ? `${location.label} · ${
+            subunit ? subunit.label : this.$t('wfo.all_subunits')
+          }`
         : '';
+    },
+    // the chosen sub-unit, else the top one (the whole location)
+    subunitId() {
+      return this.form.subunit ? this.form.subunit.id : this.rootSubunitId;
     },
     canCheck() {
       return !this.isLoading && !!this.scopeLabel && !!this.form.file;
@@ -375,7 +385,8 @@ export default {
 
   created() {
     this.loadUploads();
-    loadWfoLookups().then(({locations, subunits}) => {
+    loadWfoLookups().then(({locations, subunits, rootSubunitId}) => {
+      this.rootSubunitId = rootSubunitId;
       const options = (list) => list.map(({id, name}) => ({id, label: name}));
       this.lookups = {
         locations: options(locations),
@@ -404,15 +415,22 @@ export default {
     onOpen(id) {
       navigate('/wfo/scheduleUpload/{id}', {id});
     },
+    // The top sub-unit stands for the whole location; a deleted one has no name
+    scopeSubunitName(subunit) {
+      if (subunit.id !== null && subunit.id === this.rootSubunitId) {
+        return this.$t('wfo.all_subunits');
+      }
+      return subunit.name ?? this.$t('wfo.deleted_scope_name');
+    },
     onClear() {
       this.result = null;
       this.saved = false;
     },
     onDownloadTemplate() {
-      const {location, subunit, effectiveFrom} = this.form;
+      const {location, effectiveFrom} = this.form;
       window.open(
         `${window.appGlobal.baseUrl}/wfo/export/schedule-template.xlsx` +
-          `?locationId=${location.id}&subunitId=${subunit.id}&effectiveFrom=${effectiveFrom}`,
+          `?locationId=${location.id}&subunitId=${this.subunitId}&effectiveFrom=${effectiveFrom}`,
         '_blank',
       );
     },
@@ -462,7 +480,7 @@ export default {
         .create({
           file: this.form.file,
           locationId: this.form.location.id,
-          subunitId: this.form.subunit.id,
+          subunitId: this.subunitId,
           effectiveFrom: this.form.effectiveFrom,
         })
         .then(({data}) => {

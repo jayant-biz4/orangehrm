@@ -49,10 +49,9 @@ jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
   loadWfoLookups: () =>
     Promise.resolve({
       jobTitles: [],
-      subunits: [
-        {id: 1, name: 'Company', level: 0},
-        {id: 2, name: 'Engineering', level: 1},
-      ],
+      // loadWfoLookups leaves the top sub-unit out and gives its id
+      subunits: [{id: 2, name: 'Engineering', level: 1}],
+      rootSubunitId: 1,
       employmentStatuses: [],
       locations: [{id: 3, name: 'Pune'}],
     }),
@@ -210,8 +209,8 @@ describe('orangehrmWfoPlugin/components/UploadsTab.vue', () => {
     expect(link().attributes('disabled')).toBeDefined();
     await wrapper.setData({
       form: {
-        location: {id: 3, label: 'Pune'},
-        subunit: null,
+        location: null,
+        subunit: {id: 2, label: 'Engineering'},
         effectiveFrom: '2027-01-18',
         file: null,
       },
@@ -224,6 +223,32 @@ describe('orangehrmWfoPlugin/components/UploadsTab.vue', () => {
     expect(window.open).toHaveBeenCalledWith(
       'http://x/wfo/export/schedule-template.xlsx?locationId=3&subunitId=2&effectiveFrom=2027-01-18',
       '_blank',
+    );
+  });
+
+  test('no sub-unit means the whole location: the top sub-unit is sent', async () => {
+    mockCreate.mockResolvedValue({data: {data: CHECK}});
+    const wrapper = await mountTab();
+    await wrapper.setData({
+      form: {
+        location: {id: 3, label: 'Pune'},
+        subunit: null,
+        effectiveFrom: '2027-01-18',
+        file: {name: 'pune.xlsx'},
+      },
+    });
+    const link = wrapper.find('.wfo-template-link');
+    expect(link.text()).toContain('Download template for Pune · All sub-units');
+    await link.trigger('click');
+    expect(window.open).toHaveBeenCalledWith(
+      'http://x/wfo/export/schedule-template.xlsx?locationId=3&subunitId=1&effectiveFrom=2027-01-18',
+      '_blank',
+    );
+    await wrapper.find('.wfo-upload-check').trigger('click');
+    await flushPromises();
+    expect(mockCreate).toHaveBeenCalledWith(
+      '/api/v2/wfo/schedule-uploads',
+      expect.objectContaining({locationId: 3, subunitId: 1}),
     );
   });
 

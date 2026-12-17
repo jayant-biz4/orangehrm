@@ -264,7 +264,7 @@ export default {
       const options = (items) =>
         items.map((item) => ({id: item.id, label: item.name}));
       this.names = {
-        subunits: byId(lookups.subunits),
+        subunits: byId(lookups.allSubunits),
         jobTitles: byId(lookups.jobTitles),
         locations: byId(lookups.locations),
       };

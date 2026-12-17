@@ -33,7 +33,8 @@ class WfoReportDao extends BaseDao
 {
     /**
      * The date's rows of the tab under the filters other than status: the Expected tab is every row with
-     * `expected` other than NONE, the Extra tab every EXTRA row. Sorted by last name, first name.
+     * `expected` other than NONE (also read for the Not in tab, which the service narrows after the overlay),
+     * the Extra tab every EXTRA row. Sorted by last name, first name.
      * @return list<array{empNumber: int, employeeId: ?string, name: string, date: string, location: ?string,
      *     subunit: ?string, jobTitle: ?string, policy: ?string, reason: string, status: string,
      *     statusReason: ?string, webPunchOnly: bool, deviceIn: ?string, deviceOut: ?string, final: bool,

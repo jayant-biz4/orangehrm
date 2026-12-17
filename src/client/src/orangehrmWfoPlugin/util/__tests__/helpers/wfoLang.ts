@@ -165,6 +165,7 @@ export const langStrings: {[key: string]: string} = {
   'wfo.all_postings': 'All postings',
   'wfo.no_postings_yet': 'No client postings found',
   'wfo.deleted_scope_name': '(deleted)',
+  'wfo.all_subunits': 'All sub-units',
   'wfo.add_posting': 'Add Posting',
   'wfo.end_posting': 'End Posting',
   'wfo.end_posting_for': 'End the posting at {client}',

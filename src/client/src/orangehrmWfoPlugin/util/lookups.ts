@@ -21,7 +21,12 @@ import {APIService} from '@/core/util/services/api.service';
 export interface WfoLookups {
   // the sub-units each job title is used in (none: every sub-unit)
   jobTitles: {id: number; name: string; subunitIds: number[]}[];
+  // the sub-units below the organisation: the top one stands for "every sub-unit" and is not offered
   subunits: {id: number; name: string; level: number}[];
+  // every sub-unit, the top one included, for showing names
+  allSubunits: {id: number; name: string; level: number}[];
+  // the top sub-unit (the organisation), null if there is none
+  rootSubunitId: number | null;
   employmentStatuses: {id: number; name: string}[];
   locations: {id: number; name: string}[];
 }
@@ -34,5 +39,15 @@ export const loadWfoLookups = (): Promise<WfoLookups> => {
   const baseUrl = window.appGlobal.baseUrl;
   return new APIService(baseUrl, '/api/v2/wfo/lookups')
     .getAll()
-    .then(({data}) => data.data);
+    .then(({data}) => {
+      const lookups = data.data;
+      const all = lookups.subunits ?? [];
+      const root = all.find((item: {level: number}) => item.level === 0);
+      return {
+        ...lookups,
+        allSubunits: all,
+        subunits: all.filter((item: {level: number}) => item.level !== 0),
+        rootSubunitId: root ? root.id : null,
+      };
+    });
 };

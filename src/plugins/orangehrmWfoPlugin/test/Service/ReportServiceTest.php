@@ -357,6 +357,32 @@ class ReportServiceTest extends KernelTestCase
         );
     }
 
+    /**
+     * The "Expected, not in" tab: expected rows without office presence (anything but attended), live overlay
+     * included, so a punch today takes the employee off the list. The status filter still applies.
+     */
+    public function testNotInTabListsExpectedRowsWithoutAttendance(): void
+    {
+        $date = '2027-01-05';
+        $final = ['is_final' => 1];
+        $this->day(1, $date, ['status' => 'ATTENDED'] + $final);
+        $this->day(2, $date, ['status' => 'ATTENDED_MANUAL'] + $final);
+        $this->day(3, $date, ['status' => 'EXCUSED_PENDING', 'reason' => 'LEAVE'] + $final);
+        $this->day(4, $date, ['status' => 'VIOLATION'] + $final);
+        $this->day(5, $date, ['status' => 'MADE_UP'] + $final);
+        $this->day(6, $date, ['expected' => 'NONE', 'status' => 'EXTRA'] + $final);
+
+        $this->assertSame([3, 4, 5], array_keys($this->statuses($date, ['tab' => 'not_in'])));
+        $this->assertSame([4], array_keys($this->statuses($date, ['tab' => 'not_in', 'status' => 'VIOLATION'])));
+        $this->assertSame(3, (new ReportService())->getDailyCount($this->params($date, ['tab' => 'not_in'])));
+
+        // today: employee 1's stored NOT_YET is ATTENDED live, so only 2 and 3 are not in
+        $this->day(1, self::TODAY, []);
+        $this->day(2, self::TODAY, []);
+        $this->day(3, self::TODAY, []);
+        $this->assertSame([3 => 'NOT_YET', 2 => 'NOT_YET'], $this->statuses(self::TODAY, ['tab' => 'not_in']));
+    }
+
     public function testOverlayIsPublicForOtherReaders(): void
     {
         $this->day(1, self::TODAY);
