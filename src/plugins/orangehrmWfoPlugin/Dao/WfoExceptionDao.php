@@ -82,6 +82,10 @@ class WfoExceptionDao extends BaseDao
             $q->andWhere('exception.status = :status')
                 ->setParameter('status', $filterParams->getStatus());
         }
+        if ($filterParams->isExcludePending()) {
+            $q->andWhere('exception.status <> :pendingStatus')
+                ->setParameter('pendingStatus', WfoException::STATUS_PENDING);
+        }
         if ($filterParams->getCategory() !== null) {
             $q->andWhere('exception.category = :category')
                 ->setParameter('category', $filterParams->getCategory());

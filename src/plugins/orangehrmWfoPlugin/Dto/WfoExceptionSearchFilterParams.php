@@ -36,6 +36,7 @@ class WfoExceptionSearchFilterParams extends FilterParams
     private ?string $category = null;
     private ?int $locationId = null;
     private bool $pendingFirst = false;
+    private bool $excludePending = false;
 
     public function __construct()
     {
@@ -61,6 +62,16 @@ class WfoExceptionSearchFilterParams extends FilterParams
     public function setStatus(?string $status): void
     {
         $this->status = $status;
+    }
+
+    public function isExcludePending(): bool
+    {
+        return $this->excludePending;
+    }
+
+    public function setExcludePending(bool $excludePending): void
+    {
+        $this->excludePending = $excludePending;
     }
 
     public function getFromDate(): ?DateTimeInterface

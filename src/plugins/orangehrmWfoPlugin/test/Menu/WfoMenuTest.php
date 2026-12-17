@@ -193,7 +193,7 @@ class WfoMenuTest extends KernelTestCase
         $this->assertSame(
             [
                 'My WFO',
-                'Apply for Exception',
+                'WFO Exceptions',
                 'Requests',
                 'Compliance Report',
                 'Employee Policies',
@@ -216,12 +216,12 @@ class WfoMenuTest extends KernelTestCase
         $this->assertSame('/wfo/viewPolicyAssignments', $this->find($top, 'Employee Policies')['url']);
     }
 
-    public function testPlainEssUserSeesOnlyMyWfoAndApplyForException(): void
+    public function testPlainEssUserSeesOnlyMyWfoAndWfoExceptions(): void
     {
         [$sidePanel, $top] = $this->getMenuItems(self::ESS, '/wfo/viewMyWfo');
 
         $this->assertContains('WFO', $this->names($sidePanel));
-        $this->assertSame(['My WFO', 'Apply for Exception'], $this->names($top));
+        $this->assertSame(['My WFO', 'WFO Exceptions'], $this->names($top));
         $this->assertTrue($this->find($top, 'My WFO')['active']);
     }
 
@@ -241,7 +241,7 @@ class WfoMenuTest extends KernelTestCase
         }
         $titles = [
             'My WFO',
-            'Apply for Exception',
+            'WFO Exceptions',
             'Requests',
             'Compliance Report',
             'Employee Policies',

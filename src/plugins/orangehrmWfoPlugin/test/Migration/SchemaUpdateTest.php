@@ -94,7 +94,7 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertSame(
             [
                 'My WFO',
-                'Apply for Exception',
+                'WFO Exceptions',
                 'Requests',
                 'Daily Report',
                 'Compliance Report',
@@ -176,6 +176,28 @@ class SchemaUpdateTest extends KernelTestCase
         $status = $this->connection()->fetchOne("SELECT status FROM ohrm_module WHERE name = 'wfo'");
         $this->assertNotFalse($status, 'Module wfo is missing');
         $this->assertEquals(0, $status);
+    }
+
+    public function testMenuItemRenamedToWfoExceptions(): void
+    {
+        $this->apply();
+        $this->connection()->executeStatement(
+            "UPDATE ohrm_menu_item SET menu_title = 'Apply for Exception' WHERE menu_title = 'WFO Exceptions'"
+        );
+        $this->apply();
+        $this->apply();
+
+        $this->assertEquals(
+            1,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_menu_item mi JOIN ohrm_screen s ON s.id = mi.screen_id'
+                . " WHERE s.action_url = 'applyException' AND mi.menu_title = 'WFO Exceptions'"
+            )
+        );
+        $this->assertEquals(
+            0,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_menu_item WHERE menu_title = 'Apply for Exception'")
+        );
     }
 
     public function testAdminConfigurationMenuItemsExist(): void

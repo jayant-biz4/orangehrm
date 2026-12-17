@@ -55,6 +55,8 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_STATUS = 'status';
     public const PARAMETER_ACTION = 'action';
     public const ACTION_UPDATE = 'update';
+    // The list filter: PENDING, or DECIDED for every other status
+    public const FILTER_DECIDED = 'DECIDED';
 
     /**
      * @OA\Get(
@@ -62,6 +64,7 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
      *     tags={"WFO/My Exceptions"},
      *     summary="The logged-in employee's exceptions, newest date first",
      *     operationId="list-wfo-my-exceptions",
+     *     @OA\Parameter(name="status", in="query", required=false, @OA\Schema(type="string", enum={"PENDING", "DECIDED"})),
      *     @OA\Parameter(name="sortOrder", in="query", required=false, @OA\Schema(ref="#/components/schemas/sortOrder")),
      *     @OA\Parameter(ref="#/components/parameters/limit"),
      *     @OA\Parameter(ref="#/components/parameters/offset"),
@@ -84,6 +87,12 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
         $filterParams = new WfoExceptionSearchFilterParams();
         $this->setSortingAndPaginationParams($filterParams);
         $filterParams->setEmpNumber($service->getAuthEmpNumber());
+        $status = $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_STATUS);
+        if ($status === self::FILTER_DECIDED) {
+            $filterParams->setExcludePending(true);
+        } else {
+            $filterParams->setStatus($status);
+        }
         return new EndpointCollectionResult(
             WfoExceptionModel::class,
             $service->getExceptions($filterParams),
@@ -93,7 +102,15 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
 
     public function getValidationRuleForGetAll(): ParamRuleCollection
     {
-        return new ParamRuleCollection(...$this->getSortingAndPaginationParamsRules([], true));
+        return new ParamRuleCollection(
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_STATUS,
+                    new Rule(Rules::IN, [[WfoException::STATUS_PENDING, self::FILTER_DECIDED]])
+                )
+            ),
+            ...$this->getSortingAndPaginationParamsRules([], true)
+        );
     }
 
     /**

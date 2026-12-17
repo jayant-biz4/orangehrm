@@ -882,3 +882,18 @@ langStrings:
   -
     value: 'Edit exception for {date}'
     unitId: edit_exception_for_date
+  -
+    value: 'WFO Exceptions'
+    unitId: wfo_exceptions
+  -
+    value: 'My exceptions'
+    unitId: my_exceptions
+  -
+    value: 'All exceptions'
+    unitId: filter_all_exceptions
+  -
+    value: 'Pending only'
+    unitId: filter_pending_exceptions
+  -
+    value: 'Decided'
+    unitId: filter_decided_exceptions

@@ -19,35 +19,48 @@
 
 <template>
   <div class="orangehrm-background-container">
-    <div class="orangehrm-card-container">
-      <oxd-text tag="h6" class="orangehrm-main-title">
-        {{ $t('wfo.apply_for_exception') }}
-      </oxd-text>
-      <oxd-divider />
-      <oxd-text v-if="exempt" tag="p" class="wfo-my-wfo-text">
-        {{ $t('wfo.exceptions_not_available_exempt') }}
-      </oxd-text>
-      <oxd-form v-else :loading="isLoading" @submit-valid="onSave">
-        <oxd-form-row>
-          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
-            <oxd-grid-item data-field="date">
+    <oxd-text tag="h6" class="orangehrm-main-title wfo-page-title">
+      {{ $t('wfo.wfo_exceptions') }}
+    </oxd-text>
+    <div class="wfo-exceptions">
+      <section class="orangehrm-card-container wfo-exceptions-form">
+        <oxd-text tag="h6" class="orangehrm-main-title">
+          {{
+            editing
+              ? $t('wfo.edit_exception_action')
+              : $t('wfo.apply_for_exception')
+          }}
+        </oxd-text>
+        <oxd-divider />
+        <oxd-text v-if="exempt && !editing" tag="p" class="wfo-my-wfo-text">
+          {{ $t('wfo.exceptions_not_available_exempt') }}
+        </oxd-text>
+        <oxd-form v-else :loading="isLoading" @submit-valid="onSave">
+          <oxd-form-row>
+            <div data-field="date">
               <oxd-input-field
                 v-model="exception.date"
                 type="select"
                 :label="$t('general.date')"
                 :options="dateOptions"
                 :rules="rules.date"
-                :disabled="saved"
+                :disabled="saved || editing"
                 required
               />
-              <oxd-text v-if="!dates.length" tag="p" class="wfo-hint">
+              <oxd-text
+                v-if="!dates.length && !editing"
+                tag="p"
+                class="wfo-hint"
+              >
                 {{ $t('wfo.no_days_to_apply_for') }}
               </oxd-text>
               <oxd-text v-if="errors.date" tag="p" class="wfo-field-error">
                 {{ errors.date }}
               </oxd-text>
-            </oxd-grid-item>
-            <oxd-grid-item data-field="category">
+            </div>
+          </oxd-form-row>
+          <oxd-form-row>
+            <div data-field="category">
               <oxd-input-field
                 v-model="exception.category"
                 type="select"
@@ -60,8 +73,25 @@
               <oxd-text v-if="errors.category" tag="p" class="wfo-field-error">
                 {{ errors.category }}
               </oxd-text>
-            </oxd-grid-item>
-            <oxd-grid-item data-field="makeupDate">
+            </div>
+          </oxd-form-row>
+          <oxd-form-row>
+            <div data-field="reason">
+              <oxd-input-field
+                v-model="exception.reason"
+                type="textarea"
+                :label="$t('wfo.reason')"
+                :rules="rules.reason"
+                :disabled="saved"
+                required
+              />
+              <oxd-text v-if="errors.reason" tag="p" class="wfo-field-error">
+                {{ errors.reason }}
+              </oxd-text>
+            </div>
+          </oxd-form-row>
+          <oxd-form-row>
+            <div data-field="makeupDate">
               <date-input
                 v-model="exception.makeupDate"
                 :label="$t('wfo.makeup_date')"
@@ -75,25 +105,10 @@
               >
                 {{ errors.makeupDate }}
               </oxd-text>
-            </oxd-grid-item>
-          </oxd-grid>
-        </oxd-form-row>
-        <oxd-form-row>
-          <oxd-grid :cols="2" class="orangehrm-full-width-grid">
-            <oxd-grid-item data-field="reason">
-              <oxd-input-field
-                v-model="exception.reason"
-                type="textarea"
-                :label="$t('wfo.reason')"
-                :rules="rules.reason"
-                :disabled="saved"
-                required
-              />
-              <oxd-text v-if="errors.reason" tag="p" class="wfo-field-error">
-                {{ errors.reason }}
-              </oxd-text>
-            </oxd-grid-item>
-            <oxd-grid-item data-field="attachment">
+            </div>
+          </oxd-form-row>
+          <oxd-form-row>
+            <div data-field="attachment">
               <oxd-input-field
                 v-if="files.length < maxFiles"
                 v-model="file"
@@ -106,7 +121,7 @@
                 {{ $t('wfo.attachments_hint', {count: maxFiles}) }}
                 {{ $t('general.accepts_up_to_n_mb', {count: maxFileSizeMb}) }}
               </oxd-text>
-              <oxd-text tag="p" class="wfo-hint wfo-hr-told">
+              <oxd-text v-if="!editing" tag="p" class="wfo-hint wfo-hr-told">
                 {{ $t('wfo.hr_told_on_submit') }}
               </oxd-text>
               <div v-for="(item, index) in files" :key="index" class="wfo-file">
@@ -120,23 +135,132 @@
               >
                 {{ errors.attachment }}
               </oxd-text>
-            </oxd-grid-item>
-          </oxd-grid>
-        </oxd-form-row>
-        <oxd-text v-if="saved" tag="p" class="wfo-note">
-          {{ $t('wfo.application_saved_upload_remaining') }}
-        </oxd-text>
-        <oxd-divider />
-        <oxd-form-actions>
-          <required-text />
-          <submit-button />
-        </oxd-form-actions>
-      </oxd-form>
+            </div>
+          </oxd-form-row>
+          <oxd-text v-if="saved" tag="p" class="wfo-note">
+            {{ $t('wfo.application_saved_upload_remaining') }}
+          </oxd-text>
+          <oxd-divider />
+          <oxd-form-actions>
+            <required-text />
+            <oxd-button
+              v-if="editing"
+              class="wfo-cancel-edit"
+              type="button"
+              display-type="ghost"
+              :label="$t('general.cancel')"
+              @click="resetForm"
+            />
+            <oxd-button
+              class="orangehrm-left-space wfo-submit"
+              display-type="secondary"
+              type="submit"
+              :label="editing ? $t('general.save') : $t('general.submit')"
+            />
+          </oxd-form-actions>
+        </oxd-form>
+      </section>
+      <section class="orangehrm-card-container wfo-exceptions-list">
+        <div class="wfo-list-header">
+          <oxd-text tag="h6" class="orangehrm-main-title">
+            {{ $t('wfo.my_exceptions') }}
+          </oxd-text>
+          <div class="wfo-chips">
+            <button
+              v-for="chip in chips"
+              :key="chip.id"
+              type="button"
+              :class="['wfo-chip', {'--active': filter === chip.id}]"
+              :data-chip="chip.id"
+              @click="filter = chip.id"
+            >
+              {{ chip.label }}
+            </button>
+          </div>
+        </div>
+        <div class="wfo-rule-table-wrap">
+          <table v-if="rows.length" class="wfo-rule-table">
+            <thead>
+              <tr>
+                <th>{{ $t('general.date') }}</th>
+                <th>{{ $t('wfo.exception_category') }}</th>
+                <th>{{ $t('wfo.makeup_date') }}</th>
+                <th>{{ $t('general.status') }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in rows" :key="item.id" class="wfo-my-exception">
+                <td class="wfo-date-cell">{{ formatApiDate(item.date) }}</td>
+                <td>
+                  {{
+                    $t(`wfo.exception_category_${item.category.toLowerCase()}`)
+                  }}
+                </td>
+                <td>
+                  {{ item.makeupDate ? formatApiDate(item.makeupDate) : '–' }}
+                </td>
+                <td>
+                  <span :class="['wfo-pill', `--${item.status.toLowerCase()}`]">
+                    {{
+                      $t(`wfo.exception_status_${item.status.toLowerCase()}`)
+                    }}
+                  </span>
+                </td>
+                <td class="wfo-row-actions">
+                  <template v-if="item.status === 'PENDING'">
+                    <a
+                      class="wfo-edit"
+                      href="#"
+                      @click.prevent="onEdit(item.id)"
+                    >
+                      {{ $t('general.edit') }}
+                    </a>
+                    ·
+                    <a
+                      class="wfo-cancel"
+                      href="#"
+                      @click.prevent="onCancelException(item.id)"
+                    >
+                      {{ $t('general.cancel') }}
+                    </a>
+                  </template>
+                  <a
+                    v-else
+                    class="wfo-view"
+                    href="#"
+                    @click.prevent="viewing = item"
+                  >
+                    {{ $t('general.view') }}
+                  </a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <oxd-text v-else-if="!isListLoading" tag="p" class="wfo-my-wfo-text">
+            {{ $t('wfo.no_applications') }}
+          </oxd-text>
+        </div>
+        <div class="orangehrm-bottom-container">
+          <oxd-pagination
+            v-if="showPaginator"
+            v-model:current="currentPage"
+            :length="pages"
+          />
+        </div>
+      </section>
     </div>
+    <my-exception-view
+      v-if="viewing"
+      :exception="viewing"
+      @close="viewing = null"
+    />
   </div>
 </template>
 
 <script>
+import {computed, ref} from 'vue';
+import usePaginate from '@/core/util/composable/usePaginate';
 import {APIService} from '@/core/util/services/api.service';
 import {navigate} from '@/core/util/helper/navigation';
 import {
@@ -148,6 +272,7 @@ import {
 } from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import MyExceptionView from '@/orangehrmWfoPlugin/components/MyExceptionView';
 import {
   getErrorMessage,
   getErrorStatus,
@@ -163,12 +288,17 @@ const FIELDS = ['date', 'category', 'reason', 'makeupDate'];
 const MAX_FILES = 5;
 
 /**
- * Apply for an exception on an expected office day (FR-7.1–7.3). The exception is created first, then its
- * attachments are uploaded one per request; a failed upload keeps the exception, and submitting again uploads
- * the files still waiting
+ * The WFO Exceptions page: apply for an exception on an expected office day (FR-7.1–7.3) and list the employee's
+ * own exceptions. The exception is created first, then its attachments are uploaded one per request; a failed
+ * upload keeps the exception, and submitting again uploads the files still waiting. A pending exception can be
+ * edited (not its date) or cancelled from the list; a decided one can be viewed
  */
 export default {
   name: 'WfoApplyException',
+
+  components: {
+    'my-exception-view': MyExceptionView,
+  },
 
   props: {
     // Exempt today (the API refuses to apply)
@@ -186,6 +316,16 @@ export default {
       type: Number,
       required: true,
     },
+    // yyyy-MM-dd to preselect (a link from My WFO)
+    date: {
+      type: String,
+      default: null,
+    },
+    // A pending exception to edit (a link from My WFO)
+    id: {
+      type: Number,
+      default: null,
+    },
   },
 
   setup() {
@@ -193,7 +333,34 @@ export default {
     const {formatApiDate} = useWfoDate();
     const http = new APIService(window.appGlobal.baseUrl, EXCEPTIONS_PATH);
     http.setIgnorePath(EXCEPTIONS_PATH);
-    return {http, userDateFormat, formatApiDate};
+    // The list, get and cancel keep the API service's own error toasts
+    const listHttp = new APIService(window.appGlobal.baseUrl, EXCEPTIONS_PATH);
+    // The list: all, pending only, or decided
+    const filter = ref('ALL');
+    const query = computed(() => ({
+      status: filter.value === 'ALL' ? undefined : filter.value,
+    }));
+    const {
+      showPaginator,
+      currentPage,
+      pages,
+      response,
+      isLoading: isListLoading,
+      execQuery,
+    } = usePaginate(listHttp, {query, pageSize: 10, toastNoRecords: false});
+    return {
+      http,
+      listHttp,
+      userDateFormat,
+      formatApiDate,
+      filter,
+      showPaginator,
+      currentPage,
+      pages,
+      isListLoading,
+      execQuery,
+      list: response,
+    };
   },
 
   data() {
@@ -203,8 +370,12 @@ export default {
       // The file input's value; a chosen file moves to files at once
       file: null,
       files: [],
-      // Set once the exception is created
+      // The pending exception being edited
+      editId: null,
+      // Set once the exception is created or updated
       savedId: null,
+      // The decided exception shown read only
+      viewing: null,
       // The API's message by field
       errors: {},
       maxFiles: MAX_FILES,
@@ -221,8 +392,26 @@ export default {
     saved() {
       return this.savedId !== null;
     },
+    editing() {
+      return this.editId !== null;
+    },
+    rows() {
+      return this.list?.data ?? [];
+    },
+    chips() {
+      return [
+        {id: 'ALL', label: this.$t('wfo.filter_all_exceptions')},
+        {id: 'PENDING', label: this.$t('wfo.filter_pending_exceptions')},
+        {id: 'DECIDED', label: this.$t('wfo.filter_decided_exceptions')},
+      ];
+    },
     dateOptions() {
-      return this.dates.map((date) => ({
+      // The date of an exception being edited can't change; it may be past the apply window
+      const dates =
+        this.editing && this.exception.date
+          ? [this.exception.date.id]
+          : this.dates;
+      return dates.map((date) => ({
         id: date,
         label: this.formatApiDate(date),
       }));
@@ -239,6 +428,14 @@ export default {
   },
 
   watch: {
+    filter() {
+      // usePaginate reloads on a page change only
+      if (this.currentPage === 1) {
+        this.execQuery();
+      } else {
+        this.currentPage = 1;
+      }
+    },
     'exception.date'() {
       this.errors.date = null;
     },
@@ -259,7 +456,67 @@ export default {
     },
   },
 
+  created() {
+    if (this.id !== null) {
+      this.loadForEdit(this.id);
+    } else if (this.date !== null && this.dates.includes(this.date)) {
+      this.exception.date = {
+        id: this.date,
+        label: this.formatApiDate(this.date),
+      };
+    }
+  },
+
   methods: {
+    loadForEdit(id) {
+      this.listHttp
+        .get(id)
+        .then(({data}) => {
+          const item = data.data;
+          // Only a pending exception can be changed
+          if (item.status !== 'PENDING') return;
+          this.resetForm();
+          this.editId = item.id;
+          this.exception = {
+            date: {id: item.date, label: this.formatApiDate(item.date)},
+            category: this.categoryOptions.find(
+              (option) => option.id === item.category,
+            ),
+            reason: item.reason,
+            makeupDate: item.makeupDate,
+          };
+        })
+        .catch(() => {
+          // The API service shows the error toast
+        });
+    },
+    onEdit(id) {
+      this.loadForEdit(id);
+    },
+    onCancelException(id) {
+      this.listHttp
+        .update(id, {status: 'CANCELLED'})
+        .then(() => {
+          this.$toast.updateSuccess();
+          if (this.editId === id) this.resetForm();
+          return this.execQuery();
+        })
+        .catch(() => {
+          // The API service shows the error toast
+        });
+    },
+    resetForm() {
+      this.editId = null;
+      this.savedId = null;
+      this.errors = {};
+      this.files = [];
+      this.exception = {
+        date: null,
+        category: null,
+        reason: '',
+        makeupDate: null,
+      };
+    },
     addFile(file) {
       const checks = [
         validFileTypes(FILE_TYPES),
@@ -279,7 +536,15 @@ export default {
       this.isLoading = true;
       this.errors = {};
       try {
-        if (!this.saved) {
+        if (!this.saved && this.editing) {
+          await this.http.update(this.editId, {
+            action: 'update',
+            category: this.exception.category?.id,
+            reason: this.exception.reason,
+            makeupDate: this.exception.makeupDate || null,
+          });
+          this.savedId = this.editId;
+        } else if (!this.saved) {
           const {data} = await this.http.create({
             date: this.exception.date?.id,
             category: this.exception.category?.id,
@@ -298,8 +563,14 @@ export default {
           await attachmentHttp.create({attachment: this.files[0]});
           this.files.shift();
         }
-        this.$toast.saveSuccess();
-        navigate(MY_WFO_URL);
+        if (this.editing) {
+          this.$toast.updateSuccess();
+          this.resetForm();
+          await this.execQuery();
+        } else {
+          this.$toast.saveSuccess();
+          navigate(MY_WFO_URL);
+        }
       } catch (error) {
         this.showErrors(error);
       } finally {
@@ -326,3 +597,90 @@ export default {
 </script>
 
 <style src="./wfo.scss" lang="scss" scoped></style>
+<style lang="scss" scoped>
+.wfo-page-title {
+  margin-bottom: 0.75rem;
+}
+.wfo-exceptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.wfo-exceptions-form {
+  flex: 1 1 340px;
+  max-width: 400px;
+}
+.wfo-exceptions-list {
+  flex: 2 1 560px;
+  min-width: 0;
+}
+.wfo-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.wfo-chips {
+  display: flex;
+  gap: 0.375rem;
+}
+.wfo-chip {
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  padding: 0.25rem 0.875rem;
+  border: 1.5px solid #e3e4ea;
+  border-radius: 1.125rem;
+  background: #fff;
+  color: #50545e;
+  cursor: pointer;
+  &.--active {
+    border-color: #ff7b1d;
+    background: #fff4eb;
+    color: #9a4508;
+  }
+}
+.wfo-date-cell {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wfo-row-actions {
+  text-align: right;
+  white-space: nowrap;
+  a {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #c2570c;
+  }
+}
+.wfo-pill {
+  display: inline-block;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  &.--pending {
+    color: #1d4f86;
+    background: #e5f0fb;
+  }
+  &.--approved_waived {
+    color: #2f6f3e;
+    background: #e7f4ea;
+  }
+  &.--approved_makeup {
+    color: #8a5600;
+    background: #fdf0d9;
+  }
+  &.--rejected {
+    color: #a12a22;
+    background: #fbe7e5;
+  }
+  &.--cancelled {
+    color: #50545e;
+    background: #f0f0f3;
+  }
+}
+</style>

@@ -20,8 +20,12 @@ import {flushPromises, mount, VueWrapper} from '@vue/test-utils';
 import ApplyException from '../ApplyException.vue';
 
 const mockCreate = jest.fn();
+const mockGetAll = jest.fn();
+const mockGet = jest.fn();
+const mockUpdate = jest.fn();
 const mockNavigate = jest.fn();
 const mockSaveSuccess = jest.fn();
+const mockUpdateSuccess = jest.fn();
 
 // The date composable needs the layout's date format and the oxd library
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
@@ -31,6 +35,13 @@ jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
 jest.mock('@/core/util/composable/useDateFormat', () => ({
   __esModule: true,
   default: () => ({userDateFormat: 'yyyy-mm-dd'}),
+}));
+jest.mock('@ohrm/oxd', () => ({
+  OxdDialog: {template: '<div class="dialog"><slot /></div>'},
+}));
+jest.mock('@/core/util/composable/useToast', () => ({
+  __esModule: true,
+  default: () => ({noRecordsFound: jest.fn()}),
 }));
 jest.mock('@/core/util/helper/navigation', () => ({
   navigate: (url: string) => mockNavigate(url),
@@ -47,12 +58,40 @@ jest.mock('@/core/util/services/api.service', () => ({
     create(data: object) {
       return mockCreate(this.path, data);
     }
+    getAll(params: object) {
+      return mockGetAll(this.path, params);
+    }
+    get(id: number) {
+      return mockGet(this.path, id);
+    }
+    update(id: number, data: object) {
+      return mockUpdate(this.path, id, data);
+    }
   },
 }));
 
 // The wfo lang strings the page uses (installer/Migration/Fork/Wfo/lang-string/wfo.yaml)
 const mockLangStrings: {[key: string]: string} = {
   'wfo.apply_for_exception': 'Apply for Exception',
+  'wfo.wfo_exceptions': 'WFO Exceptions',
+  'wfo.my_exceptions': 'My exceptions',
+  'wfo.edit_exception_action': 'Edit exception',
+  'wfo.filter_all_exceptions': 'All exceptions',
+  'wfo.filter_pending_exceptions': 'Pending only',
+  'wfo.filter_decided_exceptions': 'Decided',
+  'wfo.no_applications': 'No applications yet',
+  'wfo.exception_status_pending': 'Exception pending',
+  'wfo.exception_status_rejected': 'Exception rejected',
+  'wfo.exception_details': 'Exception Details',
+  'wfo.history': 'History',
+  'wfo.no_history': 'No history yet',
+  'wfo.none': 'None',
+  'general.edit': 'Edit',
+  'general.view': 'View',
+  'general.cancel': 'Cancel',
+  'general.save': 'Save',
+  'general.submit': 'Submit',
+  'general.status': 'Status',
   'wfo.exceptions_not_available_exempt':
     'Exceptions are not available to Exempt employees',
   'wfo.no_days_to_apply_for': 'No expected office days to apply for',
@@ -103,13 +142,18 @@ const mountPage = async (props: object = {}) => {
   const wrapper = mount(ApplyException, {
     props: {exempt: false, dates: DATES, maxFileSize: 1048576, ...props},
     global: {
-      mocks: {$t: mockT, $toast: {saveSuccess: mockSaveSuccess}},
+      mocks: {
+        $t: mockT,
+        $toast: {
+          saveSuccess: mockSaveSuccess,
+          updateSuccess: mockUpdateSuccess,
+        },
+      },
       stubs: {
         'oxd-text': {
           props: ['tag'],
           template: '<component :is="tag || \'div\'"><slot /></component>',
         },
-        'oxd-divider': true,
         'oxd-form': {template: '<form><slot /></form>'},
         'oxd-form-row': slot,
         'oxd-form-actions': slot,
@@ -121,8 +165,14 @@ const mountPage = async (props: object = {}) => {
           emits: ['click'],
           template: '<button class="remove" @click="$emit(\'click\')" />',
         },
+        'oxd-button': {
+          props: ['label'],
+          emits: ['click'],
+          template: '<button @click="$emit(\'click\')">{{ label }}</button>',
+        },
+        'oxd-divider': true,
+        'oxd-pagination': true,
         'required-text': true,
-        'submit-button': true,
       },
     },
   });
@@ -179,6 +229,13 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     mockCreate.mockReset();
     mockNavigate.mockReset();
     mockSaveSuccess.mockReset();
+    mockUpdateSuccess.mockReset();
+    mockGetAll.mockReset();
+    mockGet.mockReset();
+    mockUpdate.mockReset();
+    mockGetAll.mockResolvedValue({
+      data: {data: [], meta: {total: 0}},
+    });
   });
 
   test('the date picker offers the expected days', async () => {
@@ -417,5 +474,184 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
       'f4.png',
       'f5.png',
     ]);
+  });
+
+  const exceptionItem = (data: object) => ({
+    id: 7,
+    date: '2027-01-05',
+    category: 'ILLNESS',
+    reason: 'Fever',
+    makeupDate: '2027-01-08',
+    status: 'PENDING',
+    decisionComment: null,
+    cancelReason: null,
+    decidedBy: null,
+    ...data,
+  });
+  const listOf = (...items: object[]) => ({
+    data: {data: items, meta: {total: items.length}},
+  });
+
+  test('?date= preselects the date', async () => {
+    const wrapper = await mountPage({date: '2027-01-12'});
+    expect(field(wrapper, 'Date').props('modelValue')).toEqual({
+      id: '2027-01-12',
+      label: 'd:2027-01-12',
+    });
+    // A date outside the expected days is ignored
+    const other = await mountPage({date: '2030-01-01'});
+    expect(field(other, 'Date').props('modelValue')).toBeNull();
+  });
+
+  test('?id= loads the exception for editing: the date is fixed, Save sends the update', async () => {
+    mockGet.mockResolvedValue({data: {data: exceptionItem({})}});
+    mockUpdate.mockResolvedValue({data: {data: exceptionItem({})}});
+    const wrapper = await mountPage({id: 7});
+
+    expect(mockGet).toHaveBeenCalledWith('/api/v2/wfo/my/exceptions', 7);
+    expect(wrapper.text()).toContain('Edit exception');
+    const date = field(wrapper, 'Date');
+    expect(date.props('disabled')).toBe(true);
+    expect(date.props('modelValue')).toEqual({
+      id: '2027-01-05',
+      label: 'd:2027-01-05',
+    });
+    expect(field(wrapper, 'Reason').props('modelValue')).toBe('Fever');
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Save');
+
+    field(wrapper, 'Reason').vm.$emit('update:modelValue', 'Fever, rest');
+    field(wrapper, 'Make-up Date').vm.$emit('update:modelValue', null);
+    await flushPromises();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (wrapper.vm as any).onSave();
+    await flushPromises();
+
+    expect(mockUpdate).toHaveBeenCalledWith('/api/v2/wfo/my/exceptions', 7, {
+      action: 'update',
+      category: 'ILLNESS',
+      reason: 'Fever, rest',
+      makeupDate: null,
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockUpdateSuccess).toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    // Back to apply mode
+    expect(wrapper.text()).toContain('Apply for Exception');
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Submit');
+  });
+
+  test('lists my exceptions; the chips change the status query', async () => {
+    mockGetAll.mockResolvedValue(
+      listOf(
+        exceptionItem({}),
+        exceptionItem({id: 8, date: '2027-01-04', status: 'REJECTED'}),
+      ),
+    );
+    const wrapper = await mountPage();
+
+    expect(mockGetAll.mock.calls[0][0]).toBe('/api/v2/wfo/my/exceptions');
+    expect(mockGetAll.mock.calls[0][1].status).toBeUndefined();
+    const rows = wrapper.findAll('.wfo-my-exception');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain('d:2027-01-05');
+    expect(rows[0].text()).toContain('Illness');
+    expect(rows[0].text()).toContain('Exception pending');
+    expect(rows[0].find('.wfo-edit').exists()).toBe(true);
+    expect(rows[0].find('.wfo-cancel').exists()).toBe(true);
+    expect(rows[1].find('.wfo-view').exists()).toBe(true);
+    expect(rows[1].find('.wfo-edit').exists()).toBe(false);
+
+    await wrapper.find('[data-chip="PENDING"]').trigger('click');
+    await flushPromises();
+    expect(mockGetAll).toHaveBeenLastCalledWith(
+      '/api/v2/wfo/my/exceptions',
+      expect.objectContaining({status: 'PENDING'}),
+    );
+    await wrapper.find('[data-chip="DECIDED"]').trigger('click');
+    await flushPromises();
+    expect(mockGetAll).toHaveBeenLastCalledWith(
+      '/api/v2/wfo/my/exceptions',
+      expect.objectContaining({status: 'DECIDED'}),
+    );
+    await wrapper.find('[data-chip="ALL"]').trigger('click');
+    await flushPromises();
+    expect(mockGetAll.mock.calls.pop()?.[1].status).toBeUndefined();
+  });
+
+  test('Cancel puts the cancelled status and reloads the list', async () => {
+    mockGetAll.mockResolvedValue(listOf(exceptionItem({})));
+    mockUpdate.mockResolvedValue({data: {data: exceptionItem({})}});
+    const wrapper = await mountPage();
+    const calls = mockGetAll.mock.calls.length;
+
+    await wrapper.find('.wfo-cancel').trigger('click');
+    await flushPromises();
+
+    expect(mockUpdate).toHaveBeenCalledWith('/api/v2/wfo/my/exceptions', 7, {
+      status: 'CANCELLED',
+    });
+    expect(mockUpdateSuccess).toHaveBeenCalled();
+    expect(mockGetAll.mock.calls.length).toBe(calls + 1);
+  });
+
+  test('Edit in the list loads that exception into the form', async () => {
+    mockGetAll.mockResolvedValue(listOf(exceptionItem({})));
+    mockGet.mockResolvedValue({data: {data: exceptionItem({})}});
+    const wrapper = await mountPage();
+    await wrapper.find('.wfo-edit').trigger('click');
+    await flushPromises();
+    expect(mockGet).toHaveBeenCalledWith('/api/v2/wfo/my/exceptions', 7);
+    expect(wrapper.text()).toContain('Edit exception');
+    expect(field(wrapper, 'Date').props('disabled')).toBe(true);
+  });
+
+  test('View opens a read only dialog with the attachments and history', async () => {
+    mockGetAll.mockImplementation((path: string) => {
+      if (path === '/api/v2/wfo/my/exceptions') {
+        return Promise.resolve(
+          listOf(
+            exceptionItem({
+              id: 8,
+              status: 'REJECTED',
+              decisionComment: 'Not enough notice',
+            }),
+          ),
+        );
+      }
+      if (path === '/api/v2/wfo/history') {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 1,
+                createdAt: '2027-01-06T04:30:00Z',
+                user: {name: 'Hr Person'},
+                newValue: {status: 'REJECTED'},
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {data: [{id: 3, fileName: 'note.pdf'}]},
+      });
+    });
+    const wrapper = await mountPage();
+    expect(wrapper.find('.dialog').exists()).toBe(false);
+
+    await wrapper.find('.wfo-view').trigger('click');
+    await flushPromises();
+
+    const dialog = wrapper.find('.dialog');
+    expect(dialog.text()).toContain('Exception Details');
+    expect(dialog.text()).toContain('Not enough notice');
+    expect(dialog.text()).toContain('note.pdf');
+    expect(dialog.text()).toContain('History');
+    expect(dialog.text()).toContain('Hr Person');
+    expect(dialog.find('form').exists()).toBe(false);
+    expect(mockGetAll).toHaveBeenCalledWith(
+      '/api/v2/wfo/history',
+      expect.objectContaining({entity: 'exception', entityId: 8}),
+    );
   });
 });

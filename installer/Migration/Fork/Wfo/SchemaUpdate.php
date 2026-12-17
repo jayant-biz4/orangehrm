@@ -132,7 +132,7 @@ class SchemaUpdate
      */
     private const WFO_MENU_ITEMS = [
         'My WFO' => 'viewMyWfo',
-        'Apply for Exception' => 'applyException',
+        'WFO Exceptions' => 'applyException',
         'Requests' => 'viewRequests',
         'Daily Report' => 'dailyReport',
         'Compliance Report' => 'complianceReport',

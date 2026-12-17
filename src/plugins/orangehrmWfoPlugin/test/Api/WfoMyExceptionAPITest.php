@@ -109,6 +109,20 @@ class WfoMyExceptionAPITest extends KernelTestCase
         $this->assertSame(2, $result->getMeta()->get('total'));
     }
 
+    public function testListFiltersByPendingAndDecided(): void
+    {
+        AttachmentServiceTest::insertException($this, 3, '2027-01-05');
+        AttachmentServiceTest::insertException($this, 3, '2027-01-07', WfoException::STATUS_REJECTED);
+        AttachmentServiceTest::insertException($this, 3, '2027-01-09', WfoException::STATUS_APPROVED_WAIVED);
+
+        $pending = $this->api(['status' => 'PENDING'])->getAll();
+        $this->assertSame(['2027-01-05'], array_column($pending->normalize(), 'date'));
+        $decided = $this->api(['status' => 'DECIDED'])->getAll();
+        $this->assertSame(['2027-01-09', '2027-01-07'], array_column($decided->normalize(), 'date'));
+        $this->assertSame(2, $decided->getMeta()->get('total'));
+        $this->assertCount(3, $this->api()->getAll()->normalize());
+    }
+
     /**
      * Review Focus 1: someone else's exception id through /my/exceptions/{id} (get, cancel) and its attachments
      */
