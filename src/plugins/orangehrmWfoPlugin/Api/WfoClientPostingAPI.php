@@ -50,14 +50,20 @@ class WfoClientPostingAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_CLIENT_NAME = 'clientName';
     public const PARAMETER_NOTE = 'note';
     public const NOTE_MAX_LENGTH = 255;
+    public const PARAMETER_STATUS = 'status';
+    public const DEFAULT_LIMIT = 50;
 
     /**
      * @OA\Get(
      *     path="/api/v2/wfo/client-postings",
      *     tags={"WFO/Client Postings"},
-     *     summary="List an employee's client postings, newest first",
+     *     summary="List client postings, newest from date first",
+     *     description="Without empNumber: every employee's postings, status defaults to current. With empNumber: that employee's, status defaults to all.",
      *     operationId="list-wfo-client-postings",
-     *     @OA\Parameter(name="empNumber", in="query", required=true, @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="empNumber", in="query", required=false, @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="status", in="query", required=false, @OA\Schema(type="string", enum={"current", "upcoming", "past", "all"})),
+     *     @OA\Parameter(name="limit", in="query", required=false, @OA\Schema(type="integer", default=50, description="0 for no limit")),
+     *     @OA\Parameter(name="offset", in="query", required=false, @OA\Schema(type="integer")),
      *     @OA\Response(
      *         response="200",
      *         description="Success",
@@ -72,22 +78,32 @@ class WfoClientPostingAPI extends Endpoint implements CrudEndpoint
      */
     public function getAll(): EndpointCollectionResult
     {
-        $postings = $this->getClientPostingService()->getPostings(
-            $this->getRequestParams()->getInt(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_EMP_NUMBER)
-        );
+        $query = RequestParams::PARAM_TYPE_QUERY;
+        $params = $this->getRequestParams();
+        $empNumber = $params->getIntOrNull($query, self::PARAMETER_EMP_NUMBER);
+        $status = $params->getStringOrNull($query, self::PARAMETER_STATUS) ?? ($empNumber === null ? 'current' : 'all');
+        $service = $this->getClientPostingService();
         return new EndpointCollectionResult(
             WfoClientPostingModel::class,
-            $postings,
-            new ParameterBag([CommonParams::PARAMETER_TOTAL => count($postings)])
+            $service->getPostingList(
+                $empNumber,
+                $status,
+                $params->getInt($query, CommonParams::PARAMETER_LIMIT, self::DEFAULT_LIMIT),
+                $params->getInt($query, CommonParams::PARAMETER_OFFSET, 0)
+            ),
+            new ParameterBag([CommonParams::PARAMETER_TOTAL => $service->countPostings($empNumber, $status)])
         );
     }
 
     public function getValidationRuleForGetAll(): ParamRuleCollection
     {
+        $decorator = $this->getValidationDecorator();
         return new ParamRuleCollection(
-            $this->getValidationDecorator()->requiredParamRule(
-                new ParamRule(self::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))
+            $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))),
+            $decorator->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_STATUS, new Rule(Rules::IN, [ClientPostingService::STATUSES]))
             ),
+            ...$this->getSortingAndPaginationParamsRules([], true)
         );
     }
 
@@ -129,15 +145,15 @@ class WfoClientPostingAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/client-postings",
      *     tags={"WFO/Client Postings"},
      *     summary="Post an employee at a client",
-     *     description="toDate null leaves the posting open-ended. Postings of one employee can't overlap (422). Your own posting: 403.",
+     *     description="toDate is required. Postings of one employee can't overlap (422). Your own posting: 403.",
      *     operationId="create-wfo-client-posting",
      *     @OA\RequestBody(
      *         @OA\JsonContent(
      *             type="object",
-     *             required={"empNumber", "fromDate", "clientName"},
+     *             required={"empNumber", "fromDate", "toDate", "clientName"},
      *             @OA\Property(property="empNumber", type="integer"),
      *             @OA\Property(property="fromDate", type="string", format="date"),
-     *             @OA\Property(property="toDate", type="string", format="date", nullable=true),
+     *             @OA\Property(property="toDate", type="string", format="date"),
      *             @OA\Property(property="clientName", type="string", maxLength=100),
      *             @OA\Property(property="note", type="string", maxLength=255, nullable=true)
      *         )
@@ -162,7 +178,7 @@ class WfoClientPostingAPI extends Endpoint implements CrudEndpoint
         $posting = $this->getClientPostingService()->create(
             $params->getInt($body, self::PARAMETER_EMP_NUMBER),
             $params->getDateTime($body, self::PARAMETER_FROM_DATE),
-            $params->getDateTimeOrNull($body, self::PARAMETER_TO_DATE),
+            $params->getDateTime($body, self::PARAMETER_TO_DATE),
             $params->getString($body, self::PARAMETER_CLIENT_NAME),
             $params->getStringOrNull($body, self::PARAMETER_NOTE)
         );
@@ -175,7 +191,7 @@ class WfoClientPostingAPI extends Endpoint implements CrudEndpoint
         return new ParamRuleCollection(
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))),
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_FROM_DATE, new Rule(Rules::API_DATE))),
-            $decorator->notRequiredParamRule(new ParamRule(self::PARAMETER_TO_DATE, new Rule(Rules::API_DATE))),
+            $decorator->requiredParamRule(new ParamRule(self::PARAMETER_TO_DATE, new Rule(Rules::API_DATE))),
             $decorator->requiredParamRule(
                 new ParamRule(
                     self::PARAMETER_CLIENT_NAME,

@@ -50,6 +50,7 @@ class ClientPostingService
 
     public const HISTORY_ENTITY = 'client_posting';
     public const CLIENT_NAME_MAX_LENGTH = 100;
+    public const STATUSES = ['current', 'upcoming', 'past', 'all'];
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
     private ?WfoHistoryService $wfoHistoryService = null;
@@ -76,6 +77,27 @@ class ClientPostingService
     public function getPostings(int $empNumber): array
     {
         return $this->getWfoEmployeeSetupDao()->getPostings($empNumber);
+    }
+
+    /**
+     * @param int|null $empNumber null lists every employee's postings
+     * @param string $status current|upcoming|past|all, by the WFO calendar date
+     * @return WfoClientPosting[] newest from date first
+     */
+    public function getPostingList(?int $empNumber, string $status, int $limit, int $offset): array
+    {
+        return $this->getWfoEmployeeSetupDao()->getPostingList(
+            $empNumber,
+            $status,
+            $this->getWfoClock()->today(),
+            $limit,
+            $offset
+        );
+    }
+
+    public function countPostings(?int $empNumber, string $status): int
+    {
+        return $this->getWfoEmployeeSetupDao()->getPostingCount($empNumber, $status, $this->getWfoClock()->today());
     }
 
     /**

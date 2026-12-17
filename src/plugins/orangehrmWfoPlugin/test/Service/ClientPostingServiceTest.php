@@ -130,4 +130,61 @@ class ClientPostingServiceTest extends AbstractWfoEmployeeSetupTestCase
         $service->delete(2);
         $this->assertNull($this->find(2));
     }
+
+    /**
+     * @return int[] posting ids in list order
+     */
+    private function listIds(?int $empNumber, string $status, int $limit = 50, int $offset = 0): array
+    {
+        return array_map(
+            fn (WfoClientPosting $posting) => $posting->getId(),
+            (new ClientPostingService())->getPostingList($empNumber, $status, $limit, $offset)
+        );
+    }
+
+    public function testListAcrossEmployeesByStatus(): void
+    {
+        // today is 2026-12-12; fixtures: 1 upcoming (emp 7), 2 upcoming open-ended (emp 1)
+        $started = $this->create(4, '2026-12-01', '2026-12-20')->getId();
+        $openEnded = $this->create(5, '2026-12-01', null)->getId();
+        $startsToday = $this->create(3, '2026-12-12', '2026-12-12')->getId();
+        $endsToday = $this->create(2, '2026-12-01', '2026-12-12')->getId();
+        $ended = $this->create(4, '2026-11-01', '2026-11-30')->getId();
+
+        // newest from date first, the later id first on a tie
+        $this->assertEquals([$startsToday, $endsToday, $openEnded, $started], $this->listIds(null, 'current'));
+        $this->assertEquals([2, 1], $this->listIds(null, 'upcoming'));
+        $this->assertEquals([$ended], $this->listIds(null, 'past'));
+        $this->assertEquals(
+            [2, 1, $startsToday, $endsToday, $openEnded, $started, $ended],
+            $this->listIds(null, 'all')
+        );
+        $this->assertEquals(4, (new ClientPostingService())->countPostings(null, 'current'));
+        $this->assertEquals(7, (new ClientPostingService())->countPostings(null, 'all'));
+
+        // one employee, and paging
+        $this->assertEquals([$started, $ended], $this->listIds(4, 'all'));
+        $this->assertEquals([$started], $this->listIds(4, 'current'));
+        $this->assertEquals([1], $this->listIds(null, 'all', 1, 1));
+        $this->assertEquals(2, (new ClientPostingService())->countPostings(4, 'all'));
+    }
+
+    public function testOpenEndedStoredPostingStillListedAndEndable(): void
+    {
+        $this->assertContains(2, $this->listIds(null, 'upcoming'));
+        $this->actAs(2, 2);
+        $service = new ClientPostingService();
+        $service->end(2, new DateTime('2027-01-31'));
+        $this->assertContains(2, $this->listIds(null, 'upcoming'));
+        $this->assertNotContains(2, $this->listIds(null, 'past'));
+    }
+
+    public function testEmployeeInRows(): void
+    {
+        $this->create(6, '2026-12-01', '2026-12-31');
+        $postings = (new ClientPostingService())->getPostingList(6, 'all', 50, 0);
+        $this->assertCount(1, $postings);
+        $this->assertEquals('E006', $postings[0]->getEmployee()->getEmployeeId());
+        $this->assertNotNull($postings[0]->getEmployee()->getEmployeeTerminationRecord());
+    }
 }

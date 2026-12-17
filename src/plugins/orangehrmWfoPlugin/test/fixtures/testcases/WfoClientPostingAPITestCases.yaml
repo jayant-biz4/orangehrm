@@ -3,17 +3,77 @@
 GetAll:
   'List an employee''s postings':
     userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
     query: {"empNumber": 7}
     data: [
-      {"id": 1, "empNumber": 7, "fromDate": "2026-12-14", "toDate": "2026-12-31", "clientName": "Acme", "note": null}
+      {"id": 1, "empNumber": 7, "fromDate": "2026-12-14", "toDate": "2026-12-31", "clientName": "Acme", "note": null, "employee": {"empNumber": 7, "employeeId": "E007", "firstName": "Plain", "lastName": "Engineer", "terminationId": null}}
     ]
     meta: {"total": 1}
+
+  'Cross-employee list, upcoming':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    query: {"status": "upcoming"}
+    data: [
+      {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": null, "clientName": "Globex", "note": null, "employee": {"empNumber": 1, "employeeId": "E001", "firstName": "Hema", "lastName": "Ops", "terminationId": null}},
+      {"id": 1, "empNumber": 7, "fromDate": "2026-12-14", "toDate": "2026-12-31", "clientName": "Acme", "note": null, "employee": {"empNumber": 7, "employeeId": "E007", "firstName": "Plain", "lastName": "Engineer", "terminationId": null}}
+    ]
+    meta: {"total": 2}
+
+  'Default status is current without empNumber':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    query: {}
+    data: [ ]
+    meta: {"total": 0}
+
+  'Current once the posting has started, paged':
+    userId: 1
+    now:
+      datetime: '2026-12-20 10:00:00'
+      timezone: 'UTC'
+    query: {"limit": 1, "offset": 0}
+    data: [
+      {"id": 1, "empNumber": 7, "fromDate": "2026-12-14", "toDate": "2026-12-31", "clientName": "Acme", "note": null, "employee": {"empNumber": 7, "employeeId": "E007", "firstName": "Plain", "lastName": "Engineer", "terminationId": null}}
+    ]
+    meta: {"total": 1}
+
+  'Past':
+    userId: 1
+    now:
+      datetime: '2027-02-01 10:00:00'
+      timezone: 'UTC'
+    query: {"status": "past"}
+    data: [
+      {"id": 1, "empNumber": 7, "fromDate": "2026-12-14", "toDate": "2026-12-31", "clientName": "Acme", "note": null, "employee": {"empNumber": 7, "employeeId": "E007", "firstName": "Plain", "lastName": "Engineer", "terminationId": null}}
+    ]
+    meta: {"total": 1}
+
+  'An employee filter with a status':
+    userId: 1
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    query: {"empNumber": 7, "status": "current"}
+    data: [ ]
+    meta: {"total": 0}
+
+  'Unknown status':
+    userId: 1
+    query: {"status": "soon"}
+    invalidOnly: ["status"]
 
 GetOne:
   'Get a posting':
     userId: 1
     attributes: {"id": 2}
-    data: {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": null, "clientName": "Globex", "note": null}
+    data: {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": null, "clientName": "Globex", "note": null, "employee": {"empNumber": 1, "employeeId": "E001", "firstName": "Hema", "lastName": "Ops", "terminationId": null}}
     meta: [ ]
 
   'Unknown posting':
@@ -28,8 +88,8 @@ Create:
     now:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
-    body: {"empNumber": 4, "fromDate": "2027-01-04", "clientName": "Initech", "note": "On site"}
-    data: {"id": 3, "empNumber": 4, "fromDate": "2027-01-04", "toDate": null, "clientName": "Initech", "note": "On site"}
+    body: {"empNumber": 4, "fromDate": "2027-01-04", "toDate": "2027-01-29", "clientName": "Initech", "note": "On site"}
+    data: {"id": 3, "empNumber": 4, "fromDate": "2027-01-04", "toDate": "2027-01-29", "clientName": "Initech", "note": "On site", "employee": {"empNumber": 4, "employeeId": "E004", "firstName": "Dev", "lastName": "Manager", "terminationId": null}}
     meta: [ ]
 
   'HR user cannot post themselves':
@@ -40,9 +100,19 @@ Create:
 
   'Overlap refused':
     userId: 1
-    body: {"empNumber": 7, "fromDate": "2026-12-28", "clientName": "Initech"}
+    body: {"empNumber": 7, "fromDate": "2026-12-28", "toDate": "2027-01-10", "clientName": "Initech"}
     exception:
       class: OrangeHRM\Core\Api\V2\Exception\InvalidParamException
+
+  'The end date is required':
+    userId: 1
+    body: {"empNumber": 4, "fromDate": "2027-01-04", "clientName": "Initech"}
+    invalidOnly: ["toDate"]
+
+  'A null end date is refused':
+    userId: 1
+    body: {"empNumber": 4, "fromDate": "2027-01-04", "toDate": null, "clientName": "Initech"}
+    invalidOnly: ["toDate"]
 
   'Invalid params':
     userId: 1
@@ -64,7 +134,7 @@ Update:
       timezone: 'UTC'
     attributes: {"id": 2}
     body: {"toDate": "2027-01-31"}
-    data: {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": "2027-01-31", "clientName": "Globex", "note": null}
+    data: {"id": 2, "empNumber": 1, "fromDate": "2027-01-04", "toDate": "2027-01-31", "clientName": "Globex", "note": null, "employee": {"empNumber": 1, "employeeId": "E001", "firstName": "Hema", "lastName": "Ops", "terminationId": null}}
     meta: [ ]
 
 Delete:

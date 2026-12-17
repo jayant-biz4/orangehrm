@@ -383,6 +383,59 @@ class WfoEmployeeSetupDao extends BaseDao
             ->execute();
     }
 
+    /**
+     * Postings of one employee or of everyone, filtered by status against $today, newest from date first
+     * @param string $status current|upcoming|past|all
+     * @return WfoClientPosting[]
+     */
+    public function getPostingList(
+        ?int $empNumber,
+        string $status,
+        DateTimeInterface $today,
+        int $limit,
+        int $offset
+    ): array {
+        $q = $this->getPostingListQueryBuilder($empNumber, $status, $today)
+            ->leftJoin('employee.employeeTerminationRecord', 'terminationRecord')
+            ->addSelect('employee', 'terminationRecord')
+            ->addOrderBy('posting.fromDate', 'DESC')
+            ->addOrderBy('posting.id', 'DESC')
+            ->setFirstResult($offset);
+        if ($limit > 0) {
+            $q->setMaxResults($limit);
+        }
+        return $q->getQuery()->execute();
+    }
+
+    public function getPostingCount(?int $empNumber, string $status, DateTimeInterface $today): int
+    {
+        return (int)$this->getPostingListQueryBuilder($empNumber, $status, $today)
+            ->select('COUNT(posting.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function getPostingListQueryBuilder(?int $empNumber, string $status, DateTimeInterface $today): QueryBuilder
+    {
+        $q = $this->createQueryBuilder(WfoClientPosting::class, 'posting')
+            ->join('posting.employee', 'employee');
+        if ($empNumber !== null) {
+            $q->andWhere('posting.employee = :empNumber')->setParameter('empNumber', $empNumber);
+        }
+        if ($status === 'current') {
+            $q->andWhere('posting.fromDate <= :today')
+                ->andWhere($q->expr()->orX('posting.toDate IS NULL', 'posting.toDate >= :today'));
+        } elseif ($status === 'upcoming') {
+            $q->andWhere('posting.fromDate > :today');
+        } elseif ($status === 'past') {
+            $q->andWhere('posting.toDate < :today');
+        }
+        if ($status !== 'all') {
+            $q->setParameter('today', $today, Types::DATE_MUTABLE);
+        }
+        return $q;
+    }
+
     public function getPostingById(int $id): ?WfoClientPosting
     {
         return $this->getRepository(WfoClientPosting::class)->find($id);

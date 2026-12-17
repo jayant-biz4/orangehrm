@@ -33,7 +33,16 @@ use OrangeHRM\Entity\WfoClientPosting;
  *     @OA\Property(property="fromDate", type="string", format="date"),
  *     @OA\Property(property="toDate", type="string", format="date", nullable=true),
  *     @OA\Property(property="clientName", type="string"),
- *     @OA\Property(property="note", type="string", nullable=true)
+ *     @OA\Property(property="note", type="string", nullable=true),
+ *     @OA\Property(
+ *         property="employee",
+ *         type="object",
+ *         @OA\Property(property="empNumber", type="integer"),
+ *         @OA\Property(property="employeeId", type="string", nullable=true),
+ *         @OA\Property(property="firstName", type="string"),
+ *         @OA\Property(property="lastName", type="string"),
+ *         @OA\Property(property="terminationId", type="integer", nullable=true, description="Set for a past employee")
+ *     )
  * )
  */
 class WfoClientPostingModel implements Normalizable
@@ -48,6 +57,7 @@ class WfoClientPostingModel implements Normalizable
     public function toArray(): array
     {
         $toDate = $this->posting->getToDate();
+        $employee = $this->posting->getEmployee();
         return [
             'id' => $this->posting->getId(),
             'empNumber' => $this->posting->getEmployee()->getEmpNumber(),
@@ -55,6 +65,13 @@ class WfoClientPostingModel implements Normalizable
             'toDate' => $toDate === null ? null : $toDate->format('Y-m-d'),
             'clientName' => $this->posting->getClientName(),
             'note' => $this->posting->getNote(),
+            'employee' => [
+                'empNumber' => $employee->getEmpNumber(),
+                'employeeId' => $employee->getEmployeeId(),
+                'firstName' => $employee->getFirstName(),
+                'lastName' => $employee->getLastName(),
+                'terminationId' => $employee->getEmployeeTerminationRecord()?->getId(),
+            ],
         ];
     }
 }
