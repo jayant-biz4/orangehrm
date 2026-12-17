@@ -19,7 +19,6 @@
 
 namespace OrangeHRM\Wfo\Service;
 
-use DateTime;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -31,29 +30,25 @@ use ZipArchive;
 
 /**
  * Fork patch (WFO)
- * Reads a schedule upload file into rows of cell text keyed by column, and turns cell text into dates and weekdays
+ * Reads a schedule upload file into rows of cell text keyed by column, and turns cell text into weekdays
  */
 class ScheduleUploadReader
 {
     public const COLUMN_EMPLOYEE_ID = 'employeeId';
-    public const COLUMN_POLICY = 'policy';
     public const COLUMN_WEEKDAYS = 'weekdays';
-    public const COLUMN_CLIENT = 'client';
-    public const COLUMN_CLIENT_FROM = 'clientFrom';
-    public const COLUMN_CLIENT_TO = 'clientTo';
-    public const COLUMN_EFFECTIVE_FROM = 'effectiveFrom';
 
     /**
-     * Template header => column, in template order
+     * The required columns: template header => column, in template order
      */
     public const HEADERS = [
         'Employee Id' => self::COLUMN_EMPLOYEE_ID,
-        'Policy' => self::COLUMN_POLICY,
         'Weekdays' => self::COLUMN_WEEKDAYS,
-        'Client' => self::COLUMN_CLIENT,
-        'Client from' => self::COLUMN_CLIENT_FROM,
-        'Client to' => self::COLUMN_CLIENT_TO,
-        'Effective from' => self::COLUMN_EFFECTIVE_FROM,
+    ];
+    /**
+     * Written by the template for the reader's eyes; accepted in a file and ignored
+     */
+    public const INFORMATIONAL_HEADERS = [
+        'Name', 'Location', 'Sub-unit', 'Job title', 'Policy', 'Office days needed', 'Current office days',
     ];
     public const MAX_ROWS = 2000;
     // Zip-bomb guard: the unpacked size of the sheets and shared strings
@@ -71,8 +66,6 @@ class ScheduleUploadReader
         'sat' => 'Sat', 'saturday' => 'Sat',
         'sun' => 'Sun', 'sunday' => 'Sun',
     ];
-    // Day 0 of Excel's date serial numbers (with its 1900 leap-year bug)
-    private const EXCEL_EPOCH = '1899-12-30';
 
     /**
      * Reads a .csv or .xlsx file, by its name's extension
@@ -222,10 +215,11 @@ class ScheduleUploadReader
             throw $this->invalidFile('The file is empty');
         }
         $headers = array_change_key_case(self::HEADERS);
+        $informational = array_map('strtolower', self::INFORMATIONAL_HEADERS);
         $columns = [];
         foreach ($header as $index => $name) {
             $name = strtolower(trim((string)$name));
-            if ($name === '') {
+            if ($name === '' || in_array($name, $informational, true)) {
                 continue;
             }
             if (!isset($headers[$name])) {
@@ -233,8 +227,10 @@ class ScheduleUploadReader
             }
             $columns[$index] = $headers[$name];
         }
-        if (!in_array(self::COLUMN_EMPLOYEE_ID, $columns, true)) {
-            throw $this->invalidFile("The 'Employee Id' column is missing");
+        foreach (self::HEADERS as $title => $column) {
+            if (!in_array($column, $columns, true)) {
+                throw $this->invalidFile("The '$title' column is missing");
+            }
         }
         if (count($lines) > self::MAX_ROWS) {
             throw $this->invalidFile('A file can have at most ' . self::MAX_ROWS . ' rows');
@@ -257,25 +253,25 @@ class ScheduleUploadReader
     }
 
     /**
-     * YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY or an Excel date serial number
+     * @param array<int, array<string, string>> $rows as read, by line
+     * @return int[] the lines whose Employee Id is also on another line (ignoring case)
      */
-    public function parseDate(string $text): ?DateTime
+    public function duplicateLines(array $rows): array
     {
-        if (preg_match('/^\d{1,6}(\.0+)?$/', $text) === 1) {
-            $days = (int)$text;
-            return $days > 0 && $days < 2958466 ? (new DateTime(self::EXCEL_EPOCH))->modify("+$days days") : null;
+        $lines = [];
+        foreach ($rows as $line => $row) {
+            $id = mb_strtolower($row[self::COLUMN_EMPLOYEE_ID]);
+            if ($id !== '') {
+                $lines[$id][] = $line;
+            }
         }
-        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $text, $m) === 1) {
-            [, $year, $month, $day] = $m;
-        } elseif (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/', $text, $m) === 1) {
-            [, $day, $month, $year] = $m;
-        } else {
-            return null;
+        $duplicates = [];
+        foreach ($lines as $sameId) {
+            if (count($sameId) > 1) {
+                $duplicates = array_merge($duplicates, $sameId);
+            }
         }
-        if (!checkdate((int)$month, (int)$day, (int)$year)) {
-            return null;
-        }
-        return new DateTime(sprintf('%04d-%02d-%02d', $year, $month, $day));
+        return $duplicates;
     }
 
     /**

@@ -22,24 +22,33 @@ namespace OrangeHRM\Wfo\Api;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\CrudEndpoint;
 use OrangeHRM\Core\Api\V2\Endpoint;
+use OrangeHRM\Core\Api\V2\EndpointCollectionResult;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
 use OrangeHRM\Core\Api\V2\EndpointResult;
 use OrangeHRM\Core\Api\V2\Model\ArrayModel;
+use OrangeHRM\Core\Api\V2\ParameterBag;
 use OrangeHRM\Core\Api\V2\RequestParams;
 use OrangeHRM\Core\Api\V2\Validator\ParamRule;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
+use OrangeHRM\Core\Dto\FilterParams;
+use OrangeHRM\Wfo\Api\Model\WfoScheduleUploadModel;
 use OrangeHRM\Wfo\Service\ScheduleUploadService;
 
 /**
  * Fork patch (WFO)
- * Schedule spreadsheet upload: POST checks the file, PUT saves it
+ * Schedule spreadsheet uploads (WfoHr only): POST checks a file for a location + sub-unit and effective Monday, PUT
+ * saves it; GET lists the saved uploads with their derived status and GET /{id} shows one with its rows
  */
 class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
 {
     public const PARAMETER_FILE = 'file';
+    public const PARAMETER_LOCATION_ID = 'locationId';
+    public const PARAMETER_SUBUNIT_ID = 'subunitId';
+    public const PARAMETER_EFFECTIVE_FROM = 'effectiveFrom';
     public const PARAMETER_UPLOAD_ID = 'uploadId';
+    public const FILTER_STATUS = 'status';
     public const PARAMETER_SAVE_VALID_ROWS = 'saveValidRows';
 
     public const MAX_FILE_SIZE = 2 * 1024 * 1024;
@@ -67,14 +76,19 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/schedule-uploads",
      *     tags={"WFO/Schedules"},
      *     summary="Check a schedule upload",
-     *     description="Reads the file (.xlsx or .csv, at most 2 MB, 2,000 rows) and checks every row without saving. Columns:
-     *         Employee Id, Policy (name or Exempt), Weekdays, Client, Client from, Client to, Effective from.",
+     *     description="Reads the file (.xlsx or .csv, at most 2 MB, 2,000 rows) and checks every row without saving.
+     *         Required columns: Employee Id, Weekdays. The template's Name, Location, Sub-unit, Job title, Policy,
+     *         Office days needed and Current office days are accepted and ignored. Every employee must be in the
+     *         location and sub-unit (and its sub-units) and not covered by a narrower upload.",
      *     operationId="check-wfo-schedule-upload",
      *     @OA\RequestBody(
      *         @OA\JsonContent(
      *             type="object",
      *             @OA\Property(property="file", ref="#/components/schemas/Base64Attachment"),
-     *             required={"file"}
+     *             @OA\Property(property="locationId", type="integer"),
+     *             @OA\Property(property="subunitId", type="integer"),
+     *             @OA\Property(property="effectiveFrom", type="string", format="date", description="A Monday"),
+     *             required={"file", "locationId", "subunitId", "effectiveFrom"}
      *         )
      *     ),
      *     @OA\Response(
@@ -91,7 +105,7 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *             )
      *         )
      *     ),
-     *     @OA\Response(response="422", description="Not a .xlsx or .csv attachment of up to 2 MB")
+     *     @OA\Response(response="422", description="Not a .xlsx or .csv attachment of up to 2 MB, an unknown location or sub-unit, or a date that is not a Monday")
      * )
      *
      * @inheritDoc
@@ -99,9 +113,16 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
     public function create(): EndpointResourceResult
     {
         $file = $this->getRequestParams()->getAttachment(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_FILE);
+        $params = $this->getRequestParams();
         return new EndpointResourceResult(
             ArrayModel::class,
-            $this->getScheduleUploadService()->upload(basename($file->getFilename()), (string)$file->getContent())
+            $this->getScheduleUploadService()->upload(
+                basename($file->getFilename()),
+                (string)$file->getContent(),
+                $params->getInt(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_LOCATION_ID),
+                $params->getInt(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_SUBUNIT_ID),
+                $params->getDateTime(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_EFFECTIVE_FROM)
+            )
         );
     }
 
@@ -116,6 +137,9 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
                     [self::FILE_TYPES, self::FILE_EXTENSIONS, 100, null, true, self::MAX_FILE_SIZE]
                 )
             ),
+            new ParamRule(self::PARAMETER_LOCATION_ID, new Rule(Rules::POSITIVE)),
+            new ParamRule(self::PARAMETER_SUBUNIT_ID, new Rule(Rules::POSITIVE)),
+            new ParamRule(self::PARAMETER_EFFECTIVE_FROM, new Rule(Rules::API_DATE)),
         );
     }
 
@@ -124,8 +148,8 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *     path="/api/v2/wfo/schedule-uploads",
      *     tags={"WFO/Schedules"},
      *     summary="Save a checked schedule upload",
-     *     description="Checks every row again and saves each valid row (policy, schedule and posting together).
-     *         When rows have errors, saves only with saveValidRows true. Audited.",
+     *     description="Stores the original file, records the upload and saves each valid row's schedule from the
+     *         upload's date. When rows have errors, saves only with saveValidRows true. Audited. 500 when the file can't be stored (nothing is saved).",
      *     operationId="save-wfo-schedule-upload",
      *     @OA\RequestBody(
      *         @OA\JsonContent(
@@ -135,7 +159,7 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *             required={"uploadId"}
      *         )
      *     ),
-     *     @OA\Response(response="200", description="Success: each row with its errors and whether it was saved"),
+     *     @OA\Response(response="200", description="Success: {id, fileName, rows}, each row with its errors and whether it was saved"),
      *     @OA\Response(response="404", ref="#/components/responses/RecordNotFound"),
      *     @OA\Response(response="422", description="Rows have errors and saveValidRows is not true")
      * )
@@ -165,24 +189,90 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
         );
     }
 
-    public function getAll(): EndpointResult
+    /**
+     * @OA\Get(
+     *     path="/api/v2/wfo/schedule-uploads",
+     *     tags={"WFO/Schedules"},
+     *     summary="List the schedule uploads",
+     *     description="Newest first. status=active (default): Current and Upcoming ones; all: also the Replaced ones.",
+     *     operationId="list-wfo-schedule-uploads",
+     *     @OA\Parameter(name="status", in="query", required=false, @OA\Schema(type="string", enum={"active", "all"})),
+     *     @OA\Parameter(ref="#/components/parameters/limit"),
+     *     @OA\Parameter(ref="#/components/parameters/offset"),
+     *     @OA\Response(
+     *         response="200",
+     *         description="Success",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/Wfo-ScheduleUploadModel")),
+     *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"))
+     *         )
+     *     )
+     * )
+     *
+     * @inheritDoc
+     */
+    public function getAll(): EndpointCollectionResult
     {
-        throw $this->getNotImplementedException();
+        $filterParams = new FilterParams();
+        $this->setSortingAndPaginationParams($filterParams);
+        $result = $this->getScheduleUploadService()->getUploads(
+            $this->getRequestParams()->getString(
+                RequestParams::PARAM_TYPE_QUERY,
+                self::FILTER_STATUS,
+                ScheduleUploadService::STATUS_ACTIVE
+            ),
+            $filterParams->getLimit() > 0 ? $filterParams->getLimit() : PHP_INT_MAX,
+            $filterParams->getOffset()
+        );
+        return new EndpointCollectionResult(
+            WfoScheduleUploadModel::class,
+            $result['items'],
+            new ParameterBag([CommonParams::PARAMETER_TOTAL => $result['total']])
+        );
     }
 
     public function getValidationRuleForGetAll(): ParamRuleCollection
     {
-        throw $this->getNotImplementedException();
+        return new ParamRuleCollection(
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::FILTER_STATUS,
+                    new Rule(Rules::IN, [[ScheduleUploadService::STATUS_ACTIVE, ScheduleUploadService::STATUS_ALL]])
+                )
+            ),
+            ...$this->getSortingAndPaginationParamsRules([], true)
+        );
     }
 
-    public function getOne(): EndpointResult
+    /**
+     * @OA\Get(
+     *     path="/api/v2/wfo/schedule-uploads/{id}",
+     *     tags={"WFO/Schedules"},
+     *     summary="Get a schedule upload with its rows",
+     *     description="The header of the list plus rows [{line, employeeId, empNumber, name, weekdays, error, now:
+     *         {status IN_FORCE|STARTS|CHANGED_BY_EDIT|CHANGED_BY_UPLOAD|NOT_SAVED, effectiveFrom, by, uploadId, scope, error}}]
+     *         and counts per now status.",
+     *     operationId="get-wfo-schedule-upload",
+     *     @OA\PathParameter(name="id", @OA\Schema(type="integer")),
+     *     @OA\Response(response="200", description="Success"),
+     *     @OA\Response(response="404", ref="#/components/responses/RecordNotFound")
+     * )
+     *
+     * @inheritDoc
+     */
+    public function getOne(): EndpointResourceResult
     {
-        throw $this->getNotImplementedException();
+        return new EndpointResourceResult(
+            ArrayModel::class,
+            $this->getScheduleUploadService()->getUploadDetail(
+                $this->getRequestParams()->getInt(RequestParams::PARAM_TYPE_ATTRIBUTE, CommonParams::PARAMETER_ID)
+            )
+        );
     }
 
     public function getValidationRuleForGetOne(): ParamRuleCollection
     {
-        throw $this->getNotImplementedException();
+        return new ParamRuleCollection(new ParamRule(CommonParams::PARAMETER_ID, new Rule(Rules::POSITIVE)));
     }
 
     public function delete(): EndpointResult

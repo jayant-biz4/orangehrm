@@ -51,6 +51,23 @@ apiv2_wfo_schedule_uploads:
     id: 0
     _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
 
+# The list has no id attribute (the route above has one so that PUT is a resource call)
+apiv2_wfo_schedule_uploads_list:
+  path: /api/v2/wfo/schedule-uploads
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+
+apiv2_wfo_schedule_upload:
+  path: /api/v2/wfo/schedule-uploads/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+  requirements:
+    id: \d+
+
 apiv2_wfo_default_policy:
   path: /api/v2/wfo/default-policy
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

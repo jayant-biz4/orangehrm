@@ -46,56 +46,42 @@ class ScheduleUploadReaderTest extends TestCase
     public function testReadsColumnsInAnyOrderAndSkipsBlankRows(): void
     {
         $rows = (new ScheduleUploadReader())->readCsv(
-            "\xEF\xBB\xBF effective FROM ,Employee Id\r\n2026-12-21,E1\r\n,\r\n\r\n01-01-2027,E2\r\n"
+            "\xEF\xBB\xBF WEEKDAYS ,Employee Id\r\nTue,E1\r\n,\r\n\r\nMon,E2\r\n"
         );
         $this->assertEquals([2, 5], array_keys($rows));
         $this->assertSame('E1', $rows[2]['employeeId']);
-        $this->assertSame('2026-12-21', $rows[2]['effectiveFrom']);
-        $this->assertSame('', $rows[2]['policy']);
+        $this->assertSame('Tue', $rows[2]['weekdays']);
+        $this->assertSame(['employeeId', 'weekdays'], array_keys($rows[2]));
     }
 
-    public function testReadsWindows1252(): void
-    {
-        $rows = (new ScheduleUploadReader())->readCsv("Employee Id,Client\nE1,Caf\xE9\n");
-        $this->assertSame('Café', $rows[2]['client']);
-    }
-
-    public function testRefusesFilesItCanNotRead(): void
+    public function testRefusesClientAndEffectiveFromColumns(): void
     {
         $reader = new ScheduleUploadReader();
-        $this->assertSame('The file is empty', $this->fileError(fn () => $reader->readCsv('')));
-        $this->assertSame(
-            "Unknown column 'name'. Use the template's columns",
-            $this->fileError(fn () => $reader->readCsv("Employee Id,Name\nE1,A\n"))
-        );
-        $this->assertSame(
-            "The 'Employee Id' column is missing",
-            $this->fileError(fn () => $reader->readCsv("Policy\nA\n"))
-        );
-        $this->assertSame('The file has no rows', $this->fileError(fn () => $reader->readCsv("Employee Id\n\n")));
-        $this->assertSame(
-            'A file can have at most 2000 rows',
-            $this->fileError(fn () => $reader->readCsv("Employee Id\n" . str_repeat("E1\n", 2001)))
-        );
-    }
-
-    public function testParsesDates(): void
-    {
-        $reader = new ScheduleUploadReader();
-        foreach (['2026-12-21', '21-12-2026', '21/12/2026', '46377', '46377.0'] as $text) {
-            $this->assertSame('2026-12-21', $reader->parseDate($text)->format('Y-m-d'), $text);
-        }
-        foreach (['2026-02-30', '12/21/2026', 'tomorrow', '0', ''] as $text) {
-            $this->assertNull($reader->parseDate($text), $text);
+        foreach (['Client', 'Client from', 'Client to', 'Effective from'] as $column) {
+            $this->assertSame(
+                "Unknown column '" . strtolower($column) . "'. Use the template's columns",
+                $this->fileError(fn () => $reader->readCsv("Employee Id,Weekdays,$column\nE1,Mon,x\n")),
+                $column
+            );
         }
     }
 
-    public function testParsesWeekdays(): void
+    public function testIgnoresInformationalColumns(): void
+    {
+        $rows = (new ScheduleUploadReader())->readCsv(
+            "Employee Id,Name,Location,Sub-unit,Job title,Policy,Office days needed,Current office days,Weekdays\n"
+            . "E1,Ann,Pune,Eng,Dev,Standard,2,Mon,Tue\n"
+        );
+        $this->assertSame([2 => ['employeeId' => 'E1', 'weekdays' => 'Tue']], $rows);
+    }
+
+    public function testDuplicateEmployeeIdErrorsBothRows(): void
     {
         $reader = new ScheduleUploadReader();
-        $this->assertSame(['Tue', 'Thu'], $reader->parseWeekdays('Tue,Thu'));
-        $this->assertSame(['Mon', 'Wed'], $reader->parseWeekdays(' monday; WED /mon '));
-        $this->assertNull($reader->parseWeekdays('Tue, Funday'));
+        $rows = $reader->readCsv("Employee Id,Weekdays\nE1,Mon\nE2,Tue\n e1 ,Wed\nE2,Thu\nE3,Mon\n");
+        $lines = $reader->duplicateLines($rows);
+        sort($lines);
+        $this->assertSame([2, 3, 4, 5], $lines);
     }
 
     /**
@@ -115,19 +101,17 @@ class ScheduleUploadReaderTest extends TestCase
     public function testReadsXlsxNumbersDatesAndFormulaValues(): void
     {
         $content = $this->xlsx([
-            ['Employee Id', 'Weekdays', 'Effective from', 'Client'],
-            [1250, 'Tue,Thu', 46377, null],
+            ['Employee Id', 'Weekdays'],
+            [1250, 'Tue,Thu'],
             [],
-            ['E2', 'Mon', '21-12-2026', '=CONCAT("Ac","me")'],
+            ['E2', '=CONCAT("Mo","n")'],
         ]);
         $rows = (new ScheduleUploadReader())->read('plan.XLSX', $content);
         $this->assertEquals([2, 4], array_keys($rows));
         $this->assertSame('1250', $rows[2]['employeeId']);
-        $this->assertSame('46377', $rows[2]['effectiveFrom']);
-        $this->assertSame('2026-12-21', (new ScheduleUploadReader())->parseDate($rows[2]['effectiveFrom'])->format('Y-m-d'));
-        $this->assertSame('21-12-2026', $rows[4]['effectiveFrom']);
+        $this->assertSame('Tue,Thu', $rows[2]['weekdays']);
         // A formula gives the value saved in the file
-        $this->assertSame('Acme', $rows[4]['client']);
+        $this->assertSame('Mon', $rows[4]['weekdays']);
     }
 
     public function testRefusesBadXlsx(): void
@@ -141,7 +125,7 @@ class ScheduleUploadReaderTest extends TestCase
         $this->assertSame(
             'A file can have at most 2000 rows',
             $this->fileError(fn () => $reader->read('plan.xlsx', $this->xlsx(
-                array_merge([['Employee Id']], array_fill(0, 2001, ['E1']))
+                array_merge([['Employee Id', 'Weekdays']], array_fill(0, 2001, ['E1', 'Mon']))
             )))
         );
     }

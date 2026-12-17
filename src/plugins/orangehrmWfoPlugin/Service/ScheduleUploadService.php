@@ -19,6 +19,8 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use DateTime;
+use DateTimeInterface;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
@@ -27,16 +29,20 @@ use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\CacheTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
-use OrangeHRM\Entity\WfoPolicy;
+use OrangeHRM\Entity\Location;
+use OrangeHRM\Entity\Subunit;
+use OrangeHRM\Entity\User;
+use OrangeHRM\Entity\WfoScheduleUpload;
+use OrangeHRM\Wfo\Api\Model\WfoScheduleUploadModel;
+use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Dao\WfoLookupDao;
+use OrangeHRM\Wfo\Dao\WfoScheduleUploadDao;
 use OrangeHRM\Wfo\Exception\WfoEmployeeLockedException;
-use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
-use OrangeHRM\Wfo\Traits\Service\ClientPostingServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
-use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\ScheduleServiceTrait;
+use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
@@ -44,9 +50,10 @@ use Throwable;
 
 /**
  * Fork patch (WFO)
- * Schedule spreadsheet upload (FR-3.4). Each row is checked by running it through the same service methods as a
- * single save, inside a transaction that is rolled back, so the rules can't drift. The checked file waits in the
- * cache for an hour; saving checks every row again and saves each valid row in its own transaction.
+ * Schedule spreadsheet upload. An upload is scoped to a location + sub-unit and starts on one Monday; the file lists
+ * Employee Id + Weekdays. Each row is checked by running it through ScheduleService::save() inside a transaction that
+ * is rolled back, so the rules can't drift. The checked file waits in the cache for an hour; saving keeps the original
+ * file and an upload record, checks every row again and saves each valid row in its own transaction.
  */
 class ScheduleUploadService
 {
@@ -54,19 +61,29 @@ class ScheduleUploadService
     use CacheTrait;
     use EntityManagerHelperTrait;
     use EvaluateAfterWriteTrait;
-    use AssignmentServiceTrait;
     use ScheduleServiceTrait;
-    use ClientPostingServiceTrait;
-    use PolicyServiceTrait;
+    use WfoClockTrait;
 
     public const HISTORY_ENTITY = 'schedule_upload';
     public const HISTORY_ACTION = 'UPLOAD';
-    public const EXEMPT = 'exempt';
+    public const STATUS_ACTIVE = 'active';
+    public const STATUS_ALL = 'all';
+    public const NOW_IN_FORCE = 'IN_FORCE';
+    public const NOW_STARTS = 'STARTS';
+    public const NOW_CHANGED_BY_EDIT = 'CHANGED_BY_EDIT';
+    public const NOW_CHANGED_BY_UPLOAD = 'CHANGED_BY_UPLOAD';
+    public const NOW_NOT_SAVED = 'NOT_SAVED';
     private const CACHE_PREFIX = 'wfo_schedule_upload_';
     private const CACHE_SECONDS = 3600;
+    private const SCOPE_SEPARATOR = ' · ';
 
     private ?ScheduleUploadReader $reader = null;
     private ?WfoHistoryService $wfoHistoryService = null;
+    private ?ScheduleFileStore $fileStore = null;
+    private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
+    private ?WfoLookupDao $wfoLookupDao = null;
+    private ?WfoScheduleUploadDao $wfoScheduleUploadDao = null;
+    private ?ScheduleUploadStatus $scheduleUploadStatus = null;
 
     public function getReader(): ScheduleUploadReader
     {
@@ -78,8 +95,38 @@ class ScheduleUploadService
         return $this->wfoHistoryService ??= new WfoHistoryService();
     }
 
+    public function getFileStore(): ScheduleFileStore
+    {
+        return $this->fileStore ??= new ScheduleFileStore();
+    }
+
+    public function setFileStore(ScheduleFileStore $fileStore): void
+    {
+        $this->fileStore = $fileStore;
+    }
+
+    public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
+    {
+        return $this->wfoEmployeeSetupDao ??= new WfoEmployeeSetupDao();
+    }
+
+    public function getWfoLookupDao(): WfoLookupDao
+    {
+        return $this->wfoLookupDao ??= new WfoLookupDao();
+    }
+
+    public function getWfoScheduleUploadDao(): WfoScheduleUploadDao
+    {
+        return $this->wfoScheduleUploadDao ??= new WfoScheduleUploadDao();
+    }
+
+    public function getScheduleUploadStatus(): ScheduleUploadStatus
+    {
+        return $this->scheduleUploadStatus ??= new ScheduleUploadStatus();
+    }
+
     /**
-     * The upload template: the columns, with a Policy dropdown of the active policies and Exempt
+     * The upload template: the required columns
      * @return string .xlsx content
      */
     public function getTemplate(): string
@@ -90,7 +137,7 @@ class ScheduleUploadService
         $sheet->setTitle('Schedules');
         $lastColumn = Coordinate::stringFromColumnIndex(count(ScheduleUploadReader::HEADERS));
         $lastRow = ScheduleUploadReader::MAX_ROWS + 1;
-        // Text, so Excel keeps Employee Ids and dates as typed
+        // Text, so Excel keeps Employee Ids as typed
         $sheet->getStyle("A1:$lastColumn$lastRow")->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
         foreach (array_keys(ScheduleUploadReader::HEADERS) as $index => $header) {
             $column = Coordinate::stringFromColumnIndex($index + 1);
@@ -99,31 +146,6 @@ class ScheduleUploadService
         }
         $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true);
         $sheet->freezePane('A2');
-
-        $policies = $spreadsheet->createSheet()->setTitle('Policies');
-        $policies->setCellValueExplicit('A1', 'Policy', DataType::TYPE_STRING);
-        $names = array_map(
-            fn (WfoPolicy $policy) => $policy->getName(),
-            $this->getPolicyService()->getWfoPolicyDao()->getPolicies(true)
-        );
-        $names[] = 'Exempt';
-        foreach ($names as $i => $name) {
-            // Explicit strings: a name is never read as a formula
-            $policies->setCellValueExplicit('A' . ($i + 2), $name, DataType::TYPE_STRING);
-        }
-        $policies->getColumnDimension('A')->setWidth(30);
-        $policyColumn = Coordinate::stringFromColumnIndex(
-            array_search(ScheduleUploadReader::COLUMN_POLICY, array_values(ScheduleUploadReader::HEADERS)) + 1
-        );
-        $validation = $sheet->getCell("{$policyColumn}2")->getDataValidation();
-        $validation->setType(DataValidation::TYPE_LIST);
-        $validation->setAllowBlank(true);
-        $validation->setShowDropDown(true);
-        $validation->setShowErrorMessage(true);
-        $validation->setError('Choose a policy from the list, or leave it blank');
-        $validation->setFormula1('Policies!$A$2:$A$' . (count($names) + 1));
-        $validation->setSqref("{$policyColumn}2:$policyColumn$lastRow");
-        $spreadsheet->setActiveSheetIndex(0);
 
         $stream = fopen('php://temp', 'r+');
         (new XlsxWriter($spreadsheet))->save($stream);
@@ -134,12 +156,19 @@ class ScheduleUploadService
     }
 
     /**
-     * Checks the file and keeps it for save()
+     * Checks the file against the scope and keeps it for save()
      * @return array{uploadId: string|null, fileName: string, fileError: string|null, rows: array<int, array>}
      *     fileError (and no uploadId) when the file can't be read
+     * @throws InvalidParamException the location or sub-unit doesn't exist or the date is not a Monday
      */
-    public function upload(string $fileName, string $content): array
-    {
+    public function upload(
+        string $fileName,
+        string $content,
+        int $locationId,
+        int $subunitId,
+        DateTimeInterface $effectiveFrom
+    ): array {
+        $scope = $this->getScope($locationId, $subunitId, $effectiveFrom);
         try {
             $rows = $this->getReader()->read($fileName, $content);
         } catch (InvalidParamException $e) {
@@ -152,189 +181,331 @@ class ScheduleUploadService
         }
         $uploadId = bin2hex(random_bytes(16));
         $item = $this->getCache()->getItem(self::CACHE_PREFIX . $uploadId);
-        $item->set(['userId' => $this->getAuthUser()->getUserId(), 'fileName' => $fileName, 'rows' => $rows]);
+        $item->set([
+            'userId' => $this->getAuthUser()->getUserId(),
+            'fileName' => $fileName,
+            'content' => base64_encode($content),
+            'locationId' => $locationId,
+            'subunitId' => $subunitId,
+            'effectiveFrom' => $scope['date']->format('Y-m-d'),
+            'rows' => $rows,
+        ]);
         $item->expiresAfter(self::CACHE_SECONDS);
         $this->getCache()->save($item);
         return [
             'uploadId' => $uploadId,
             'fileName' => $fileName,
             'fileError' => null,
-            'rows' => $this->checkRows($rows, true),
+            'rows' => $this->checkRows($rows, $scope, true, null),
         ];
     }
 
     /**
-     * Checks every row again and saves the valid ones. With rows in error, saves only when $saveValidRows. The
-     * employees of the saved rows are then evaluated once (the check before it evaluates nobody).
-     * @return array{fileName: string, rows: array<int, array>}
+     * Stores the file, records the upload, checks every row again and saves the valid ones. With rows in error, saves
+     * only when $saveValidRows. The employees of the saved rows are then evaluated once.
+     * @return array{id: int, fileName: string, rows: array<int, array>}
      * @throws RecordNotFoundException when the upload expired or is another user's
      * @throws InvalidParamException when rows have errors and $saveValidRows is false
+     * @throws \RuntimeException when the file can't be stored (nothing is saved)
      */
     public function save(string $uploadId, bool $saveValidRows): array
     {
         $key = self::CACHE_PREFIX . $uploadId;
         $item = $this->getCache()->getItem($key);
-        $upload = $item->isHit() ? $item->get() : null;
-        if (!is_array($upload) || $upload['userId'] !== $this->getAuthUser()->getUserId()) {
+        $cached = $item->isHit() ? $item->get() : null;
+        if (!is_array($cached) || $cached['userId'] !== $this->getAuthUser()->getUserId()) {
             throw new RecordNotFoundException('The upload has expired: upload the file again');
         }
-        $checked = $this->checkRows($upload['rows'], true);
+        $scope = $this->getScope($cached['locationId'], $cached['subunitId'], new DateTime($cached['effectiveFrom']));
+        $checked = $this->checkRows($cached['rows'], $scope, true, null);
         $hasErrors = array_filter($checked, fn (array $row) => $row['errors'] !== []) !== [];
         if ($hasErrors && !$saveValidRows) {
             throw new InvalidParamException([
                 'saveValidRows' => new InvalidArgumentException('Some rows have errors'),
             ]);
         }
-        $results = $this->checkRows($upload['rows'], false);
+
+        $storedName = $this->getFileStore()->store((string)base64_decode($cached['content']));
+        $upload = (new WfoScheduleUpload())
+            ->setLocation($this->getReference(Location::class, $scope['location']->getId()))
+            ->setSubunit($this->getReference(Subunit::class, $scope['subunit']->getId()))
+            ->setEffectiveFrom($scope['date'])
+            ->setFileName($cached['fileName'])
+            ->setStoredName($storedName)
+            ->setRowCount(count($checked));
+        $upload->setCreatedBy($this->getUserReference());
+        $upload->setCreatedAt($this->getWfoClock()->nowUtc());
+        $this->getWfoScheduleUploadDao()->saveUpload($upload);
+        $id = $upload->getId();
+
+        $results = $this->checkRows($cached['rows'], $scope, false, $id);
         $this->getCache()->deleteItem($key);
 
-        $saved = count(array_filter($results, fn (array $row) => $row['saved']));
-        $this->getWfoHistoryService()->record(self::HISTORY_ENTITY, 0, null, self::HISTORY_ACTION, null, [
-            'fileName' => $upload['fileName'],
+        $savedRows = array_filter($results, fn (array $row) => $row['saved']);
+        $upload = $this->getWfoScheduleUploadDao()->getUpload($id);
+        $upload->setSavedCount(count($savedRows))
+            ->setFailedCount(count($results) - count($savedRows))
+            ->setRows(array_map(fn (array $row) => $this->storedRow($row), $results));
+        $this->getWfoScheduleUploadDao()->saveUpload($upload);
+        $this->getWfoHistoryService()->record(self::HISTORY_ENTITY, $id, null, self::HISTORY_ACTION, null, [
+            'fileName' => $cached['fileName'],
             'rows' => count($results),
-            'saved' => $saved,
-            'failed' => count($results) - $saved,
+            'saved' => count($savedRows),
+            'failed' => count($results) - count($savedRows),
         ]);
-        $savedEmployeeIds = array_column(
-            array_filter($results, fn (array $row) => $row['saved']),
-            ScheduleUploadReader::COLUMN_EMPLOYEE_ID
-        );
-        $this->evaluateAfterWrite(array_map(
-            fn (Employee $employee) => $employee->getEmpNumber(),
-            array_values($this->getEmployees($savedEmployeeIds))
-        ));
-        return ['fileName' => $upload['fileName'], 'rows' => $results];
+        $this->evaluateAfterWrite(array_column($savedRows, 'empNumber'));
+        return [
+            'id' => $id,
+            'fileName' => $cached['fileName'],
+            'rows' => $this->withoutInternals($results),
+        ];
+    }
+
+    /**
+     * Uploads with their derived status, newest first. 'active' = Current + Upcoming.
+     * @return array{items: array<int, array{upload: WfoScheduleUpload, status: string, replacedOn: string|null,
+     *     uploadedBy: array{empNumber: int|null, name: string}}>, total: int}
+     */
+    public function getUploads(string $status, int $limit, int $offset): array
+    {
+        $dao = $this->getWfoScheduleUploadDao();
+        $uploads = $dao->getUploads(null, max(1, $dao->countUploads()), 0);
+        $statuses = $this->getScheduleUploadStatus()->statuses($uploads, $this->getWfoClock()->today());
+        if ($status === self::STATUS_ACTIVE) {
+            $uploads = array_values(array_filter(
+                $uploads,
+                fn (WfoScheduleUpload $upload) => $statuses[$upload->getId()]['status'] !== ScheduleUploadStatus::REPLACED
+            ));
+        }
+        $items = [];
+        foreach (array_slice($uploads, $offset, $limit) as $upload) {
+            $items[] = $this->getItem($upload, $statuses);
+        }
+        return ['items' => $items, 'total' => count($uploads)];
+    }
+
+    /**
+     * The upload's header, its rows with what each employee has now, and the number of rows per "now"
+     * @throws RecordNotFoundException
+     */
+    public function getUploadDetail(int $id): array
+    {
+        $dao = $this->getWfoScheduleUploadDao();
+        $upload = $dao->getUpload($id);
+        if ($upload === null) {
+            throw new RecordNotFoundException('No such upload');
+        }
+        $uploads = $dao->getUploads(null, max(1, $dao->countUploads()), 0);
+        $today = $this->getWfoClock()->today()->format('Y-m-d');
+        $statuses = $this->getScheduleUploadStatus()->statuses($uploads, $this->getWfoClock()->today());
+
+        $rows = $upload->getRows();
+        $empNumbers = array_values(array_filter(array_column($rows, 'empNumber')));
+        $latest = [];
+        // Oldest first, so the last of each employee is the one in force the longest from now on
+        foreach ($this->getWfoEmployeeSetupDao()->getSchedulesOf($empNumbers) as $schedule) {
+            $latest[$schedule->getEmployee()->getEmpNumber()] = $schedule;
+        }
+        $userIds = [];
+        foreach ($latest as $schedule) {
+            $author = $schedule->getUpdatedBy() ?? $schedule->getCreatedBy();
+            $author === null || $userIds[$author->getId()] = $author->getId();
+        }
+        $names = $this->getWfoEmployeeSetupDao()->getUserEmployeeNames(array_values($userIds));
+
+        $counts = array_fill_keys([
+            self::NOW_IN_FORCE, self::NOW_STARTS, self::NOW_CHANGED_BY_EDIT,
+            self::NOW_CHANGED_BY_UPLOAD, self::NOW_NOT_SAVED,
+        ], 0);
+        $scopes = [];
+        foreach ($rows as $index => $row) {
+            $now = [
+                'status' => self::NOW_NOT_SAVED,
+                'effectiveFrom' => null,
+                'by' => null,
+                'uploadId' => null,
+                'scope' => null,
+                'error' => $row['error'],
+            ];
+            $schedule = $row['error'] === null && $row['empNumber'] !== null ? ($latest[$row['empNumber']] ?? null) : null;
+            if ($schedule !== null) {
+                $now['error'] = null;
+                $now['effectiveFrom'] = $schedule->getEffectiveFrom()->format('Y-m-d');
+                $scheduleUpload = $schedule->getUpload();
+                if ($scheduleUpload !== null && $scheduleUpload->getId() === $id) {
+                    $now['status'] = $now['effectiveFrom'] <= $today ? self::NOW_IN_FORCE : self::NOW_STARTS;
+                } elseif ($scheduleUpload === null) {
+                    $author = $schedule->getUpdatedBy() ?? $schedule->getCreatedBy();
+                    $now['status'] = self::NOW_CHANGED_BY_EDIT;
+                    $now['by'] = $author === null ? null : ($names[$author->getId()] ?? $author->getUserName());
+                } else {
+                    $now['status'] = self::NOW_CHANGED_BY_UPLOAD;
+                    $now['uploadId'] = $scheduleUpload->getId();
+                    $scopes[$now['uploadId']] ??= $this->scopeName($scheduleUpload->getLocation(), $scheduleUpload->getSubunit());
+                    $now['scope'] = $scopes[$now['uploadId']];
+                }
+            }
+            $counts[$now['status']]++;
+            $rows[$index]['now'] = $now;
+        }
+        return WfoScheduleUploadModel::headerOf($this->getItem($upload, $statuses)) + ['rows' => $rows, 'counts' => $counts];
+    }
+
+    /**
+     * @return array{location: Location, subunit: Subunit, date: DateTime}
+     * @throws InvalidParamException
+     */
+    private function getScope(int $locationId, int $subunitId, DateTimeInterface $effectiveFrom): array
+    {
+        $location = $this->getRepository(Location::class)->find($locationId);
+        if ($location === null) {
+            throw $this->invalidParam('locationId', 'No such location');
+        }
+        $subunit = $this->getRepository(Subunit::class)->find($subunitId);
+        if ($subunit === null) {
+            throw $this->invalidParam('subunitId', 'No such sub-unit');
+        }
+        $date = new DateTime($effectiveFrom->format('Y-m-d'));
+        if ($date->format('N') !== '1') {
+            throw $this->invalidParam('effectiveFrom', 'A schedule must start on a Monday');
+        }
+        return ['location' => $location, 'subunit' => $subunit, 'date' => $date];
     }
 
     /**
      * @param array<int, array<string, string>> $rows by line
-     * @return array<int, array> the row's cells plus line, employeeName, errors and saved
+     * @param array{location: Location, subunit: Subunit, date: DateTime} $scope
+     * @param int|null $uploadId the saved upload the rows belong to; null for a check
+     * @return array<int, array> the row's cells plus line, employeeName, errors, saved and empNumber
      */
-    private function checkRows(array $rows, bool $dryRun): array
+    private function checkRows(array $rows, array $scope, bool $dryRun, ?int $uploadId): array
     {
+        $reader = $this->getReader();
         $employees = $this->getEmployees(array_column($rows, ScheduleUploadReader::COLUMN_EMPLOYEE_ID));
-        $policies = [];
-        foreach ($this->getPolicyService()->getWfoPolicyDao()->getPolicies(true) as $policy) {
-            $policies[mb_strtolower($policy->getName())] = $policy;
-        }
+        $locationId = $scope['location']->getId();
+        $subunitId = $scope['subunit']->getId();
+        $inScope = array_flip($this->getWfoLookupDao()->getCurrentEmpNumbersMatching([
+            'locationIds' => [$locationId],
+            'subunitIds' => [$subunitId],
+        ]));
+        $narrower = $this->getWfoScheduleUploadDao()->getNarrowerUploads($locationId, $subunitId, $scope['date']);
+        $narrowerScopes = array_map(fn (WfoScheduleUpload $upload) => [
+            'lft' => $upload->getSubunit()->getLft(),
+            'rgt' => $upload->getSubunit()->getRgt(),
+            'name' => $this->scopeName($upload->getLocation(), $upload->getSubunit()),
+        ], array_reverse($narrower));
+        $scopeName = $this->scopeName($scope['location'], $scope['subunit']);
+        $duplicates = array_flip($reader->duplicateLines($rows));
+        $date = $scope['date'];
 
-        $results = [];
+        // Everything that needs no save first: running a row clears the entity manager
+        $checked = [];
         foreach ($rows as $line => $row) {
             $employee = $employees[$row[ScheduleUploadReader::COLUMN_EMPLOYEE_ID]] ?? null;
             $errors = [];
-            $changes = $this->getChanges($row, $employee, $policies, $errors);
+            if ($row[ScheduleUploadReader::COLUMN_EMPLOYEE_ID] === '') {
+                $errors[] = 'Employee Id is required';
+            } elseif ($employee === null) {
+                $errors[] = 'No current employee has this Employee Id';
+            }
+            if (isset($duplicates[$line])) {
+                $errors[] = 'Employee Id appears more than once in the file';
+            }
+            $weekdays = null;
+            if ($row[ScheduleUploadReader::COLUMN_WEEKDAYS] === '') {
+                $errors[] = 'Weekdays is required';
+            } else {
+                $weekdays = $reader->parseWeekdays($row[ScheduleUploadReader::COLUMN_WEEKDAYS]);
+                if ($weekdays === null || $weekdays === []) {
+                    $weekdays = null;
+                    $errors[] = 'Weekdays: use day names such as Tue,Thu';
+                }
+            }
+            if ($employee !== null) {
+                if (!isset($inScope[$employee->getEmpNumber()])) {
+                    $errors[] = "Not in $scopeName";
+                } else {
+                    $subunit = $employee->getSubDivision();
+                    foreach ($narrowerScopes as $narrowerScope) {
+                        if ($subunit !== null && $narrowerScope['lft'] <= $subunit->getLft() && $subunit->getRgt() <= $narrowerScope['rgt']) {
+                            $errors[] = 'Covered by the ' . $narrowerScope['name'] . ' upload';
+                            break;
+                        }
+                    }
+                }
+            }
+            $checked[$line] = [
+                'row' => $row,
+                'empNumber' => $employee?->getEmpNumber(),
+                'name' => $employee === null ? null : trim($employee->getFirstName() . ' ' . $employee->getLastName()),
+                'weekdays' => $weekdays,
+                'errors' => $errors,
+            ];
+        }
+
+        $results = [];
+        foreach ($checked as $line => $item) {
+            $errors = $item['errors'];
             $saved = false;
             if ($errors === []) {
-                $error = $this->runRow($employee->getEmpNumber(), $changes, $dryRun);
+                $error = $this->runRow($item['empNumber'], $item['weekdays'], $date, $uploadId, $dryRun);
                 if ($error === null) {
                     $saved = !$dryRun;
                 } else {
                     $errors[] = $error;
                 }
             }
-            $results[] = array_merge($row, [
+            $results[] = array_merge($item['row'], [
                 'line' => $line,
-                'employeeName' => $employee === null ? null : $this->getName($employee),
+                'employeeName' => $item['name'],
                 'errors' => $errors,
                 'saved' => $saved,
+                'empNumber' => $item['empNumber'],
+                'weekdayNames' => $item['weekdays'],
             ]);
         }
-        return $results;
+        return $dryRun ? $this->withoutInternals($results) : $results;
     }
 
     /**
-     * The row's checks that need no service: what to save, as far as the cells can say
-     * @param array<string, WfoPolicy> $policies active ones by lower-case name
-     * @param string[] $errors
-     * @return array{policy: bool, policyId: int|null, weekdays: string[]|null, effectiveFrom: \DateTime|null,
-     *     client: string|null, clientFrom: \DateTime|null, clientTo: \DateTime|null}
+     * @return array<int, array> the rows without the keys only save() needs
      */
-    private function getChanges(array $row, ?Employee $employee, array $policies, array &$errors): array
+    private function withoutInternals(array $results): array
     {
-        $reader = $this->getReader();
-        $changes = [
-            'policy' => false, 'policyId' => null, 'weekdays' => null, 'effectiveFrom' => null,
-            'client' => null, 'clientFrom' => null, 'clientTo' => null,
+        return array_map(function (array $row) {
+            unset($row['empNumber'], $row['weekdayNames']);
+            return $row;
+        }, $results);
+    }
+
+    /**
+     * What is kept of a row in the upload record
+     * @return array{line: int, employeeId: string, empNumber: int|null, name: string|null, weekdays: string[]|null,
+     *     error: string|null}
+     */
+    private function storedRow(array $row): array
+    {
+        return [
+            'line' => $row['line'],
+            'employeeId' => $row[ScheduleUploadReader::COLUMN_EMPLOYEE_ID],
+            'empNumber' => $row['empNumber'],
+            'name' => $row['employeeName'],
+            'weekdays' => $row['weekdayNames'],
+            'error' => $row['errors'] === [] ? null : implode('; ', $row['errors']),
         ];
-        if ($row[ScheduleUploadReader::COLUMN_EMPLOYEE_ID] === '') {
-            $errors[] = 'Employee Id is required';
-        } elseif ($employee === null) {
-            $errors[] = 'No current employee has this Employee Id';
-        }
-
-        $policyName = $row[ScheduleUploadReader::COLUMN_POLICY];
-        if ($policyName !== '') {
-            $changes['policy'] = true;
-            if (mb_strtolower($policyName) === self::EXEMPT) {
-                $changes['policyId'] = null;
-            } elseif (isset($policies[mb_strtolower($policyName)])) {
-                $changes['policyId'] = $policies[mb_strtolower($policyName)]->getId();
-            } else {
-                $errors[] = "No active policy is called '$policyName'";
-            }
-        }
-        if ($row[ScheduleUploadReader::COLUMN_WEEKDAYS] !== '') {
-            $changes['weekdays'] = $reader->parseWeekdays($row[ScheduleUploadReader::COLUMN_WEEKDAYS]);
-            if ($changes['weekdays'] === null) {
-                $errors[] = 'Weekdays: use day names such as Tue,Thu';
-            }
-        }
-        if ($changes['policy'] || $row[ScheduleUploadReader::COLUMN_WEEKDAYS] !== '') {
-            $changes['effectiveFrom'] = $this->getDate($row, ScheduleUploadReader::COLUMN_EFFECTIVE_FROM, 'Effective from', true, $errors);
-        }
-
-        $client = $row[ScheduleUploadReader::COLUMN_CLIENT];
-        if ($client !== '') {
-            $changes['client'] = $client;
-            $changes['clientFrom'] = $this->getDate($row, ScheduleUploadReader::COLUMN_CLIENT_FROM, 'Client from', true, $errors);
-            $changes['clientTo'] = $this->getDate($row, ScheduleUploadReader::COLUMN_CLIENT_TO, 'Client to', false, $errors);
-        } elseif ($row[ScheduleUploadReader::COLUMN_CLIENT_FROM] !== '' || $row[ScheduleUploadReader::COLUMN_CLIENT_TO] !== '') {
-            $errors[] = 'Client dates need a client name';
-        }
-
-        if (!$changes['policy'] && $row[ScheduleUploadReader::COLUMN_WEEKDAYS] === '' && $client === '') {
-            $errors[] = 'Nothing to save: fill in Policy, Weekdays or Client';
-        }
-        return $changes;
     }
 
     /**
-     * @param string[] $errors
-     */
-    private function getDate(array $row, string $column, string $label, bool $required, array &$errors): ?\DateTime
-    {
-        $text = $row[$column];
-        if ($text === '') {
-            if ($required) {
-                $errors[] = "$label is required";
-            }
-            return null;
-        }
-        $date = $this->getReader()->parseDate($text);
-        if ($date === null) {
-            $errors[] = "$label: use YYYY-MM-DD or DD-MM-YYYY";
-        }
-        return $date;
-    }
-
-    /**
-     * Saves the row's policy, then schedule, then client posting, all or nothing
+     * Saves the row's schedule from the upload's date, all or nothing
+     * @param string[] $weekdays
      * @return string|null the reason it can't be saved
      */
-    private function runRow(int $empNumber, array $changes, bool $dryRun): ?string
+    private function runRow(int $empNumber, array $weekdays, DateTime $date, ?int $uploadId, bool $dryRun): ?string
     {
         $this->beginTransaction();
         try {
-            if ($changes['policy']) {
-                $this->getAssignmentService()->assign($empNumber, $changes['policyId'], $changes['effectiveFrom']);
-            }
-            if ($changes['weekdays'] !== null) {
-                $this->getScheduleService()->save($empNumber, $changes['weekdays'], $changes['effectiveFrom']);
-            }
-            if ($changes['client'] !== null) {
-                $this->getClientPostingService()
-                    ->create($empNumber, $changes['clientFrom'], $changes['clientTo'], $changes['client'], null);
-            }
+            $upload = $uploadId === null ? null : $this->getReference(WfoScheduleUpload::class, $uploadId);
+            $this->getScheduleService()->save($empNumber, $weekdays, $date, null, $upload);
             if ($dryRun) {
                 $this->rollBackTransaction();
             } else {
@@ -363,14 +534,46 @@ class ScheduleUploadService
     private function getEmployees(array $employeeIds): array
     {
         $employees = [];
-        foreach ($this->getAssignmentService()->getWfoEmployeeSetupDao()->getCurrentEmployeesByEmployeeIds($employeeIds) as $employee) {
+        foreach ($this->getWfoEmployeeSetupDao()->getCurrentEmployeesByEmployeeIds($employeeIds) as $employee) {
             $employees[$employee->getEmployeeId()] = $employee;
         }
         return $employees;
     }
 
-    private function getName(Employee $employee): string
+    /**
+     * @param array<int, array{status: string, replacedOn: string|null}> $statuses by upload id
+     * @return array{upload: WfoScheduleUpload, status: string, replacedOn: string|null, uploadedBy: array}
+     */
+    private function getItem(WfoScheduleUpload $upload, array $statuses): array
     {
-        return trim($employee->getFirstName() . ' ' . $employee->getLastName());
+        $user = $upload->getCreatedBy();
+        $employee = $user?->getEmployee();
+        return [
+            'upload' => $upload,
+            'status' => $statuses[$upload->getId()]['status'],
+            'replacedOn' => $statuses[$upload->getId()]['replacedOn'],
+            'uploadedBy' => [
+                'empNumber' => $employee?->getEmpNumber(),
+                'name' => $employee === null
+                    ? ($user?->getUserName() ?? '')
+                    : trim($employee->getFirstName() . ' ' . $employee->getLastName()),
+            ],
+        ];
+    }
+
+    private function scopeName(Location $location, Subunit $subunit): string
+    {
+        return $location->getName() . self::SCOPE_SEPARATOR . $subunit->getName();
+    }
+
+    private function getUserReference(): ?User
+    {
+        $userId = $this->getAuthUser()->getUserId();
+        return $userId === null ? null : $this->getReference(User::class, $userId);
+    }
+
+    private function invalidParam(string $key, string $message): InvalidParamException
+    {
+        return new InvalidParamException([$key => new InvalidArgumentException($message)]);
     }
 }

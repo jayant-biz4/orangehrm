@@ -29,6 +29,7 @@ use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\ClientPostingService;
 use OrangeHRM\Wfo\Service\EvaluationService;
+use OrangeHRM\Wfo\Service\ScheduleFileStore;
 use OrangeHRM\Wfo\Service\ScheduleService;
 use OrangeHRM\Wfo\Service\ScheduleUploadService;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -154,17 +155,31 @@ class EvaluateOnWriteTest extends KernelTestCase
     {
         $this->getContainer()->set(Services::CACHE, new ArrayAdapter());
         $recorder = $this->recordEvaluations();
-        $file = "Employee Id,Policy,Weekdays,Client,Client from,Client to,Effective from\n"
-            . "E003,,\"Mon,Wed\",,,,2027-01-11\n"
-            . "E004,,\"Tue,Thu\",,,,2027-01-18\n"
-            . "E006,,\"Tue,Thu\",,,,2027-01-18\n";
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('UPDATE hs_hr_employee SET work_station = 2 WHERE emp_number IN (3, 4, 6)');
+        $connection->executeStatement('INSERT INTO hs_hr_emp_locations (emp_number, location_id) VALUES (3, 1), (4, 1), (6, 1)');
+        $file = "Employee Id,Weekdays\n"
+            . "E003,\"Mon,Wed\"\n"
+            . "E004,\"Tue,Thu\"\n"
+            . "E006,\"Tue,Thu\"\n";
         $service = new ScheduleUploadService();
+        $service->setFileStore(new ScheduleFileStore($dir = sys_get_temp_dir() . '/wfo-evaluate-test-' . bin2hex(random_bytes(4))));
 
-        $uploadId = $service->upload('plan.csv', $file)['uploadId'];
-        $this->assertSame([], $recorder->calls);
+        try {
+            $uploadId = $service->upload('plan.csv', $file, 1, 1, new DateTime('2027-01-18'))['uploadId'];
+            $this->assertSame([], $recorder->calls);
 
-        $rows = $service->save($uploadId, true)['rows'];
-        $this->assertSame([true, true, false], array_column($rows, 'saved'));
-        $this->assertSame([[[3, 4], false]], $recorder->calls);
+            $rows = $service->save($uploadId, true)['rows'];
+            $this->assertSame([true, true, false], array_column($rows, 'saved'));
+            $this->assertSame([[[3, 4], false]], $recorder->calls);
+        } finally {
+            $connection->executeStatement('UPDATE ohrm_wfo_schedule SET upload_id = NULL');
+            $connection->executeStatement('DELETE FROM ohrm_wfo_schedule_upload');
+            $connection->executeStatement('DELETE FROM hs_hr_emp_locations WHERE emp_number IN (3, 4, 6)');
+            foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $stored) {
+                is_file($stored) && unlink($stored);
+            }
+            is_dir($dir) && rmdir($dir);
+        }
     }
 }
