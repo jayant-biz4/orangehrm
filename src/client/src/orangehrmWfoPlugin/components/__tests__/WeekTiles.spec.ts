@@ -71,5 +71,6 @@ describe('orangehrmWfoPlugin/components/WeekTiles.vue', () => {
   test('marks today', () => {
     const wrapper = mountTiles([day('2026-12-21', 'NOT_YET', {isToday: true})]);
     expect(wrapper.find('.wfo-week-tile').classes()).toContain('--today');
+    expect(wrapper.find('.wfo-dow').text()).toContain('· Today');
   });
 });

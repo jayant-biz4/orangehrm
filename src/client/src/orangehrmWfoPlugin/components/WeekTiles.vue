@@ -36,7 +36,11 @@
         :class="[day.modifier, {'--today': day.isToday}]"
         :title="day.title"
       >
-        <span class="wfo-dow">{{ day.weekday }}</span>
+        <span class="wfo-dow">{{
+          day.isToday
+            ? $t('wfo.weekday_today', {weekday: day.weekday})
+            : day.weekday
+        }}</span>
         <span class="wfo-dnum">{{ day.dayNumber }}</span>
         <wfo-status-icon v-if="day.kind" :kind="day.kind" />
         <span v-else-if="day.modifier === '--remote'" class="wfo-tile-note">
@@ -145,6 +149,8 @@ export default {
     color: #1f5a2c;
   }
   &.--today {
+    background: #fff4eb;
+    color: #9a4508;
     border: 2px solid #ff7b1d;
   }
 }

@@ -73,6 +73,35 @@ describe('orangehrmWfoPlugin/components/MissedDaysList.vue', () => {
     expect(wrapper.text()).toContain('Window ended 2027-01-01');
   });
 
+  test('violation and missed rows differ in class and icon', () => {
+    const wrapper = mountList([
+      missed(),
+      missed({status: 'VIOLATION', canApply: false}),
+    ]);
+    const rows = wrapper.findAll('.wfo-missed-row');
+    expect(rows[0].classes()).toContain('--missed-open');
+    expect(rows[1].classes()).toContain('--violation');
+    expect(rows[0].find('.wfo-status-badge').classes()).toContain('--missed');
+    expect(rows[1].find('.wfo-status-badge').classes()).toContain(
+      '--violation',
+    );
+  });
+
+  test('made-up or excused rows without an exception show no "too late" text', () => {
+    const wrapper = mountList([
+      missed({status: 'MADE_UP', canApply: false}),
+      missed({status: 'EXCUSED', canApply: false}),
+    ]);
+    expect(wrapper.text()).not.toContain('Too late to apply');
+  });
+
+  test('links carry a per-row aria-label with the date', () => {
+    const wrapper = mountList([missed()]);
+    expect(wrapper.find('a').attributes('aria-label')).toBe(
+      'Apply exception for 2026-12-18',
+    );
+  });
+
   test('no action text for a decided exception', () => {
     const wrapper = mountList([
       missed({

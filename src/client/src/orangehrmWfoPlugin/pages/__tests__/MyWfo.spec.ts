@@ -226,6 +226,24 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     expect(today.text()).toContain('Next office day: 2026-12-29');
   });
 
+  test('Today card: missed office day shows the status label', async () => {
+    const wrapper = await mountPage({
+      today: {
+        date: '2026-12-24',
+        officeDay: true,
+        status: 'MISSED_OPEN',
+        punchIn: null,
+        nextOfficeDay: null,
+      },
+    });
+    expect(wrapper.find('.wfo-today').text()).toContain(
+      'Missed, make-up pending',
+    );
+    expect(wrapper.find('.wfo-today .wfo-status-badge.--missed').exists()).toBe(
+      true,
+    );
+  });
+
   test('Today card: not in yet, and not an office day', async () => {
     let wrapper = await mountPage({
       today: {

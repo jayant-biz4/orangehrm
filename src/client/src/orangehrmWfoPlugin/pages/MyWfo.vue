@@ -195,9 +195,18 @@ export default {
   font-size: 13px;
 }
 .wfo-dashboard-top {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
+  > .wfo-card {
+    min-width: 0;
+  }
+  > .wfo-card:first-child {
+    flex: 3 1 480px;
+  }
+  > .wfo-today {
+    flex: 2 1 320px;
+  }
 }
 .wfo-today-body {
   display: flex;

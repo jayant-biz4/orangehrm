@@ -873,3 +873,12 @@ langStrings:
   -
     value: 'No missed office days'
     unitId: no_missed_days
+  -
+    value: '{weekday} · Today'
+    unitId: weekday_today
+  -
+    value: 'Apply exception for {date}'
+    unitId: apply_exception_for_date
+  -
+    value: 'Edit exception for {date}'
+    unitId: edit_exception_for_date

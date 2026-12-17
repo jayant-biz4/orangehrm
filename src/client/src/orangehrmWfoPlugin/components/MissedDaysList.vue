@@ -44,12 +44,18 @@
         </span>
         <span>{{ row.exceptionText }}</span>
         <span class="wfo-missed-action">
-          <a v-if="row.editUrl" :href="row.editUrl" class="wfo-missed-link">
+          <a
+            v-if="row.editUrl"
+            :href="row.editUrl"
+            class="wfo-missed-link"
+            :aria-label="row.editLabel"
+          >
             {{ $t('wfo.edit_exception_action') }}
           </a>
           <a
             v-else-if="row.applyUrl"
             :href="row.applyUrl"
+            :aria-label="row.applyLabel"
             class="wfo-missed-link"
           >
             {{ $t('wfo.apply_exception_action') }}
@@ -110,7 +116,16 @@ export default {
           !day.canEdit && day.canApply
             ? urlFor(APPLY_EXCEPTION_URL, {}, {date: day.date})
             : null,
-        tooLate: !day.canApply && !day.exception,
+        editLabel: this.$t('wfo.edit_exception_for_date', {
+          date: this.formatApiDate(day.date),
+        }),
+        applyLabel: this.$t('wfo.apply_exception_for_date', {
+          date: this.formatApiDate(day.date),
+        }),
+        tooLate:
+          !day.canApply &&
+          !day.exception &&
+          ['MISSED_OPEN', 'VIOLATION'].includes(day.status),
       }));
     },
   },
