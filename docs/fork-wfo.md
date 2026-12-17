@@ -292,6 +292,37 @@ from the stored day rows only.
 Written by `Service/CsvWriter.php`: UTF-8 with a BOM, every cell quoted, CRLF line ends, and a cell starting
 with `=`, `+`, `-`, `@`, TAB or CR gets a `'` in front so a spreadsheet does not run it as a formula.
 Status and reason columns use readable English labels (language strings, falling back to the code; Ruling D).
+`daily.csv` takes the same filters as the Daily Report page (see below) and is what its **Download CSV** button
+calls.
+
+## Daily Report (step 2b)
+
+Page `/wfo/dailyReport` (WFO > Daily Report, before Compliance Report; `WfoHr` and `WfoViewer`), API
+`GET /api/v2/wfo/reports/daily`. Code: `Service/ReportService.php`, `Api/WfoDailyReportAPI.php`.
+
+- **Live overlay.** Stored rows are used for final days up to `asOf`. For dates after `asOf` and for rows that
+  are not final yet, the service evaluates the day live; a correction always wins. The page marks these dates
+  provisional. A future date is refused by the API; today is allowed, and a correction made today shows
+  `ATTENDED_MANUAL` at once through the overlay.
+- **Tabs.** *Expected* (employees expected in the office that day) and *Present, not expected* (`EXTRA`).
+- **Totals** (expected, attended incl. manual, excused incl. pending, missed = `MISSED_OPEN` + `VIOLATION` +
+  `MADE_UP`) count the filtered Expected tab and **ignore the status filter**.
+- **Filters** use the row snapshots, not today's employee data: location, sub-unit, job title, policy; plus
+  status on the list.
+- **Correct (HR only).** A row action opens a dialog (In office / Not in office, reason) that calls
+  `POST /api/v2/wfo/corrections {empNumber, date, present, reason}`. A corrected row shows the correction with
+  a Remove action (`DELETE /corrections {ids}`). `WfoViewer` sees no action.
+
+## My WFO results (step 2b)
+
+`GET /api/v2/wfo/my/days` and `GET /api/v2/wfo/my/summary` (ESS) read only `authUser.empNumber`: no employee
+gives 403, and an `empNumber` query parameter gives 422. Code: `Api/WfoMyDaysAPI.php`,
+`Api/WfoMySummaryAPI.php`.
+
+- **Summary:** cards for the current and previous period, the next 4 weeks of `NOT_YET` days, and open make-ups
+  (day, window end).
+- **Days:** paged past days with a reason, shown through `wfo.day_reason_*` language strings.
+- The My WFO page shows these; the page says results update nightly.
 
 ## Emails
 
@@ -332,6 +363,14 @@ entity `exception`.
 - **Menu items (under WFO):** Apply for Exception, Requests, Compliance Report.
 - **File routes:** `/wfo/attachments/{id}` and the three CSV exports above. They are not covered by screen
   permissions; each controller checks access itself.
+
+## Step 2b reference
+
+- **Columns:** `ohrm_wfo_day_result` reason and status are `VARCHAR(32)` (were 16); `orangehrm:wfo:schema`
+  widens them. Run it on upgrade, before the new code evaluates (a longer code would fail to save).
+- **Data groups:** `apiv2_wfo_reports_daily` (`WfoHr`, `WfoViewer`: read), `apiv2_wfo_my_summary`,
+  `apiv2_wfo_my_days` (ESS: read). Corrections use the existing `apiv2_wfo_corrections`.
+- **Screen:** `WFO Daily Report` (`dailyReport`; `WfoHr`, `WfoViewer`). **Menu item (under WFO):** Daily Report.
 
 ## Assignment rules
 
@@ -494,6 +533,25 @@ DELETE FROM ohrm_email WHERE name IN ('wfo.exception.submitted', 'wfo.exception.
 
 The full rollback at the top of this section does not remove them either: run this block after it.
 
+To roll back only step 2b (the Daily Report screen, menu and data groups; the My WFO changes are code only),
+restore the code first, then:
+
+```sql
+DELETE mi FROM ohrm_menu_item mi JOIN ohrm_screen s ON s.id = mi.screen_id WHERE s.action_url = 'dailyReport';
+DELETE urs FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id
+  WHERE s.action_url = 'dailyReport';
+DELETE FROM ohrm_screen WHERE action_url = 'dailyReport';
+DELETE urdg FROM ohrm_user_role_data_group urdg JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id
+  WHERE dg.name IN ('apiv2_wfo_reports_daily', 'apiv2_wfo_my_summary', 'apiv2_wfo_my_days');
+DELETE ap FROM ohrm_api_permission ap JOIN ohrm_data_group dg ON dg.id = ap.data_group_id
+  WHERE dg.name IN ('apiv2_wfo_reports_daily', 'apiv2_wfo_my_summary', 'apiv2_wfo_my_days');
+DELETE FROM ohrm_data_group
+  WHERE name IN ('apiv2_wfo_reports_daily', 'apiv2_wfo_my_summary', 'apiv2_wfo_my_days');
+```
+
+The widened `VARCHAR(32)` columns can stay: older code only writes shorter values. The statements are not
+rehearsed. The full rollback above already covers all of these rows.
+
 To roll back only the assignment rules (keeping the rest of WFO), restore the code first, then:
 
 ```sql
@@ -514,6 +572,8 @@ DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated';
   `lang-string/`), registered in `installer/Util/AppSetupUtility.php` (`'5.9.1'`).
 - Plugin: `src/plugins/orangehrmWfoPlugin/` (`config/WfoPluginConfiguration.php` registers the
   `WfoClock` service and `Command/WfoSchemaCommand.php`; `Menu/WfoAdminConfigurationMenuConfigurator.php`).
+- Step 2b: `Service/ReportService.php`, `Api/WfoDailyReportAPI.php`, `Api/WfoMyDaysAPI.php`,
+  `Api/WfoMySummaryAPI.php`; pages in `src/client/src/orangehrmWfoPlugin/` (Daily Report, My WFO).
 - New-employee hook: `Subscriber/WfoNewEmployeeSubscriber.php` (Doctrine `postPersist` on `Employee` marks
   it new; PIM's `EMPLOYEE_SAVED`/`EMPLOYEE_ADDED` then assigns) and `Service/WfoNewEmployees.php`.
 - Patched core files (marked `Fork patch (WFO)`): `src/lib/framework/Services.php` (service ids),
