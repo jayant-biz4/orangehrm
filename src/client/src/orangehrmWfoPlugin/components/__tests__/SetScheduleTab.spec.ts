@@ -301,8 +301,9 @@ describe('orangehrmWfoPlugin/components/SetScheduleTab.vue', () => {
     );
   });
 
-  test('shows the 422 message of the list', async () => {
+  test('the over-1000 422 shows as an inline hint, with no toast, an empty table and Save disabled', async () => {
     const wrapper = await mountTab();
+    await fillPanel(wrapper);
     mockGetAll.mockRejectedValueOnce({
       response: {
         status: 422,
@@ -313,8 +314,33 @@ describe('orangehrmWfoPlugin/components/SetScheduleTab.vue', () => {
       filters: {...wrapper.vm.filters, location: {id: 1}},
     });
     await flushPromises();
-    expect(mockShowError).toHaveBeenCalledTimes(1);
-    expect(mockShowError).toHaveBeenCalledWith('Narrow the filters');
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(wrapper.find('.wfo-cap-hint').text()).toBe('Narrow the filters');
+    expect(wrapper.findAll('tbody tr')).toHaveLength(0);
+    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
+    // the hint goes when a load works again
+    mockGetAll.mockResolvedValueOnce({
+      data: {data: EMPLOYEES, meta: {total: 4}},
+    });
+    await wrapper.setData({
+      filters: {...wrapper.vm.filters, location: {id: 2}},
+    });
+    await flushPromises();
+    expect(wrapper.find('.wfo-cap-hint').exists()).toBe(false);
+    expect(wrapper.findAll('tbody tr')).toHaveLength(4);
+  });
+
+  test('other list errors still toast', async () => {
+    const wrapper = await mountTab();
+    mockGetAll.mockRejectedValueOnce({
+      response: {status: 400, data: {error: {message: 'Bad filter'}}},
+    });
+    await wrapper.setData({
+      filters: {...wrapper.vm.filters, location: {id: 1}},
+    });
+    await flushPromises();
+    expect(mockShowError).toHaveBeenCalledWith('Bad filter');
+    expect(wrapper.find('.wfo-cap-hint').exists()).toBe(false);
   });
 
   test('a filter change drops ticks of rows that leave the list and blocks Save until it loads', async () => {

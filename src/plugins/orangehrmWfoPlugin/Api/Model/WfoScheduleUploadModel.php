@@ -69,8 +69,9 @@ class WfoScheduleUploadModel implements Normalizable
         $upload = $item['upload'];
         return [
             'id' => $upload->getId(),
-            'location' => ['id' => $upload->getLocation()->getId(), 'name' => $upload->getLocation()->getName()],
-            'subunit' => ['id' => $upload->getSubunit()->getId(), 'name' => $upload->getSubunit()->getName()],
+            // null id and name: the location / sub-unit was deleted (the UI says so)
+            'location' => ['id' => $upload->getLocation()?->getId(), 'name' => $upload->getLocation()?->getName()],
+            'subunit' => ['id' => $upload->getSubunit()?->getId(), 'name' => $upload->getSubunit()?->getName()],
             'effectiveFrom' => $upload->getEffectiveFrom()->format('Y-m-d'),
             'status' => $item['status'],
             'replacedOn' => $item['replacedOn'],

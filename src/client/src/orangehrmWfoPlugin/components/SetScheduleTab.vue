@@ -84,6 +84,9 @@
             {{ $t('wfo.selected_count', {count: selected.length}) }}
           </span>
         </div>
+        <oxd-text v-if="capMessage" class="wfo-cap-hint" role="status">
+          {{ capMessage }}
+        </oxd-text>
         <div class="orangehrm-container wfo-rule-table-wrap">
           <table class="wfo-rule-table">
             <thead>
@@ -285,6 +288,7 @@ export default {
       isLoading: false,
       historyOf: null,
       loadToken: 0,
+      capMessage: null,
       rules: {
         effectiveFrom: [
           required,
@@ -307,6 +311,7 @@ export default {
       return (
         !this.isSaving &&
         !this.isLoading &&
+        !this.capMessage &&
         this.selected.length > 0 &&
         this.form.weekdays.length > 0 &&
         this.form.remark.trim() !== '' &&
@@ -369,6 +374,7 @@ export default {
       });
       const token = ++this.loadToken;
       this.isLoading = true;
+      this.capMessage = null;
       return this.employeesHttp
         .getAll(query)
         .then(({data}) => {
@@ -383,7 +389,12 @@ export default {
           if (token !== this.loadToken) return;
           this.employees = [];
           this.selected = [];
-          this.showError(getErrorMessage(error));
+          // Over the cap: a hint above the empty table, not an error toast
+          if ((error?.response?.status ?? error?.status) === 422) {
+            this.capMessage = getErrorMessage(error);
+          } else {
+            this.showError(getErrorMessage(error));
+          }
         })
         .finally(() => {
           if (token === this.loadToken) this.isLoading = false;
@@ -505,6 +516,10 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+.wfo-cap-hint {
+  margin: 0.5rem 1.25rem;
+  color: #8a5a00;
 }
 .wfo-set-field {
   margin: 1rem 0;

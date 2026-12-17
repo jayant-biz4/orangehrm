@@ -141,7 +141,11 @@ class SchemaUpdateTest extends KernelTestCase
         }
         $this->assertArrayHasKey('ohrm_location', $foreignKeys);
         $this->assertArrayHasKey('ohrm_subunit', $foreignKeys);
-        $this->assertContains($foreignKeys['ohrm_location'], [null, 'RESTRICT', 'NO ACTION']);
+        $this->assertSame('SET NULL', $foreignKeys['ohrm_location']);
+        $this->assertSame('SET NULL', $foreignKeys['ohrm_subunit']);
+        $uploadColumns = $schemaManager->listTableColumns('ohrm_wfo_schedule_upload');
+        $this->assertFalse($uploadColumns['location_id']->getNotnull());
+        $this->assertFalse($uploadColumns['subunit_id']->getNotnull());
 
         $scheduleColumns = $schemaManager->listTableColumns('ohrm_wfo_schedule');
         $this->assertArrayHasKey('upload_id', $scheduleColumns);
@@ -156,6 +160,32 @@ class SchemaUpdateTest extends KernelTestCase
         }
         $this->assertNotNull($uploadFk);
         $this->assertSame('SET NULL', $uploadFk->getOption('onDelete'));
+    }
+
+    public function testApplyRepairsAnUploadTableWithRestrictForeignKeys(): void
+    {
+        $this->apply();
+        $connection = $this->connection();
+        foreach (['location' => 'ohrm_location', 'subunit' => 'ohrm_subunit'] as $name => $table) {
+            $connection->executeStatement("ALTER TABLE ohrm_wfo_schedule_upload DROP FOREIGN KEY wfo_schedule_upload_{$name}_id");
+            $connection->executeStatement("ALTER TABLE ohrm_wfo_schedule_upload MODIFY {$name}_id INT NOT NULL");
+            $connection->executeStatement(
+                "ALTER TABLE ohrm_wfo_schedule_upload ADD CONSTRAINT wfo_schedule_upload_{$name}_id FOREIGN KEY ({$name}_id) REFERENCES $table (id)"
+            );
+        }
+
+        $this->apply();
+
+        $schemaManager = $connection->createSchemaManager();
+        $columns = $schemaManager->listTableColumns('ohrm_wfo_schedule_upload');
+        $this->assertFalse($columns['location_id']->getNotnull());
+        $this->assertFalse($columns['subunit_id']->getNotnull());
+        $actions = [];
+        foreach ($schemaManager->introspectTable('ohrm_wfo_schedule_upload')->getForeignKeys() as $fk) {
+            $actions[$fk->getName()] = $fk->getOption('onDelete');
+        }
+        $this->assertSame('SET NULL', $actions['wfo_schedule_upload_location_id']);
+        $this->assertSame('SET NULL', $actions['wfo_schedule_upload_subunit_id']);
     }
 
     public function testPresenceSourcesSeededAsEsslAndKept(): void

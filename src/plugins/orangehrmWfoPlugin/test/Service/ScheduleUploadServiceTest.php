@@ -453,7 +453,7 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $schedule = new ScheduleService();
         $schedule->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
         $connection = $this->getEntityManager()->getConnection();
-        // 4 is exempt from the date; 7 is FIXED (Standard, 2 days)
+        // 4 is exempt from the date: it takes no office days, so the template leaves it out; 7 is FIXED (Standard, 2 days)
         $connection->executeStatement('UPDATE ohrm_wfo_assignment SET policy_id = NULL WHERE emp_number = 4');
 
         $rows = $this->templateRows($this->service()->getTemplate(1, 3, new DateTime('2026-12-14')));
@@ -462,10 +462,44 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
             ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days', 'Weekdays'],
             $rows[0]
         );
-        $this->assertCount(3, $rows);
-        // sorted by last name: Engineer (E007), Manager (E004)
+        $this->assertCount(2, $rows);
         $this->assertEquals(['E007', 'Plain Engineer', 'Engineer', 'Platform', 'Standard', 2, 'Tue,Thu', 'Tue,Thu'], $rows[1]);
-        $this->assertSame(['E004', 'Dev Manager', 'Delivery Manager', 'Engineering', 'Exempt', null, null, null], $rows[2]);
+    }
+
+    public function testTemplateListsOnlyEmployeesOnAFixedPolicyOnTheDate(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        // 4 flexible, from 2026-12-14 only: FIXED on the 7th, not on the 14th
+        $connection->executeStatement(
+            "INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (4, 4, '2026-12-14', '2026-12-01 00:00:00')"
+        );
+        $ids = fn (string $date) => array_column(
+            array_slice($this->templateRows($this->service()->getTemplate(1, 3, new DateTime($date))), 1),
+            0
+        );
+        $this->assertSame(['E007', 'E004'], $ids('2026-12-07'));
+        $this->assertSame(['E007'], $ids('2026-12-14'));
+    }
+
+    public function testTemplatePrefillsTheScheduleInForceOnTheUploadDate(): void
+    {
+        $schedule = new ScheduleService();
+        $schedule->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
+        $schedule->save(7, ['Mon', 'Wed'], new DateTime('2026-12-14'), 'Changed');
+
+        $rows = $this->templateRows($this->service()->getTemplate(1, 4, new DateTime('2026-12-14')));
+        $this->assertSame('Mon,Wed', $rows[1][6]);
+        $this->assertSame('Mon,Wed', $rows[1][7]);
+        // the week before the change: the earlier days
+        $rows = $this->templateRows($this->service()->getTemplate(1, 4, new DateTime('2026-12-07')));
+        $this->assertSame('Tue,Thu', $rows[1][6]);
+        $this->assertSame('Tue,Thu', $rows[1][7]);
+        // after a later row starts, uploading the untouched template changes nothing
+        $content = $this->service()->getTemplate(1, 4, new DateTime('2026-12-14'));
+        $service = $this->service();
+        $uploadId = $service->upload('template.xlsx', $content, 1, 4, new DateTime('2026-12-14'))['uploadId'];
+        $service->save($uploadId, true);
+        $this->assertSame(['Mon', 'Wed'], $this->schedules(7)[1]->getWeekdayNames());
     }
 
     public function testTemplateLeavesOutNarrowerCovered(): void
@@ -485,14 +519,76 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
     {
         $schedule = new ScheduleService();
         $schedule->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
-        $schedule->save(4, ['Mon', 'Tue', 'Wed'], new DateTime('2026-12-07'), 'Set');
+        // a mixed scope: 4 is exempt, so it is not in the template and nothing about it is an error
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE ohrm_wfo_assignment SET policy_id = NULL WHERE emp_number = 4'
+        );
 
         $content = $this->service()->getTemplate(1, 3, new DateTime('2026-12-14'));
         $result = $this->service()->upload('template.xlsx', $content, 1, 3, new DateTime('2026-12-14'));
 
         $this->assertNull($result['fileError']);
-        $this->assertCount(2, $result['rows']);
-        $this->assertSame([[], []], array_column($result['rows'], 'errors'));
+        $this->assertCount(1, $result['rows']);
+        $this->assertSame([[]], array_column($result['rows'], 'errors'));
+    }
+
+    public function testRootScopeIncludesEmployeesWithNoSubunit(): void
+    {
+        // 4 has no sub-unit: the root scope means all sub-units, so in scope; a named sub-unit leaves it out
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('UPDATE hs_hr_employee SET work_station = NULL WHERE emp_number = 4');
+        $csv = $this->csv(['E004', 'Mon,Tue,Wed']);
+
+        $this->assertSame([], $this->errorsByLine($this->check($csv, 1, 1, '2026-12-14'))[2]);
+        $this->assertSame(['Not in Pune · Engineering'], $this->errorsByLine($this->check($csv, 1, 3, '2026-12-14'))[2]);
+        $ids = fn (int $subunit) => array_column(
+            array_slice($this->templateRows($this->service()->getTemplate(1, $subunit, new DateTime('2026-12-14'))), 1),
+            0
+        );
+        $this->assertContains('E004', $ids(1));
+        $this->assertNotContains('E004', $ids(3));
+        // a narrower upload doesn't cover someone with no sub-unit
+        $this->saveUpload($this->csv(['E007', 'Tue,Thu']), 1, 4, '2026-12-14');
+        $this->assertSame([], $this->errorsByLine($this->check($csv, 1, 1, '2026-12-21'))[2]);
+    }
+
+    public function testDeletingALocationOrSubunitKeepsTheUploadAsReplaced(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement("INSERT INTO ohrm_location (id, name, country_code) VALUES (3, 'Delhi', 'IN')");
+        $connection->executeStatement(
+            "INSERT INTO ohrm_subunit (id, name, lft, rgt, level) VALUES (6, 'Temp', 11, 12, 1)"
+        );
+        $csv = $this->csv(['E007', 'Mon,Wed']);
+        $byLocation = $this->saveUpload($csv, 3, 1, '2026-12-07')['id'];
+        $bySubunit = $this->saveUpload($csv, 1, 6, '2026-12-07')['id'];
+        $control = $this->saveUpload($csv, 1, 4, '2026-12-07')['id'];
+        $statuses = fn () => array_column(
+            array_map(fn ($item) => ['id' => $item['upload']->getId(), 'status' => $item['status'], 'replacedOn' => $item['replacedOn']], $this->service()->getUploads('all', 50, 0)['items']),
+            null,
+            'id'
+        );
+        $this->assertSame('CURRENT', $statuses()[$byLocation]['status']);
+
+        $connection->executeStatement('DELETE FROM ohrm_location WHERE id = 3');
+        $connection->executeStatement('DELETE FROM ohrm_subunit WHERE id = 6');
+        $this->getEntityManager()->clear();
+
+        $after = $statuses();
+        foreach ([$byLocation, $bySubunit] as $id) {
+            $this->assertSame('REPLACED', $after[$id]['status']);
+            $this->assertNull($after[$id]['replacedOn']);
+        }
+        $this->assertSame('CURRENT', $after[$control]['status']);
+        $this->assertSame([$control], array_map(
+            fn ($item) => $item['upload']->getId(),
+            $this->service()->getUploads('active', 50, 0)['items']
+        ));
+        $detail = $this->service()->getUploadDetail($byLocation);
+        $this->assertSame('REPLACED', $detail['status']);
+        $this->assertNull($detail['location']['id']);
+        $this->assertNull($detail['location']['name']);
+        $this->assertNull($this->service()->getUploadDetail($bySubunit)['subunit']['id']);
     }
 
     public function testTemplateSheetIsProtectedWithOnlyWeekdaysUnlocked(): void

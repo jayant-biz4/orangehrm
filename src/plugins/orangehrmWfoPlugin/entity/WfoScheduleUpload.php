@@ -43,15 +43,15 @@ class WfoScheduleUpload
 
     /**
      * @ORM\ManyToOne(targetEntity="OrangeHRM\Entity\Location")
-     * @ORM\JoinColumn(name="location_id", referencedColumnName="id", nullable=false)
+     * @ORM\JoinColumn(name="location_id", referencedColumnName="id", nullable=true, onDelete="SET NULL")
      */
-    private Location $location;
+    private ?Location $location = null;
 
     /**
      * @ORM\ManyToOne(targetEntity="OrangeHRM\Entity\Subunit")
-     * @ORM\JoinColumn(name="subunit_id", referencedColumnName="id", nullable=false)
+     * @ORM\JoinColumn(name="subunit_id", referencedColumnName="id", nullable=true, onDelete="SET NULL")
      */
-    private Subunit $subunit;
+    private ?Subunit $subunit = null;
 
     /**
      * @ORM\Column(name="effective_from", type="date")
@@ -93,7 +93,7 @@ class WfoScheduleUpload
         return $this->id;
     }
 
-    public function getLocation(): Location
+    public function getLocation(): ?Location
     {
         return $this->location;
     }
@@ -104,7 +104,7 @@ class WfoScheduleUpload
         return $this;
     }
 
-    public function getSubunit(): Subunit
+    public function getSubunit(): ?Subunit
     {
         return $this->subunit;
     }

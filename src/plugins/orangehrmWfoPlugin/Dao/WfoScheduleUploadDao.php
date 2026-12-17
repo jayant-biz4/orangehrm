@@ -89,7 +89,7 @@ class WfoScheduleUploadDao extends BaseDao
 
     /**
      * Only what the status needs (no rows JSON), newest effective date first then newest id
-     * @return array<int, array{id: int, locationId: int, subunitId: int, effectiveFrom: string}>
+     * @return array<int, array{id: int, locationId: int|null, subunitId: int|null, effectiveFrom: string}>
      */
     public function getUploadSummaries(): array
     {
@@ -106,8 +106,8 @@ class WfoScheduleUploadDao extends BaseDao
             ->getArrayResult();
         return array_map(fn (array $row) => [
             'id' => (int)$row['id'],
-            'locationId' => (int)$row['locationId'],
-            'subunitId' => (int)$row['subunitId'],
+            'locationId' => $row['locationId'] === null ? null : (int)$row['locationId'],
+            'subunitId' => $row['subunitId'] === null ? null : (int)$row['subunitId'],
             'effectiveFrom' => $row['effectiveFrom']->format('Y-m-d'),
         ], $rows);
     }
@@ -123,8 +123,8 @@ class WfoScheduleUploadDao extends BaseDao
         }
         $q = $this->createQueryBuilder(WfoScheduleUpload::class, 'upload')
             ->addSelect('location', 'subunit')
-            ->innerJoin('upload.location', 'location')
-            ->innerJoin('upload.subunit', 'subunit');
+            ->leftJoin('upload.location', 'location')
+            ->leftJoin('upload.subunit', 'subunit');
         $q->andWhere($q->expr()->in('upload.id', ':ids'))->setParameter('ids', array_values($ids));
         $uploads = [];
         foreach ($q->getQuery()->execute() as $upload) {

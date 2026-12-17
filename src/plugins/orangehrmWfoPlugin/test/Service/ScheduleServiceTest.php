@@ -172,9 +172,27 @@ class ScheduleServiceTest extends AbstractWfoEmployeeSetupTestCase
     public function testCheckWeekdaysReturnsMessageForNonFixedPolicy(): void
     {
         $this->assertSame(
-            'The employee is not on a fixed-weekdays policy on this date',
+            'The employee is not on a fixed-weekdays policy on this date (Flexible)',
             (new ScheduleService())->checkWeekdays(2, ['Mon', 'Tue'], new DateTime('2026-12-14'))
         );
+    }
+
+    public function testNonFixedMessageNamesTheTypeExemptBlockAndNoPolicy(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $service = new ScheduleService();
+        $message = function (int $emp) use ($service) {
+            $this->getEntityManager()->clear();
+            return $service->checkWeekdays($emp, ['Mon', 'Tue'], new DateTime('2026-12-14'));
+        };
+        $base = 'The employee is not on a fixed-weekdays policy on this date';
+
+        $connection->executeStatement('UPDATE ohrm_wfo_assignment SET policy_id = NULL WHERE emp_number = 7');
+        $this->assertSame("$base (Exempt)", $message(7));
+        $connection->executeStatement('UPDATE ohrm_wfo_assignment SET policy_id = 1 WHERE emp_number = 7');
+        $connection->executeStatement("UPDATE ohrm_wfo_policy_version SET schedule_type = 'BLOCK' WHERE id = 1");
+        $this->assertSame("$base (Block)", $message(7));
+        $this->assertSame("$base (No policy)", $message(3));
     }
 
     public function testCheckWeekdaysReturnsMessageForUnknownWeekday(): void

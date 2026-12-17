@@ -33,6 +33,7 @@ use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\Location;
 use OrangeHRM\Entity\Subunit;
 use OrangeHRM\Entity\User;
+use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoScheduleUpload;
 use OrangeHRM\Wfo\Api\Model\WfoScheduleUploadModel;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
@@ -80,6 +81,7 @@ class ScheduleUploadService
     private const CACHE_PREFIX = 'wfo_schedule_upload_';
     private const CACHE_SECONDS = 3600;
     private const SCOPE_SEPARATOR = ' · ';
+    private const DELETED = '(deleted)';
 
     private ?ScheduleUploadReader $reader = null;
     private ?WfoHistoryService $wfoHistoryService = null;
@@ -146,19 +148,22 @@ class ScheduleUploadService
         $scope = $this->getScope($locationId, $subunitId, $effectiveFrom);
         $date = $scope['date'];
         $bulk = $this->getScheduleBulkService();
-        $inScope = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching([
-            'locationIds' => [$locationId],
-            'subunitIds' => [$subunitId],
-        ]);
+        $inScope = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching($this->scopeFilters($scope));
         $employees = $this->getWfoEmployeeSetupDao()->getScheduleEmployeeRows($inScope);
         $narrowerScopes = $this->getNarrowerScopes($locationId, $subunitId, $date);
         $employees = array_values(array_filter(
             $employees,
             fn (array $employee) => $this->coveredBy($employee['subunitLft'], $employee['subunitRgt'], $narrowerScopes) === null
         ));
+        // Only people on a fixed-weekdays policy on the date take office days
+        $policies = $bulk->getPoliciesInForce(array_column($employees, 'empNumber'), $date);
+        $employees = array_values(array_filter(
+            $employees,
+            fn (array $employee) => ($policies[$employee['empNumber']]['type'] ?? null) === WfoPolicyVersion::SCHEDULE_TYPE_FIXED
+        ));
         $empNumbers = array_column($employees, 'empNumber');
-        $policies = $bulk->getPoliciesInForce($empNumbers, $date);
-        $schedules = $bulk->getSchedulesInForce($empNumbers, $this->getWfoClock()->today());
+        // The days in force on the upload's date, so an untouched row doesn't undo a change saved for it
+        $schedules = $bulk->getSchedulesInForce($empNumbers, $date);
 
         WfoLibraries::load();
         $headers = ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days', 'Weekdays'];
@@ -179,15 +184,9 @@ class ScheduleUploadService
         foreach ($employees as $employee) {
             $row++;
             $empNumber = $employee['empNumber'];
-            $policy = $policies[$empNumber] ?? null;
-            $needed = $policy['requiredDays'] ?? null;
-            $policyName = match ($policy['type'] ?? 'NONE') {
-                'FIXED' => $policy['name'],
-                'EXEMPT' => 'Exempt',
-                'FLEX' => 'Flexible',
-                'BLOCK' => 'Block',
-                default => '',
-            };
+            $policy = $policies[$empNumber];
+            $needed = $policy['requiredDays'];
+            $policyName = $policy['name'];
             $days = isset($schedules[$empNumber]) ? implode(',', $schedules[$empNumber]->getWeekdayNames()) : '';
             $cells = [
                 $employee['employeeId'] ?? '',
@@ -495,10 +494,7 @@ class ScheduleUploadService
         $employees = $this->getEmployees(array_column($rows, ScheduleUploadReader::COLUMN_EMPLOYEE_ID));
         $locationId = $scope['location']->getId();
         $subunitId = $scope['subunit']->getId();
-        $inScope = array_flip($this->getWfoLookupDao()->getCurrentEmpNumbersMatching([
-            'locationIds' => [$locationId],
-            'subunitIds' => [$subunitId],
-        ]));
+        $inScope = array_flip($this->getWfoLookupDao()->getCurrentEmpNumbersMatching($this->scopeFilters($scope)));
         $narrowerScopes = $this->getNarrowerScopes($locationId, $subunitId, $scope['date']);
         $scopeName = $this->scopeName($scope['location'], $scope['subunit']);
         $duplicates = array_flip($reader->duplicateLines($rows));
@@ -679,9 +675,22 @@ class ScheduleUploadService
         return array_values($ids);
     }
 
-    private function scopeName(Location $location, Subunit $subunit): string
+    /**
+     * The root sub-unit means all sub-units, including employees that have none
+     * @param array{location: Location, subunit: Subunit} $scope
+     */
+    private function scopeFilters(array $scope): array
     {
-        return $location->getName() . self::SCOPE_SEPARATOR . $subunit->getName();
+        return [
+            'locationIds' => [$scope['location']->getId()],
+            'subunitIds' => [$scope['subunit']->getId()],
+            'withoutSubunit' => $scope['subunit']->getLevel() === 0,
+        ];
+    }
+
+    private function scopeName(?Location $location, ?Subunit $subunit): string
+    {
+        return ($location?->getName() ?? self::DELETED) . self::SCOPE_SEPARATOR . ($subunit?->getName() ?? self::DELETED);
     }
 
     private function getUserReference(): ?User

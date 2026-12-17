@@ -325,8 +325,9 @@ class SchemaUpdate
     {
         if (!$this->schemaHelper->tableExists([self::SCHEDULE_UPLOAD_TABLE])) {
             $table = $this->newTable(self::SCHEDULE_UPLOAD_TABLE)
-                ->addColumn('location_id', Types::INTEGER)
-                ->addColumn('subunit_id', Types::INTEGER)
+                // Null once the location / sub-unit is deleted: the upload then reads as Replaced
+                ->addColumn('location_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                ->addColumn('subunit_id', Types::INTEGER, ['Notnull' => false, 'Default' => null])
                 ->addColumn('effective_from', Types::DATE_MUTABLE)
                 ->addColumn('file_name', Types::STRING, ['Length' => 100])
                 // Random UUID, the name of the file in the upload directory
@@ -338,13 +339,35 @@ class SchemaUpdate
             $table->addIndex(['location_id', 'subunit_id', 'effective_from'], 'wfo_schedule_upload_scope_from');
             $this->createWithAuditColumns($table);
         }
+        $this->relaxScheduleUploadScope();
         $this->addForeignKeys(self::SCHEDULE_UPLOAD_TABLE, array_merge(
             [
-                $this->foreignKey('wfo_schedule_upload_location_id', 'location_id', 'ohrm_location', 'id', null),
-                $this->foreignKey('wfo_schedule_upload_subunit_id', 'subunit_id', 'ohrm_subunit', 'id', null),
+                $this->foreignKey('wfo_schedule_upload_location_id', 'location_id', 'ohrm_location', 'id', 'SET NULL'),
+                $this->foreignKey('wfo_schedule_upload_subunit_id', 'subunit_id', 'ohrm_subunit', 'id', 'SET NULL'),
             ],
             $this->auditForeignKeys('wfo_schedule_upload')
         ));
+    }
+
+    /**
+     * An upload table made with NOT NULL scope columns and RESTRICT foreign keys (dev/test databases) is changed to
+     * nullable columns and ON DELETE SET NULL; the foreign keys are then added again by the caller
+     */
+    private function relaxScheduleUploadScope(): void
+    {
+        $table = self::SCHEDULE_UPLOAD_TABLE;
+        foreach (['location_id' => 'wfo_schedule_upload_location_id', 'subunit_id' => 'wfo_schedule_upload_subunit_id'] as $column => $foreignKey) {
+            $current = $this->schemaHelper->getTableColumn($table, $column);
+            if ($current !== null && $current->getNotnull()) {
+                $this->schemaHelper->changeColumn($table, $column, ['Notnull' => false, 'Default' => null]);
+            }
+            foreach ($this->schemaHelper->getSchemaManager()->listTableForeignKeys($table) as $existing) {
+                if (strtolower($existing->getName()) === $foreignKey
+                    && strtoupper((string)$existing->getOption('onDelete')) !== 'SET NULL') {
+                    $this->schemaHelper->dropForeignKeys($table, [$existing->getName()]);
+                }
+            }
+        }
     }
 
     /**

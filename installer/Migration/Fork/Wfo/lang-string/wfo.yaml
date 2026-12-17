@@ -1104,3 +1104,6 @@ langStrings:
   -
     value: 'No client postings found'
     unitId: no_postings_yet
+  -
+    value: '(deleted)'
+    unitId: deleted_scope_name

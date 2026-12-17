@@ -19,7 +19,9 @@
 
 namespace OrangeHRM\Wfo\Api;
 
+use InvalidArgumentException;
 use OrangeHRM\Core\Api\CommonParams;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\CrudEndpoint;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointCollectionResult;
@@ -34,6 +36,7 @@ use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Dto\FilterParams;
 use OrangeHRM\Wfo\Api\Model\WfoScheduleUploadModel;
+use OrangeHRM\Wfo\Exception\ScheduleFileStoreException;
 use OrangeHRM\Wfo\Service\ScheduleUploadService;
 
 /**
@@ -169,13 +172,16 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
     public function update(): EndpointResourceResult
     {
         $params = $this->getRequestParams();
-        return new EndpointResourceResult(
-            ArrayModel::class,
-            $this->getScheduleUploadService()->save(
+        try {
+            $result = $this->getScheduleUploadService()->save(
                 $params->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_UPLOAD_ID),
                 $params->getBoolean(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_SAVE_VALID_ROWS, false)
-            )
-        );
+            );
+        } catch (ScheduleFileStoreException $e) {
+            // The file couldn't be stored; nothing was saved. A 422 so the page shows the message.
+            throw new InvalidParamException(['file' => new InvalidArgumentException($e->getMessage())]);
+        }
+        return new EndpointResourceResult(ArrayModel::class, $result);
     }
 
     public function getValidationRuleForUpdate(): ParamRuleCollection

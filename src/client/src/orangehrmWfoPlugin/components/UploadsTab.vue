@@ -192,8 +192,10 @@
               @click="onOpen(upload.id)"
               @keyup.enter="onOpen(upload.id)"
             >
-              <td>{{ upload.location.name }}</td>
-              <td>{{ upload.subunit.name }}</td>
+              <td>
+                {{ upload.location.name ?? $t('wfo.deleted_scope_name') }}
+              </td>
+              <td>{{ upload.subunit.name ?? $t('wfo.deleted_scope_name') }}</td>
               <td>{{ formatApiDate(upload.effectiveFrom) }}</td>
               <td>
                 <span class="wfo-pill" :class="pillClass(upload.status)">

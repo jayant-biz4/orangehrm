@@ -29,7 +29,8 @@
       <div class="wfo-detail-head">
         <div>
           <oxd-text tag="h6" class="orangehrm-main-title">
-            {{ upload.location.name }} · {{ upload.subunit.name }}
+            {{ upload.location.name ?? $t('wfo.deleted_scope_name') }} ·
+            {{ upload.subunit.name ?? $t('wfo.deleted_scope_name') }}
             <span class="wfo-pill" :class="`--${upload.status.toLowerCase()}`">
               {{ statusText }}
             </span>

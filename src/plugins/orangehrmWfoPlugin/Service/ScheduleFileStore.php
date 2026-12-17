@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Service;
 
 use OrangeHRM\Config\Config;
+use OrangeHRM\Wfo\Exception\ScheduleFileStoreException;
 use RuntimeException;
 
 /**
@@ -49,7 +50,7 @@ class ScheduleFileStore
         $this->prepareDirectory();
         $name = $this->uuid();
         if (@file_put_contents($this->directory . '/' . $name, $content, LOCK_EX) === false) {
-            throw new RuntimeException("Couldn't store the file");
+            throw new ScheduleFileStoreException("Couldn't store the file");
         }
         return $name;
     }
@@ -73,12 +74,12 @@ class ScheduleFileStore
     private function prepareDirectory(): void
     {
         if (!is_dir($this->directory) && !@mkdir($this->directory, 0750, true) && !is_dir($this->directory)) {
-            throw new RuntimeException("Couldn't store the file");
+            throw new ScheduleFileStoreException("Couldn't store the file");
         }
         foreach (['.htaccess' => self::HTACCESS, 'index.html' => ''] as $file => $content) {
             if (!is_file($this->directory . '/' . $file)) {
                 if (@file_put_contents($this->directory . '/' . $file, $content) === false) {
-                    throw new RuntimeException("Couldn't store the file");
+                    throw new ScheduleFileStoreException("Couldn't store the file");
                 }
             }
         }

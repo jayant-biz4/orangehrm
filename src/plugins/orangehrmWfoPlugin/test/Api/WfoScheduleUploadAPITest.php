@@ -77,7 +77,7 @@ class WfoScheduleUploadAPITest extends EndpointIntegrationTestCase
         ]);
     }
 
-    private function getApi(array $body = [], array $query = [], array $attributes = ['id' => 0], bool $withClock = true): WfoScheduleUploadAPI
+    private function getApi(array $body = [], array $query = [], array $attributes = ['id' => 0], bool $withClock = true, ?string $storeDir = null): WfoScheduleUploadAPI
     {
         if (!$this->populated) {
             $this->populated = true;
@@ -101,7 +101,7 @@ class WfoScheduleUploadAPITest extends EndpointIntegrationTestCase
         ]);
         $this->registerMockDateTimeHelper($testCaseParams);
         $service = new ScheduleUploadService();
-        $service->setFileStore(new ScheduleFileStore($this->dir));
+        $service->setFileStore(new ScheduleFileStore($storeDir ?? $this->dir));
         $api = $this->getApiEndpointMockBuilder(WfoScheduleUploadAPI::class, [
             RequestParams::PARAM_TYPE_ATTRIBUTE => $attributes,
             RequestParams::PARAM_TYPE_QUERY => $query,
@@ -148,6 +148,25 @@ class WfoScheduleUploadAPITest extends EndpointIntegrationTestCase
         $detail = $api->getOne()->normalize();
         $this->assertSame('STARTS', $detail['rows'][0]['now']['status']);
         $this->assertSame($saved['id'], $detail['id']);
+    }
+
+    public function testAStoreFailureIsA422WithTheMessage(): void
+    {
+        $csv = "Employee Id,Weekdays\nE007,\"Mon,Wed\"\n";
+        $file = ['name' => 'plan.csv', 'type' => 'text/csv', 'size' => strlen($csv), 'base64' => base64_encode($csv)];
+        $api = $this->getApi(['file' => $file, 'locationId' => 1, 'subunitId' => 1, 'effectiveFrom' => '2026-12-14']);
+        $uploadId = $api->create()->normalize()['uploadId'];
+
+        $blocker = tempnam(sys_get_temp_dir(), 'wfo-blocker-');
+        $api = $this->getApi(['uploadId' => $uploadId], [], ['id' => 0], true, $blocker . '/files');
+        try {
+            $api->update();
+            $this->fail('InvalidParamException expected');
+        } catch (\OrangeHRM\Core\Api\V2\Exception\InvalidParamException $e) {
+            $this->assertSame("Couldn't store the file", $e->getErrorBag()['file']->getMessage());
+        } finally {
+            unlink($blocker);
+        }
     }
 
     public function testPostWithoutAScopeIsRefused(): void

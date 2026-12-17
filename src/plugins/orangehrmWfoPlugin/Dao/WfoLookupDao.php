@@ -137,7 +137,9 @@ class WfoLookupDao extends BaseDao
      * Current employees matching every non-empty list; the ids inside one list are alternatives. A sub-unit includes
      * the sub-units below it.
      *
-     * @param array{subunitIds?: int[], jobTitleIds?: int[], empStatusIds?: int[], locationIds?: int[]} $filters
+     * withoutSubunit: with subunitIds, also the employees that have no sub-unit (for the root sub-unit = all)
+     *
+     * @param array{subunitIds?: int[], jobTitleIds?: int[], empStatusIds?: int[], locationIds?: int[], withoutSubunit?: bool} $filters
      * @return int[] employee numbers, ascending
      */
     public function getCurrentEmpNumbersMatching(array $filters): array
@@ -149,7 +151,8 @@ class WfoLookupDao extends BaseDao
         if (!empty($filters['subunitIds'])) {
             $q->leftJoin('employee.subDivision', 'subunit')
                 ->andWhere(
-                    'EXISTS (SELECT parent.id FROM ' . Subunit::class . ' parent WHERE parent.id IN (:subunitIds)'
+                    ($filters['withoutSubunit'] ?? false ? 'subunit.id IS NULL OR ' : '')
+                    . 'EXISTS (SELECT parent.id FROM ' . Subunit::class . ' parent WHERE parent.id IN (:subunitIds)'
                     . ' AND subunit.lft BETWEEN parent.lft AND parent.rgt)'
                 )
                 ->setParameter('subunitIds', $filters['subunitIds']);

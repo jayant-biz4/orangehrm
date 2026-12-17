@@ -287,6 +287,10 @@ Original upload files are kept in `src/wfo-uploads/`:
 Include the folder in backups. On deploy, make sure the web server user can create it in `src/` (or create it
 owned by www-data, 0750), and check that a direct URL to it gives 403 or 404.
 
+On nginx the `.htaccess` is ignored. There, protection rests on `src/` being outside the document root and on
+the UUID file names, so the curl 403/404 check after deploy is required on every server (test and production),
+not only where Apache is used.
+
 ### Current schedule export
 
 `/wfo/export/current-schedule.xlsx` (the button on Set schedule and Uploads) has one row per current

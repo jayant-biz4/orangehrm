@@ -26,6 +26,7 @@ use OrangeHRM\Entity\WfoScheduleUpload;
  * Fork patch (WFO)
  * The status of uploads, derived and never stored. Per location + sub-unit, by effective date then id: the last one
  * that has started is Current, later ones are Upcoming and all earlier ones are Replaced (by the next one's date).
+ * An upload whose location or sub-unit was deleted has no scope any more: it is Replaced, on no date.
  */
 class ScheduleUploadStatus
 {
@@ -41,24 +42,28 @@ class ScheduleUploadStatus
     {
         return $this->statusesOfRows(array_map(fn (WfoScheduleUpload $upload) => [
             'id' => $upload->getId(),
-            'locationId' => $upload->getLocation()->getId(),
-            'subunitId' => $upload->getSubunit()->getId(),
+            'locationId' => $upload->getLocation()?->getId(),
+            'subunitId' => $upload->getSubunit()?->getId(),
             'effectiveFrom' => $upload->getEffectiveFrom()->format('Y-m-d'),
         ], $uploads), $today);
     }
 
     /**
-     * @param array<int, array{id: int, locationId: int, subunitId: int, effectiveFrom: string}> $rows
+     * @param array<int, array{id: int, locationId: int|null, subunitId: int|null, effectiveFrom: string}> $rows
      * @return array<int, array{status: string, replacedOn: string|null}> by upload id
      */
     public function statusesOfRows(array $rows, DateTimeInterface $today): array
     {
         $groups = [];
+        $statuses = [];
         foreach ($rows as $row) {
+            if ($row['locationId'] === null || $row['subunitId'] === null) {
+                $statuses[$row['id']] = ['status' => self::REPLACED, 'replacedOn' => null];
+                continue;
+            }
             $groups[$row['locationId'] . '/' . $row['subunitId']][] = $row;
         }
         $todayText = $today->format('Y-m-d');
-        $statuses = [];
         foreach ($groups as $group) {
             usort($group, fn (array $a, array $b) => [$a['effectiveFrom'], $a['id']] <=> [$b['effectiveFrom'], $b['id']]);
             $current = null;

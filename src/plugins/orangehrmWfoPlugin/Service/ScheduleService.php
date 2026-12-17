@@ -180,7 +180,14 @@ class ScheduleService
             ? null
             : $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersionOn($assignment->getPolicy()->getId(), $date);
         if ($version === null || $version->getScheduleType() !== WfoPolicyVersion::SCHEDULE_TYPE_FIXED) {
-            return self::MESSAGE_NOT_FIXED;
+            $type = match (true) {
+                $assignment === null => 'No policy',
+                $assignment->getPolicy() === null => 'Exempt',
+                $version === null => 'No policy',
+                $version->getScheduleType() === WfoPolicyVersion::SCHEDULE_TYPE_FLEX => 'Flexible',
+                default => 'Block',
+            };
+            return self::MESSAGE_NOT_FIXED . " ($type)";
         }
 
         $weekdays = array_values(array_unique($weekdays));
@@ -204,7 +211,7 @@ class ScheduleService
 
     private function weekdaysError(string $message): InvalidParamException
     {
-        return $this->invalidParam($message === self::MESSAGE_NOT_FIXED ? 'effectiveFrom' : 'weekdays', $message);
+        return $this->invalidParam(str_starts_with($message, self::MESSAGE_NOT_FIXED) ? 'effectiveFrom' : 'weekdays', $message);
     }
 
     private function getSnapshot(WfoSchedule $schedule): array

@@ -239,10 +239,10 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
         $notFixed = 'The employee is not on a fixed-weekdays policy on this date';
         $this->assertSame([
             4 => 'Choose exactly 3 weekdays',
-            2 => $notFixed,
+            2 => "$notFixed (Flexible)",
             1 => AssignmentService::SELF_CHANGE_MESSAGE,
-            3 => $notFixed,
-            5 => $notFixed,
+            3 => "$notFixed (No policy)",
+            5 => "$notFixed (Exempt)",
             6 => 'Not a current employee',
         ], $reasons);
         $this->assertSame('Hema Ops', $result['skipped'][array_search(1, array_column($result['skipped'], 'empNumber'))]['name']);

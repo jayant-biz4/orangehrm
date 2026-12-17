@@ -148,7 +148,8 @@ class CurrentScheduleExport
                 if ($source === 'UPLOAD') {
                     $setBy = 'Upload';
                     $uploadEntity = $uploads[$schedule->getUpload()->getId()];
-                    $upload = $uploadEntity->getLocation()->getName() . ' · ' . $uploadEntity->getSubunit()->getName()
+                    $upload = ($uploadEntity->getLocation()?->getName() ?? '(deleted)') . ' · '
+                        . ($uploadEntity->getSubunit()?->getName() ?? '(deleted)')
                         . ' from ' . $uploadEntity->getEffectiveFrom()->format('Y-m-d');
                 } elseif ($source === 'EDIT') {
                     $userId = ($schedule->getUpdatedBy() ?? $schedule->getCreatedBy())->getId();
