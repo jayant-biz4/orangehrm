@@ -918,3 +918,81 @@ langStrings:
   -
     value: 'On leave'
     unitId: on_leave
+  -
+    value: 'Set schedule'
+    unitId: tab_set_schedule
+  -
+    value: 'Uploads'
+    unitId: tab_uploads
+  -
+    value: 'Pick employees, choose office days, save. Saving replaces their current schedule from the effective date.'
+    unitId: set_schedule_hint
+  -
+    value: 'Download current schedule (Excel)'
+    unitId: download_current_schedule
+  -
+    value: 'Show employees'
+    unitId: show_employees
+  -
+    value: 'Show all'
+    unitId: show_all
+  -
+    value: 'Not set only'
+    unitId: not_set_only
+  -
+    value: 'Employees ({count})'
+    unitId: employees_count
+  -
+    value: '{count} selected'
+    unitId: selected_count
+  -
+    value: 'Select all employees'
+    unitId: select_all
+  -
+    value: 'Select {name}'
+    unitId: select_employee
+  -
+    value: 'Office days now'
+    unitId: office_days_now
+  -
+    value: 'Set by'
+    unitId: set_by
+  -
+    value: 'Upload {date}'
+    unitId: source_upload
+  -
+    value: 'Edit {date}'
+    unitId: source_edit
+  -
+    value: 'Earlier setup'
+    unitId: source_earlier
+  -
+    value: 'Not set'
+    unitId: source_not_set
+  -
+    value: 'By upload'
+    unitId: source_by_upload
+  -
+    value: 'By edit'
+    unitId: source_by_edit
+  -
+    value: 'Earlier setup (before this list)'
+    unitId: source_by_earlier
+  -
+    value: 'New schedule for {count} employees'
+    unitId: new_schedule_for
+  -
+    value: 'Click a day to turn it on or off. {count} days picked.'
+    unitId: days_picked_hint
+  -
+    value: 'Remark'
+    unitId: remark
+  -
+    value: 'These employees will be skipped'
+    unitId: will_be_skipped
+  -
+    value: 'Save for {saved} of {total}'
+    unitId: save_for_of
+  -
+    value: 'Saved for {count} employees'
+    unitId: saved_for_count

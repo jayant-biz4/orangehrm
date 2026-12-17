@@ -63,3 +63,15 @@ export const isFullDayOff = (day: {
   holiday?: {half: boolean} | null;
   leave?: string | null;
 }): boolean => (!!day.holiday && !day.holiday.half) || day.leave === 'FULL';
+
+/**
+ * The first Monday (yyyy-MM-dd) after the date
+ */
+export const nextMonday = (date: string): string => {
+  const parsed = toLocalDate(mondayOf(date));
+  parsed.setDate(parsed.getDate() + 7);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(
+    parsed.getDate(),
+  )}`;
+};
