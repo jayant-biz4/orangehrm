@@ -199,7 +199,10 @@
 
 <script>
 import {APIService} from '@/core/util/services/api.service';
-import {required, shouldNotExceedCharLength} from '@/core/util/validation/rules';
+import {
+  required,
+  shouldNotExceedCharLength,
+} from '@/core/util/validation/rules';
 import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';

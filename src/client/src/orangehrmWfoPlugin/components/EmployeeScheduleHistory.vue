@@ -45,7 +45,11 @@
           </tr>
         </tbody>
       </table>
-      <oxd-text v-if="!isLoading && !loadFailed && !rows.length" tag="p" class="wfo-hint">
+      <oxd-text
+        v-if="!isLoading && !loadFailed && !rows.length"
+        tag="p"
+        class="wfo-hint"
+      >
         {{ $t('wfo.source_not_set') }}
       </oxd-text>
     </div>
