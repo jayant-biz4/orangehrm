@@ -152,7 +152,7 @@ Also add a "Download current schedule (Excel)" export.
 1. **An employee with two locations** in the Pune · Engineering scope who also appears in a Mumbai upload: both saves are accepted, the later effective one wins, and the earlier upload's detail shows `CHANGED_BY_UPLOAD` (Task 3 test).
 2. **A broad upload listing someone whose sub-unit already has its own upload** effective on or before it: the row errors "Covered by …" and their schedule is untouched (Task 3 test).
 3. **Two uploads for the same scope on the same Monday:** the later id is Current, the earlier "Replaced", and the schedule rows point to the later upload (Task 3 test).
-4. **Bulk save where some picked employees are Exempt, posted to a client, FLEX, or HR's own record:** each is skipped with a specific reason, the rest save, and evaluation runs once (Task 2 test).
+4. **Bulk save where some picked employees are Exempt, FLEX, or HR's own record (a client-posted FIXED employee is saved):** each is skipped with a specific reason, the rest save, and evaluation runs once (Task 2 test).
 5. **The stored file can't be fetched from the web:** the directory has `.htaccess` deny + `index.html`, the name is a UUID with no extension, and the controller returns 403 for a non-HR user (Task 1 + Task 4 tests; the deploy step checks with curl that a direct URL gives 403/404).
 
 ---
