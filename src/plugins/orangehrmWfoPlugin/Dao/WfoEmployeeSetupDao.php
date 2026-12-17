@@ -28,6 +28,7 @@ use OrangeHRM\Entity\Module;
 use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoClientPosting;
 use OrangeHRM\Entity\WfoCorrection;
+use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dto\WfoAssignmentSearchFilterParams;
@@ -230,6 +231,85 @@ class WfoEmployeeSetupDao extends BaseDao
             ->andWhere('employee.purgedAt IS NULL')
             ->getQuery()
             ->execute();
+    }
+
+    /**
+     * Current employees (not past, not purged) by last then first name, with job title and sub-unit names
+     * @param int[]|null $empNumbers null: everybody
+     * @return array{empNumber: int, employeeId: string|null, firstName: string, lastName: string, jobTitle: string|null, subunit: string|null}[]
+     */
+    public function getScheduleEmployeeRows(?array $empNumbers): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(Employee::class, 'employee')
+            ->select(
+                'employee.empNumber AS empNumber',
+                'employee.employeeId AS employeeId',
+                'employee.firstName AS firstName',
+                'employee.lastName AS lastName',
+                'jt.jobTitleName AS jobTitle',
+                'su.name AS subunit'
+            )
+            ->leftJoin('employee.jobTitle', 'jt')
+            ->leftJoin('employee.subDivision', 'su')
+            ->andWhere('employee.employeeTerminationRecord IS NULL')
+            ->andWhere('employee.purgedAt IS NULL')
+            ->addOrderBy('employee.lastName', 'ASC')
+            ->addOrderBy('employee.firstName', 'ASC')
+            ->addOrderBy('employee.empNumber', 'ASC');
+        if ($empNumbers !== null) {
+            $q->andWhere($q->expr()->in('employee.empNumber', ':empNumbers'))
+                ->setParameter('empNumbers', array_values($empNumbers));
+        }
+        return array_map(function (array $row) {
+            $row['empNumber'] = (int)$row['empNumber'];
+            return $row;
+        }, $q->getQuery()->getArrayResult());
+    }
+
+    /**
+     * @param int[] $empNumbers
+     * @return array<int, string[]> location names by employee number, each sorted
+     */
+    public function getLocationNamesOf(array $empNumbers): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(Employee::class, 'employee')
+            ->select('employee.empNumber AS empNumber', 'location.name AS name')
+            ->innerJoin('employee.locations', 'location')
+            ->addOrderBy('location.name', 'ASC');
+        $q->andWhere($q->expr()->in('employee.empNumber', ':empNumbers'))
+            ->setParameter('empNumbers', array_values($empNumbers));
+        $names = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $names[(int)$row['empNumber']][] = $row['name'];
+        }
+        return $names;
+    }
+
+    /**
+     * @param int[] $userIds
+     * @return array<int, string> "First Last" of the user's employee, by user id (users without an employee are left out)
+     */
+    public function getUserEmployeeNames(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(User::class, 'user')
+            ->select('user.id AS id', 'employee.firstName AS firstName', 'employee.lastName AS lastName')
+            ->innerJoin('user.employee', 'employee');
+        $q->andWhere($q->expr()->in('user.id', ':userIds'))
+            ->setParameter('userIds', array_values($userIds));
+        $names = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $names[(int)$row['id']] = trim($row['firstName'] . ' ' . $row['lastName']);
+        }
+        return $names;
     }
 
     public function getEmployee(int $empNumber): ?Employee

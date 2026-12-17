@@ -55,19 +55,19 @@ class WfoScheduleModel implements Normalizable
             'effectiveFrom' => $this->schedule->getEffectiveFrom()->format('Y-m-d'),
             'weekdays' => $this->schedule->getWeekdayNames(),
             'remark' => $this->schedule->getRemark(),
-            'source' => $this->getSource(),
+            'source' => self::sourceOf($this->schedule),
         ];
     }
 
     /**
      * An upload, an edit (HR set it and left a remark) or, for rows with neither, set up earlier
      */
-    private function getSource(): string
+    public static function sourceOf(WfoSchedule $schedule): string
     {
-        if ($this->schedule->getUpload() !== null) {
+        if ($schedule->getUpload() !== null) {
             return 'UPLOAD';
         }
-        if ($this->schedule->getRemark() !== null && $this->schedule->getCreatedBy() !== null) {
+        if ($schedule->getRemark() !== null && $schedule->getCreatedBy() !== null) {
             return 'EDIT';
         }
         return 'EARLIER';

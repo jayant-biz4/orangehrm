@@ -50,6 +50,8 @@ use OrangeHRM\Wfo\Api\WfoMyExceptionAttachmentAPI;
 use OrangeHRM\Wfo\Api\WfoPolicyAPI;
 use OrangeHRM\Wfo\Api\WfoRoleRuleAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleAPI;
+use OrangeHRM\Wfo\Api\WfoScheduleBulkAPI;
+use OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI;
 
 /**
  * Review Focus 1: API access comes from the seeded data groups (installer/Migration/Fork/Wfo/permission/api.yaml),
@@ -197,5 +199,24 @@ class WfoApiPermissionTest extends KernelTestCase
         $this->assertSame([false, false, false, false], $this->getCrud(7, WfoExceptionAttachmentAPI::class));
         $this->assertSame([true, true, true, false], $this->getCrud(7, WfoMyExceptionAPI::class));
         $this->assertSame([true, true, false, true], $this->getCrud(7, WfoMyExceptionAttachmentAPI::class));
+    }
+
+    public function testSetScheduleEndpointsAreForWfoHrOnly(): void
+    {
+        // the Admin (user 5) is also a WFO viewer, who may read schedules but not use the Set schedule tab
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_role_rule', [
+            'role' => WfoRoleRule::ROLE_VIEWER,
+            'rule_type' => WfoRoleRule::RULE_TYPE_USER,
+            'ref_id' => 5,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $this->assertSame([true, false, false, false], $this->getCrud(1, WfoScheduleEmployeeAPI::class));
+        $this->assertSame([false, true, false, false], $this->getCrud(1, WfoScheduleBulkAPI::class));
+        $this->assertTrue($this->getPermissions(5, WfoScheduleAPI::class)->canRead());
+        $none = [false, false, false, false];
+        $this->assertSame($none, $this->getCrud(5, WfoScheduleEmployeeAPI::class));
+        $this->assertSame($none, $this->getCrud(5, WfoScheduleBulkAPI::class));
+        $this->assertSame($none, $this->getCrud(7, WfoScheduleEmployeeAPI::class));
+        $this->assertSame($none, $this->getCrud(7, WfoScheduleBulkAPI::class));
     }
 }

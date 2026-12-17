@@ -128,6 +128,20 @@ apiv2_wfo_employee_schedules:
   requirements:
     empNumber: \d+
 
+apiv2_wfo_schedule_employees:
+  path: /api/v2/wfo/schedule-employees
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI
+
+apiv2_wfo_schedules_bulk:
+  path: /api/v2/wfo/schedules/bulk
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleBulkAPI
+
 apiv2_wfo_client_posting:
   path: /api/v2/wfo/client-postings/{id}
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
