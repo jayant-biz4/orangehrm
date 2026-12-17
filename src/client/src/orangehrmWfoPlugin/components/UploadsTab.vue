@@ -153,6 +153,7 @@
             type="button"
             class="wfo-chip"
             :class="{'--active': chip.id === status}"
+            :aria-pressed="chip.id === status ? 'true' : 'false'"
             @click="onChip(chip.id)"
           >
             {{ chip.label }}
@@ -186,7 +187,10 @@
               v-for="upload in uploads"
               :key="upload.id"
               class="wfo-upload-row"
+              tabindex="0"
+              role="link"
               @click="onOpen(upload.id)"
+              @keyup.enter="onOpen(upload.id)"
             >
               <td>{{ upload.location.name }}</td>
               <td>{{ upload.subunit.name }}</td>
@@ -236,7 +240,13 @@ import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 import {countUploadRows} from '@/orangehrmWfoPlugin/util/scheduleUpload';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
-import {isMonday, toWfoDateTime, wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
+import {
+  getErrorMessage,
+  getErrorStatus,
+  isMonday,
+  toWfoDateTime,
+  wfoToday,
+} from '@/orangehrmWfoPlugin/util/wfo';
 import {nextMonday} from '@/orangehrmWfoPlugin/util/weekDays';
 
 const FILE_TYPES = [
@@ -261,8 +271,8 @@ export default {
       '/api/v2/wfo/schedule-uploads',
     );
     http.setIgnorePath('/wfo/schedule-uploads');
-    const {handleError} = useWfoError();
-    return {http, handleError, formatApiDate};
+    const {showError} = useWfoError();
+    return {http, showError, formatApiDate};
   },
 
   data() {
@@ -437,6 +447,12 @@ export default {
           });
       }
     },
+    // 422 and 400 are not toasted by the API service: show the server's message
+    onError(error) {
+      if ([400, 422].includes(getErrorStatus(error))) {
+        this.showError(getErrorMessage(error));
+      }
+    },
     onCheck() {
       this.isLoading = true;
       this.saved = false;
@@ -450,7 +466,7 @@ export default {
         .then(({data}) => {
           this.result = data.data;
         })
-        .catch((error) => this.handleError(error))
+        .catch((error) => this.onError(error))
         .finally(() => {
           this.isLoading = false;
         });
@@ -468,7 +484,7 @@ export default {
           this.$toast.saveSuccess();
           return this.loadUploads();
         })
-        .catch((error) => this.handleError(error))
+        .catch((error) => this.onError(error))
         .finally(() => {
           this.isLoading = false;
         });

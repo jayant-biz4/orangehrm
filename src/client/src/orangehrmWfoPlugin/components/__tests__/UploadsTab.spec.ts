@@ -24,7 +24,7 @@ const mockGetAll = jest.fn();
 const mockCreate = jest.fn();
 const mockRequest = jest.fn();
 const mockSetIgnorePath = jest.fn();
-const mockHandleError = jest.fn();
+const mockShowError = jest.fn();
 const mockSaveSuccess = jest.fn();
 
 jest.mock('@/core/util/helper/navigation', () => ({navigate: jest.fn()}));
@@ -43,7 +43,7 @@ jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
 }));
 jest.mock('@/orangehrmWfoPlugin/util/useWfoError', () => ({
   __esModule: true,
-  default: () => ({showError: jest.fn(), handleError: mockHandleError}),
+  default: () => ({showError: mockShowError, handleError: jest.fn()}),
 }));
 jest.mock('@/orangehrmWfoPlugin/util/lookups', () => ({
   loadWfoLookups: () =>
@@ -325,6 +325,48 @@ describe('orangehrmWfoPlugin/components/UploadsTab.vue', () => {
       '/api/v2/wfo/schedule-uploads',
       expect.objectContaining({status: 'all'}),
     );
+  });
+
+  test('a 422 on check shows the server message once', async () => {
+    mockCreate.mockRejectedValue({
+      status: 422,
+      data: {error: {message: 'A schedule must start on a Monday'}},
+    });
+    const wrapper = await mountTab();
+    await fillScope(wrapper);
+    await wrapper.find('.wfo-upload-check').trigger('click');
+    await flushPromises();
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith(
+      'A schedule must start on a Monday',
+    );
+  });
+
+  test('a 422 on save shows the server message', async () => {
+    mockCreate.mockResolvedValue({data: {data: CHECK}});
+    mockRequest.mockRejectedValue({
+      status: 422,
+      data: {error: {message: 'Rows have errors'}},
+    });
+    const wrapper = await mountTab();
+    await fillScope(wrapper);
+    await wrapper.find('.wfo-upload-check').trigger('click');
+    await flushPromises();
+    await wrapper.find('.wfo-upload-save').trigger('click');
+    await flushPromises();
+    expect(mockShowError).toHaveBeenCalledWith('Rows have errors');
+  });
+
+  test('rows are keyboard reachable and chips expose their state', async () => {
+    const wrapper = await mountTab();
+    const row = wrapper.findAll('.wfo-upload-row')[0];
+    expect(row.attributes('tabindex')).toBe('0');
+    expect(row.attributes('role')).toBe('link');
+    await row.trigger('keyup.enter');
+    expect(navigate).toHaveBeenCalledWith('/wfo/scheduleUpload/{id}', {id: 9});
+    const chips = wrapper.findAll('.wfo-chip');
+    expect(chips[0].attributes('aria-pressed')).toBe('true');
+    expect(chips[1].attributes('aria-pressed')).toBe('false');
   });
 
   test('a row click opens the upload detail', async () => {
