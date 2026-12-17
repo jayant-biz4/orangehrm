@@ -49,15 +49,40 @@ class ApplyExceptionController extends AbstractVueController
         $dates = $empNumber === null || $exempt ? [] : $service->getApplicableDates($empNumber);
         $component->addProp(new Prop('exempt', Prop::TYPE_BOOLEAN, $exempt));
         $component->addProp(new Prop('dates', Prop::TYPE_ARRAY, $dates));
-        $date = $request->query->get('date');
-        if (is_string($date) && DateTimeImmutable::createFromFormat('!Y-m-d', $date)?->format('Y-m-d') === $date) {
+        $date = self::validDate($request->query->get('date'));
+        if ($date !== null) {
             $component->addProp(new Prop('date', Prop::TYPE_STRING, $date));
         }
-        $id = $request->query->get('id');
-        if (is_string($id) && ctype_digit($id) && (int)$id > 0) {
-            $component->addProp(new Prop('id', Prop::TYPE_NUMBER, (int)$id));
+        $id = self::validId($request->query->get('id'));
+        if ($id !== null) {
+            $component->addProp(new Prop('id', Prop::TYPE_NUMBER, $id));
         }
         $component->addProp(new Prop('max-file-size', Prop::TYPE_NUMBER, (new AttachmentService())->getMaxBytes()));
         $this->setComponent($component);
+    }
+
+    /**
+     * @param mixed $value the `date` query value
+     * @return string|null the value when it is a real Y-m-d date, else null
+     */
+    public static function validDate($value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $parsed !== false && $parsed->format('Y-m-d') === $value ? $value : null;
+    }
+
+    /**
+     * @param mixed $value the `id` query value
+     * @return int|null the value when it is a positive integer, else null
+     */
+    public static function validId($value): ?int
+    {
+        if (!is_string($value) || !ctype_digit($value) || strlen($value) > 9 || (int)$value < 1) {
+            return null;
+        }
+        return (int)$value;
     }
 }

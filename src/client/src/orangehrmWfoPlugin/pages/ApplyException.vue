@@ -110,7 +110,7 @@
           <oxd-form-row>
             <div data-field="attachment">
               <oxd-input-field
-                v-if="files.length < maxFiles"
+                v-if="files.length + uploaded.length < maxFiles"
                 v-model="file"
                 type="file"
                 :label="$t('general.attachments')"
@@ -124,6 +124,19 @@
               <oxd-text v-if="!editing" tag="p" class="wfo-hint wfo-hr-told">
                 {{ $t('wfo.hr_told_on_submit') }}
               </oxd-text>
+              <div
+                v-for="item in uploaded"
+                :key="`uploaded-${item.id}`"
+                class="wfo-file wfo-uploaded"
+              >
+                <oxd-text tag="span">{{ item.fileName }}</oxd-text>
+                <oxd-icon-button
+                  v-if="!saved"
+                  name="trash"
+                  class="wfo-delete-uploaded"
+                  @click="onDeleteUploaded(item)"
+                />
+              </div>
               <div v-for="(item, index) in files" :key="index" class="wfo-file">
                 <oxd-text tag="span">{{ item.name }}</oxd-text>
                 <oxd-icon-button name="trash" @click="removeFile(index)" />
@@ -224,13 +237,9 @@
                     >
                       {{ $t('general.cancel') }}
                     </a>
+                    ·
                   </template>
-                  <a
-                    v-else
-                    class="wfo-view"
-                    href="#"
-                    @click.prevent="viewing = item"
-                  >
+                  <a class="wfo-view" href="#" @click.prevent="viewing = item">
                     {{ $t('general.view') }}
                   </a>
                 </td>
@@ -250,6 +259,21 @@
         </div>
       </section>
     </div>
+    <confirmation-dialog
+      ref="cancelDialog"
+      :title="$t('general.are_you_sure')"
+      :subtitle="$t('wfo.cancel_application_confirmation')"
+      :cancel-label="$t('general.no_cancel')"
+      :confirm-label="$t('wfo.yes_cancel_application')"
+    />
+    <confirmation-dialog
+      ref="discardDialog"
+      :title="$t('general.are_you_sure')"
+      :subtitle="$t('wfo.discard_changes_confirmation')"
+      :cancel-label="$t('general.no_cancel')"
+      :confirm-label="$t('wfo.yes_discard_changes')"
+    />
+    <delete-confirmation ref="deleteDialog" />
     <my-exception-view
       v-if="viewing"
       :exception="viewing"
@@ -272,6 +296,8 @@ import {
 } from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
+import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
 import MyExceptionView from '@/orangehrmWfoPlugin/components/MyExceptionView';
 import {
   getErrorMessage,
@@ -297,6 +323,8 @@ export default {
   name: 'WfoApplyException',
 
   components: {
+    'confirmation-dialog': ConfirmationDialog,
+    'delete-confirmation': DeleteConfirmationDialog,
     'my-exception-view': MyExceptionView,
   },
 
@@ -370,6 +398,12 @@ export default {
       // The file input's value; a chosen file moves to files at once
       file: null,
       files: [],
+      // Pending exceptions in all, for the chip
+      pendingCount: 0,
+      // The files already uploaded to the exception being edited
+      uploaded: [],
+      // The form as loaded, to tell whether the user changed it
+      baseline: '',
       // The pending exception being edited
       editId: null,
       // Set once the exception is created or updated
@@ -401,7 +435,15 @@ export default {
     chips() {
       return [
         {id: 'ALL', label: this.$t('wfo.filter_all_exceptions')},
-        {id: 'PENDING', label: this.$t('wfo.filter_pending_exceptions')},
+        {
+          id: 'PENDING',
+          label:
+            this.pendingCount > 0
+              ? `${this.$t('wfo.filter_pending_exceptions')} · ${
+                  this.pendingCount
+                }`
+              : this.$t('wfo.filter_pending_exceptions'),
+        },
         {id: 'DECIDED', label: this.$t('wfo.filter_decided_exceptions')},
       ];
     },
@@ -465,6 +507,8 @@ export default {
         label: this.formatApiDate(this.date),
       };
     }
+    this.baseline = this.snapshot();
+    this.loadPendingCount();
   },
 
   methods: {
@@ -485,37 +529,103 @@ export default {
             reason: item.reason,
             makeupDate: item.makeupDate,
           };
+          this.baseline = this.snapshot();
+          return this.loadUploaded(item.id);
         })
         .catch(() => {
           // The API service shows the error toast
         });
     },
-    onEdit(id) {
+    snapshot() {
+      return JSON.stringify([
+        this.exception.date?.id,
+        this.exception.category?.id,
+        this.exception.reason,
+        this.exception.makeupDate,
+        this.files.length,
+      ]);
+    },
+    loadUploaded(id) {
+      return new APIService(
+        window.appGlobal.baseUrl,
+        `${EXCEPTIONS_PATH}/${id}/attachments`,
+      )
+        .getAll()
+        .then(({data}) => {
+          this.uploaded = data.data;
+        })
+        .catch(() => {
+          // The API service shows the error toast
+          this.uploaded = [];
+        });
+    },
+    loadPendingCount() {
+      return this.listHttp
+        .getAll({status: 'PENDING', limit: 1})
+        .then(({data}) => {
+          this.pendingCount = data.meta?.total ?? 0;
+        })
+        .catch(() => {
+          this.pendingCount = 0;
+        });
+    },
+    onDeleteUploaded(item) {
+      this.$refs.deleteDialog.showDialog().then((confirmation) => {
+        if (confirmation !== 'ok') return;
+        new APIService(
+          window.appGlobal.baseUrl,
+          `${EXCEPTIONS_PATH}/${this.editId}/attachments`,
+        )
+          .deleteAll({ids: [item.id]})
+          .then(() => {
+            this.$toast.deleteSuccess();
+            return this.loadUploaded(this.editId);
+          })
+          .catch(() => {
+            // The API service shows the error toast
+          });
+      });
+    },
+    async onEdit(id) {
+      // Changes in the form are not thrown away unasked
+      if (!this.saved && this.snapshot() !== this.baseline) {
+        const confirmation = await this.$refs.discardDialog.showDialog();
+        if (confirmation !== 'ok') return;
+      }
       this.loadForEdit(id);
     },
-    onCancelException(id) {
-      this.listHttp
-        .update(id, {status: 'CANCELLED'})
-        .then(() => {
-          this.$toast.updateSuccess();
-          if (this.editId === id) this.resetForm();
-          return this.execQuery();
-        })
-        .catch(() => {
-          // The API service shows the error toast
-        });
+    async onCancelException(id) {
+      const confirmation = await this.$refs.cancelDialog.showDialog();
+      if (confirmation !== 'ok') return;
+      try {
+        await this.listHttp.update(id, {status: 'CANCELLED'});
+      } catch (error) {
+        // The API service shows the error toast
+        return;
+      }
+      this.$toast.updateSuccess();
+      if (this.editId === id) this.resetForm();
+      // The last row of a page after the first: the page is gone
+      if (this.rows.length === 1 && this.currentPage > 1) {
+        this.currentPage -= 1;
+      } else {
+        await this.execQuery();
+      }
+      this.loadPendingCount();
     },
     resetForm() {
       this.editId = null;
       this.savedId = null;
       this.errors = {};
       this.files = [];
+      this.uploaded = [];
       this.exception = {
         date: null,
         category: null,
         reason: '',
         makeupDate: null,
       };
+      this.baseline = this.snapshot();
     },
     addFile(file) {
       const checks = [
@@ -524,7 +634,10 @@ export default {
       ].map((rule) => rule(file));
       const message = checks.find((result) => result !== true);
       this.errors.attachment = message ?? null;
-      if (message === undefined && this.files.length < MAX_FILES) {
+      if (
+        message === undefined &&
+        this.files.length + this.uploaded.length < MAX_FILES
+      ) {
         this.files.push(file);
       }
     },
@@ -567,6 +680,7 @@ export default {
           this.$toast.updateSuccess();
           this.resetForm();
           await this.execQuery();
+          this.loadPendingCount();
         } else {
           this.$toast.saveSuccess();
           navigate(MY_WFO_URL);

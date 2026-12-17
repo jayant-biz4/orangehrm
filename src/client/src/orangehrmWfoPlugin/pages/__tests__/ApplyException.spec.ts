@@ -23,9 +23,12 @@ const mockCreate = jest.fn();
 const mockGetAll = jest.fn();
 const mockGet = jest.fn();
 const mockUpdate = jest.fn();
+const mockDeleteAll = jest.fn();
+const mockConfirm = jest.fn();
 const mockNavigate = jest.fn();
 const mockSaveSuccess = jest.fn();
 const mockUpdateSuccess = jest.fn();
+const mockDeleteSuccess = jest.fn();
 
 // The date composable needs the layout's date format and the oxd library
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
@@ -64,6 +67,9 @@ jest.mock('@/core/util/services/api.service', () => ({
     get(id: number) {
       return mockGet(this.path, id);
     }
+    deleteAll(data: object) {
+      return mockDeleteAll(this.path, data);
+    }
     update(id: number, data: object) {
       return mockUpdate(this.path, id, data);
     }
@@ -87,6 +93,8 @@ const mockLangStrings: {[key: string]: string} = {
   'wfo.no_history': 'No history yet',
   'wfo.none': 'None',
   'general.edit': 'Edit',
+  'wfo.cancel_application_confirmation': 'Cancel it?',
+  'wfo.discard_changes_confirmation': 'Discard changes?',
   'general.view': 'View',
   'general.cancel': 'Cancel',
   'general.save': 'Save',
@@ -147,6 +155,7 @@ const mountPage = async (props: object = {}) => {
         $toast: {
           saveSuccess: mockSaveSuccess,
           updateSuccess: mockUpdateSuccess,
+          deleteSuccess: mockDeleteSuccess,
         },
       },
       stubs: {
@@ -172,6 +181,23 @@ const mountPage = async (props: object = {}) => {
         },
         'oxd-divider': true,
         'oxd-pagination': true,
+        'confirmation-dialog': {
+          props: ['subtitle'],
+          methods: {
+            showDialog() {
+              return mockConfirm(this.subtitle);
+            },
+          },
+          template: '<div />',
+        },
+        'delete-confirmation': {
+          methods: {
+            showDialog() {
+              return mockConfirm('delete');
+            },
+          },
+          template: '<div />',
+        },
         'required-text': true,
       },
     },
@@ -233,6 +259,10 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     mockGetAll.mockReset();
     mockGet.mockReset();
     mockUpdate.mockReset();
+    mockDeleteAll.mockReset();
+    mockDeleteSuccess.mockReset();
+    mockConfirm.mockReset();
+    mockConfirm.mockResolvedValue('ok');
     mockGetAll.mockResolvedValue({
       data: {data: [], meta: {total: 0}},
     });
@@ -549,8 +579,9 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     );
     const wrapper = await mountPage();
 
-    expect(mockGetAll.mock.calls[0][0]).toBe('/api/v2/wfo/my/exceptions');
-    expect(mockGetAll.mock.calls[0][1].status).toBeUndefined();
+    const listCall = mockGetAll.mock.calls.find((call) => call[1].limit === 10);
+    expect(listCall?.[0]).toBe('/api/v2/wfo/my/exceptions');
+    expect(listCall?.[1].status).toBeUndefined();
     const rows = wrapper.findAll('.wfo-my-exception');
     expect(rows).toHaveLength(2);
     expect(rows[0].text()).toContain('d:2027-01-05');
@@ -558,6 +589,7 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     expect(rows[0].text()).toContain('Exception pending');
     expect(rows[0].find('.wfo-edit').exists()).toBe(true);
     expect(rows[0].find('.wfo-cancel').exists()).toBe(true);
+    expect(rows[0].find('.wfo-view').exists()).toBe(true);
     expect(rows[1].find('.wfo-view').exists()).toBe(true);
     expect(rows[1].find('.wfo-edit').exists()).toBe(false);
 
@@ -584,6 +616,13 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     const wrapper = await mountPage();
     const calls = mockGetAll.mock.calls.length;
 
+    // Declined: nothing is sent
+    mockConfirm.mockResolvedValueOnce('cancel');
+    await wrapper.find('.wfo-cancel').trigger('click');
+    await flushPromises();
+    expect(mockConfirm).toHaveBeenCalledWith('Cancel it?');
+    expect(mockUpdate).not.toHaveBeenCalled();
+
     await wrapper.find('.wfo-cancel').trigger('click');
     await flushPromises();
 
@@ -591,7 +630,8 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
       status: 'CANCELLED',
     });
     expect(mockUpdateSuccess).toHaveBeenCalled();
-    expect(mockGetAll.mock.calls.length).toBe(calls + 1);
+    // The list and the pending count are read again
+    expect(mockGetAll.mock.calls.length).toBe(calls + 2);
   });
 
   test('Edit in the list loads that exception into the form', async () => {
@@ -652,6 +692,80 @@ describe('orangehrmWfoPlugin/pages/ApplyException.vue', () => {
     expect(mockGetAll).toHaveBeenCalledWith(
       '/api/v2/wfo/history',
       expect.objectContaining({entity: 'exception', entityId: 8}),
+    );
+  });
+
+  test('the Pending chip shows how many are pending', async () => {
+    mockGetAll.mockResolvedValue({
+      data: {data: [exceptionItem({})], meta: {total: 3}},
+    });
+    const wrapper = await mountPage();
+    expect(wrapper.find('[data-chip="PENDING"]').text()).toBe(
+      'Pending only · 3',
+    );
+    expect(mockGetAll).toHaveBeenCalledWith('/api/v2/wfo/my/exceptions', {
+      status: 'PENDING',
+      limit: 1,
+    });
+  });
+
+  test('Edit with unsaved changes asks before discarding them', async () => {
+    mockGetAll.mockResolvedValue(listOf(exceptionItem({})));
+    mockGet.mockResolvedValue({data: {data: exceptionItem({})}});
+    const wrapper = await mountPage();
+    field(wrapper, 'Reason').vm.$emit('update:modelValue', 'typed');
+    await flushPromises();
+
+    mockConfirm.mockResolvedValueOnce('cancel');
+    await wrapper.find('.wfo-edit').trigger('click');
+    await flushPromises();
+    expect(mockConfirm).toHaveBeenCalledWith('Discard changes?');
+    expect(mockGet).not.toHaveBeenCalled();
+    expect(field(wrapper, 'Reason').props('modelValue')).toBe('typed');
+
+    await wrapper.find('.wfo-edit').trigger('click');
+    await flushPromises();
+    expect(mockGet).toHaveBeenCalled();
+    expect(field(wrapper, 'Reason').props('modelValue')).toBe('Fever');
+  });
+
+  test('editing lists the uploaded attachments and can delete one', async () => {
+    mockGet.mockResolvedValue({data: {data: exceptionItem({})}});
+    mockGetAll.mockImplementation((path: string) =>
+      path.endsWith('/attachments')
+        ? Promise.resolve({data: {data: [{id: 3, fileName: 'note.pdf'}]}})
+        : Promise.resolve({data: {data: [], meta: {total: 0}}}),
+    );
+    mockDeleteAll.mockResolvedValue({});
+    const wrapper = await mountPage({id: 7});
+    expect(wrapper.find('.wfo-uploaded').text()).toContain('note.pdf');
+
+    await wrapper.find('.wfo-delete-uploaded').trigger('click');
+    await flushPromises();
+    expect(mockDeleteAll).toHaveBeenCalledWith(
+      '/api/v2/wfo/my/exceptions/7/attachments',
+      {ids: [3]},
+    );
+    expect(mockDeleteSuccess).toHaveBeenCalled();
+  });
+
+  test('cancelling the last row of a later page goes back a page', async () => {
+    mockGetAll.mockResolvedValue({
+      data: {data: [exceptionItem({})], meta: {total: 11}},
+    });
+    mockUpdate.mockResolvedValue({data: {data: exceptionItem({})}});
+    const wrapper = await mountPage();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (wrapper.vm as any).currentPage = 2;
+    await flushPromises();
+    mockGetAll.mockClear();
+
+    await wrapper.find('.wfo-cancel').trigger('click');
+    await flushPromises();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((wrapper.vm as any).currentPage).toBe(1);
+    expect(mockGetAll.mock.calls.some((call) => call[1].offset === 0)).toBe(
+      true,
     );
   });
 });

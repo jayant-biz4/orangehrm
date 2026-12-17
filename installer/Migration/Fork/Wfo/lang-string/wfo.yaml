@@ -897,3 +897,15 @@ langStrings:
   -
     value: 'Decided'
     unitId: filter_decided_exceptions
+  -
+    value: 'The application will be cancelled and HR will no longer review it.'
+    unitId: cancel_application_confirmation
+  -
+    value: 'Yes, cancel application'
+    unitId: yes_cancel_application
+  -
+    value: 'The changes in the form will be lost.'
+    unitId: discard_changes_confirmation
+  -
+    value: 'Yes, discard changes'
+    unitId: yes_discard_changes
