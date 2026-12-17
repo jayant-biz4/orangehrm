@@ -19,7 +19,10 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <oxd-dialog class="orangehrm-dialog-modal" @update:show="onClose">
+  <oxd-dialog
+    class="orangehrm-dialog-modal wfo-exception-dialog"
+    @update:show="onClose"
+  >
     <div class="orangehrm-modal-header">
       <oxd-text type="card-title">{{ $t('wfo.exception_details') }}</oxd-text>
     </div>
@@ -70,6 +73,9 @@
         {{ $t('general.attachments') }}
       </oxd-text>
       <div>
+        <oxd-text v-if="!attachments.length" class="wfo-attachments-none">
+          {{ $t('wfo.none') }}
+        </oxd-text>
         <a
           v-for="file in attachments"
           :key="file.id"
@@ -148,6 +154,42 @@
       </oxd-form-actions>
     </oxd-form>
     <wfo-history-panel entity="exception" :entity-id="exception.id" />
+    <div class="wfo-recent">
+      <oxd-text tag="h6" class="wfo-recent-title">
+        {{ $t('wfo.recent_exceptions') }}
+      </oxd-text>
+      <table v-if="recent.length" class="wfo-recent-table">
+        <thead>
+          <tr>
+            <th>{{ $t('general.date') }}</th>
+            <th>{{ $t('wfo.exception_category') }}</th>
+            <th>{{ $t('general.status') }}</th>
+            <th>{{ $t('wfo.makeup_date') }}</th>
+            <th>{{ $t('wfo.decided_by') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in recent" :key="item.id" class="wfo-recent-row">
+            <td>{{ formatApiDate(item.date) }}</td>
+            <td>
+              {{ $t(`wfo.exception_category_${item.category.toLowerCase()}`) }}
+            </td>
+            <td>
+              {{ $t(`wfo.exception_status_${item.status.toLowerCase()}`) }}
+            </td>
+            <td>{{ item.makeupDate ? formatApiDate(item.makeupDate) : '' }}</td>
+            <td>{{ item.decidedBy ? item.decidedBy.name : '' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <oxd-text
+        v-else-if="recentLoaded"
+        tag="p"
+        class="wfo-hint wfo-recent-empty"
+      >
+        {{ $t('wfo.no_other_exceptions') }}
+      </oxd-text>
+    </div>
     <oxd-divider />
     <oxd-form-actions>
       <oxd-button
@@ -173,6 +215,8 @@ import {
 
 const EXCEPTIONS_PATH = '/api/v2/wfo/exceptions';
 const APPROVED = ['APPROVED_MAKEUP', 'APPROVED_WAIVED'];
+// Nine are fetched so that eight remain once the open exception is dropped
+const RECENT_LIMIT = 9;
 const FIELDS = ['makeupDate', 'comment', 'reason'];
 
 /**
@@ -213,6 +257,8 @@ export default {
     return {
       isLoading: false,
       attachments: [],
+      recent: [],
+      recentLoaded: false,
       makeupDate: this.exception.makeupDate,
       comment: '',
       reason: '',
@@ -251,9 +297,29 @@ export default {
         // The API service shows the error toast
         this.attachments = [];
       });
+    this.loadRecent();
   },
 
   methods: {
+    loadRecent() {
+      this.http
+        .getAll({
+          empNumber: this.exception.employee.empNumber,
+          limit: RECENT_LIMIT,
+        })
+        .then(({data}) => {
+          this.recent = data.data
+            .filter((item) => item.id !== this.exception.id)
+            .slice(0, RECENT_LIMIT - 1);
+        })
+        .catch(() => {
+          // The API service shows the error toast
+          this.recent = [];
+        })
+        .finally(() => {
+          this.recentLoaded = true;
+        });
+    },
     attachmentUrl(id) {
       return `${window.appGlobal.baseUrl}/wfo/attachments/${id}?view=1`;
     },

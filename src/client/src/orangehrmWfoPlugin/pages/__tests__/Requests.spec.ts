@@ -83,7 +83,11 @@ const mockLangStrings: {[key: string]: string} = {
   'wfo.exception_status_approved_waived': 'Approved, waived',
   'wfo.makeup_date': 'Make-up Date',
   'wfo.reason': 'Reason',
-  'recruitment.history': 'History',
+  'wfo.history': 'History',
+  'wfo.recent_exceptions': 'Recent exceptions for this employee',
+  'wfo.no_other_exceptions': 'No other exceptions',
+  'wfo.decided_by': 'Decided By',
+  'wfo.none': 'None',
   'general.reject': 'Reject',
   'general.comment': 'Comment',
   'general.required': 'Required',
@@ -286,6 +290,75 @@ describe('orangehrmWfoPlugin/pages/Requests.vue', () => {
     expect(wrapper.find('.wfo-history').text()).toContain('Exception pending');
     ['.wfo-approve-makeup', '.wfo-approve-waived', '.wfo-reject'].forEach(
       (selector) => expect(wrapper.find(selector).exists()).toBe(false),
+    );
+  });
+
+  test('the detail dialog is wide, labelled, says None without attachments and uses the wfo history key', async () => {
+    const defaultGetAll = mockGetAll.getMockImplementation();
+    mockGetAll.mockImplementation((path: string, params: object) =>
+      path === '/api/v2/wfo/exceptions/1/attachments'
+        ? Promise.resolve({data: {data: []}})
+        : defaultGetAll?.(path, params),
+    );
+    const wrapper = await mountPage(false);
+    await open(wrapper, 0);
+    expect(wrapper.find('.dialog').classes()).toContain('wfo-exception-dialog');
+    expect(wrapper.findAll('.wfo-detail-label').length).toBeGreaterThan(5);
+    const labels = wrapper.findAll('.wfo-detail-label').map((l) => l.text());
+    expect(labels).toContain('Attachments');
+    expect(wrapper.find('.wfo-attachments-none').text()).toBe('None');
+    const heading = wrapper.find('.wfo-history-title').text();
+    expect(heading).toBe('History');
+    expect(wrapper.text()).not.toContain('recruitment.');
+  });
+
+  test('recent exceptions of the employee: limit 9, current one removed, at most 8', async () => {
+    const others = Array.from({length: 9}, (_, i) =>
+      exception({
+        id: 10 + i,
+        date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+        status: 'APPROVED_WAIVED',
+        makeupDate: null,
+        decidedBy: {id: 1, name: 'Hr Person'},
+      }),
+    );
+    const defaultGetAll = mockGetAll.getMockImplementation();
+    mockGetAll.mockImplementation((path: string, params: {limit?: number}) =>
+      path === '/api/v2/wfo/exceptions' && params.limit === 9
+        ? Promise.resolve({
+            data: {data: [exception({}), ...others], meta: {total: 10}},
+          })
+        : defaultGetAll?.(path, params),
+    );
+    const wrapper = await mountPage(false);
+    await open(wrapper, 0);
+    expect(
+      listCalls().some(
+        ([, params]) => params.empNumber === 3 && params.limit === 9,
+      ),
+    ).toBe(true);
+    expect(wrapper.find('.wfo-recent-title').text()).toBe(
+      'Recent exceptions for this employee',
+    );
+    const rows = wrapper.findAll('.wfo-recent-row');
+    expect(rows).toHaveLength(8);
+    expect(rows.map((r) => r.text()).join()).not.toContain('d:2027-01-07');
+    expect(rows[0].text()).toContain('d:2026-12-01');
+    expect(rows[0].text()).toContain('Hr Person');
+  });
+
+  test('no other exceptions: says so', async () => {
+    const defaultGetAll = mockGetAll.getMockImplementation();
+    mockGetAll.mockImplementation((path: string, params: {limit?: number}) =>
+      path === '/api/v2/wfo/exceptions' && params.limit === 9
+        ? Promise.resolve({data: {data: [exception({})], meta: {total: 1}}})
+        : defaultGetAll?.(path, params),
+    );
+    const wrapper = await mountPage(false);
+    await open(wrapper, 0);
+    expect(wrapper.find('.wfo-recent-row').exists()).toBe(false);
+    expect(wrapper.find('.wfo-recent-empty').text()).toBe(
+      'No other exceptions',
     );
   });
 

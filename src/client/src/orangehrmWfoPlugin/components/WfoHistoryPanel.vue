@@ -21,7 +21,7 @@
 <template>
   <div class="wfo-history">
     <oxd-text tag="h6" class="wfo-history-title">
-      {{ $t('recruitment.history') }}
+      {{ $t('wfo.history') }}
     </oxd-text>
     <oxd-text
       v-for="item in items"

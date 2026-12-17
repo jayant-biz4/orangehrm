@@ -792,3 +792,12 @@ langStrings:
   -
     value: 'The date range can be at most 366 days'
     unitId: date_range_too_long
+  -
+    value: 'Change history'
+    unitId: history
+  -
+    value: 'Recent exceptions for this employee'
+    unitId: recent_exceptions
+  -
+    value: 'No other exceptions'
+    unitId: no_other_exceptions
