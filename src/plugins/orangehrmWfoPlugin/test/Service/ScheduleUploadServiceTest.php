@@ -435,23 +435,87 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame('Hema Ops', $page['items'][0]['uploadedBy']['name']);
     }
 
-    public function testTemplateHasTheRequiredColumns(): void
+    /**
+     * @return array<int, array<int, string>> the Schedules sheet's rows (header first)
+     */
+    private function templateRows(string $content): array
     {
-        $content = $this->service()->getTemplate();
         $path = tempnam(sys_get_temp_dir(), 'wfo-test-');
         file_put_contents($path, $content);
         $spreadsheet = IOFactory::load($path);
         unlink($path);
-        $this->assertSame(
-            ['Employee Id', 'Weekdays'],
-            $spreadsheet->getSheetByName('Schedules')->rangeToArray('A1:B1')[0]
-        );
+        $rows = $spreadsheet->getSheetByName('Schedules')->toArray(null, true, false, false);
+        return array_values(array_filter($rows, fn (array $row) => array_filter($row, fn ($cell) => $cell !== null && $cell !== '') !== []));
+    }
 
-        // The template itself is a valid upload with no rows
-        $result = $this->check('', 1, 1, '2026-12-14');
-        $this->assertSame('The file is empty', $result['fileError']);
-        $result = $this->service()->upload('wfo-schedule-template.xlsx', $content, 1, 1, new DateTime('2026-12-14'));
-        $this->assertSame('The file has no rows', $result['fileError']);
+    public function testTemplateRowsForScopeWithPolicyAndCurrentDays(): void
+    {
+        $schedule = new ScheduleService();
+        $schedule->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
+        $connection = $this->getEntityManager()->getConnection();
+        // 4 is exempt from the date; 7 is FIXED (Standard, 2 days)
+        $connection->executeStatement('UPDATE ohrm_wfo_assignment SET policy_id = NULL WHERE emp_number = 4');
+
+        $rows = $this->templateRows($this->service()->getTemplate(1, 3, new DateTime('2026-12-14')));
+
+        $this->assertSame(
+            ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days', 'Weekdays'],
+            $rows[0]
+        );
+        $this->assertCount(3, $rows);
+        // sorted by last name: Engineer (E007), Manager (E004)
+        $this->assertEquals(['E007', 'Plain Engineer', 'Engineer', 'Platform', 'Standard', 2, 'Tue,Thu', 'Tue,Thu'], $rows[1]);
+        $this->assertSame(['E004', 'Dev Manager', 'Delivery Manager', 'Engineering', 'Exempt', null, null, null], $rows[2]);
+    }
+
+    public function testTemplateLeavesOutNarrowerCovered(): void
+    {
+        $this->saveUpload($this->csv(['E007', 'Tue,Thu']), 1, 4, '2026-12-14');
+
+        $ids = fn (string $date) => array_column(
+            array_slice($this->templateRows($this->service()->getTemplate(1, 3, new DateTime($date))), 1),
+            0
+        );
+        $this->assertSame(['E004'], $ids('2026-12-21'));
+        // the narrower upload starts after: it does not cover yet
+        $this->assertSame(['E007', 'E004'], $ids('2026-12-07'));
+    }
+
+    public function testTemplateUploadsBackCleanly(): void
+    {
+        $schedule = new ScheduleService();
+        $schedule->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
+        $schedule->save(4, ['Mon', 'Tue', 'Wed'], new DateTime('2026-12-07'), 'Set');
+
+        $content = $this->service()->getTemplate(1, 3, new DateTime('2026-12-14'));
+        $result = $this->service()->upload('template.xlsx', $content, 1, 3, new DateTime('2026-12-14'));
+
+        $this->assertNull($result['fileError']);
+        $this->assertCount(2, $result['rows']);
+        $this->assertSame([[], []], array_column($result['rows'], 'errors'));
+    }
+
+    public function testTemplateSheetIsProtectedWithOnlyWeekdaysUnlocked(): void
+    {
+        (new ScheduleService())->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
+        $path = tempnam(sys_get_temp_dir(), 'wfo-test-');
+        file_put_contents($path, $this->service()->getTemplate(1, 3, new DateTime('2026-12-14')));
+        $sheet = IOFactory::load($path)->getSheetByName('Schedules');
+        unlink($path);
+
+        $this->assertTrue($sheet->getProtection()->getSheet());
+        $this->assertSame('', $sheet->getProtection()->getPassword());
+        $this->assertNotSame('unprotected', $sheet->getStyle('A2')->getProtection()->getLocked());
+        $this->assertNotSame('unprotected', $sheet->getStyle('G3')->getProtection()->getLocked());
+        $this->assertSame('unprotected', $sheet->getStyle('H2')->getProtection()->getLocked());
+        $this->assertSame('unprotected', $sheet->getStyle('H3')->getProtection()->getLocked());
+    }
+
+    public function testTemplateRefusesUnknownScopeAndNonMonday(): void
+    {
+        $this->assertInvalid(fn () => $this->service()->getTemplate(99, 3, new DateTime('2026-12-14')), 'locationId');
+        $this->assertInvalid(fn () => $this->service()->getTemplate(1, 99, new DateTime('2026-12-14')), 'subunitId');
+        $this->assertInvalid(fn () => $this->service()->getTemplate(1, 3, new DateTime('2026-12-15')), 'effectiveFrom');
     }
 
     public function testARowThatFailsUnexpectedlyStillFinalisesTheUpload(): void

@@ -19,8 +19,13 @@
 
 namespace OrangeHRM\Wfo\Controller\File;
 
+use DateTime;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Controller\AbstractFileController;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
+use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
+use OrangeHRM\Entity\Location;
+use OrangeHRM\Entity\Subunit;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\Http\Response;
 use OrangeHRM\Wfo\Service\ScheduleUploadService;
@@ -33,9 +38,9 @@ use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 class ScheduleTemplateController extends AbstractFileController
 {
     use AuthUserTrait;
+    use EntityManagerHelperTrait;
     use WfoRoleResolverTrait;
 
-    public const FILE_NAME = 'wfo-schedule-template.xlsx';
     public const CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     private ?ScheduleUploadService $scheduleUploadService = null;
@@ -53,10 +58,45 @@ class ScheduleTemplateController extends AbstractFileController
             $response->setStatusCode(Response::HTTP_FORBIDDEN);
             return $response;
         }
-        $content = $this->getScheduleUploadService()->getTemplate();
-        $this->setCommonHeadersToResponse(self::FILE_NAME, self::CONTENT_TYPE, strlen($content), $response);
+        $locationId = filter_var($request->query->get('locationId'), FILTER_VALIDATE_INT);
+        $subunitId = filter_var($request->query->get('subunitId'), FILTER_VALIDATE_INT);
+        $date = DateTime::createFromFormat('!Y-m-d', (string)$request->query->get('effectiveFrom'));
+        if (!$locationId || !$subunitId || $locationId < 1 || $subunitId < 1 || $date === false
+            || $date->format('Y-m-d') !== $request->query->get('effectiveFrom') || $date->format('N') !== '1') {
+            $response->setStatusCode(Response::HTTP_BAD_REQUEST);
+            return $response;
+        }
+        try {
+            $content = $this->getScheduleUploadService()->getTemplate($locationId, $subunitId, $date);
+        } catch (InvalidParamException $e) {
+            $response->setStatusCode(Response::HTTP_NOT_FOUND);
+            return $response;
+        }
+        $this->setCommonHeadersToResponse(
+            $this->getFileName($locationId, $subunitId, $date),
+            self::CONTENT_TYPE,
+            (string)strlen($content),
+            $response
+        );
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->setContent($content);
         return $response;
+    }
+
+    private function getFileName(int $locationId, int $subunitId, DateTime $date): string
+    {
+        $location = $this->getRepository(Location::class)->find($locationId);
+        $subunit = $this->getRepository(Subunit::class)->find($subunitId);
+        return implode('-', [
+            'wfo-schedule-template',
+            $this->slug($location->getName()),
+            $this->slug($subunit->getName()),
+            $date->format('Y-m-d'),
+        ]) . '.xlsx';
+    }
+
+    private function slug(string $name): string
+    {
+        return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)) ?? '', '-');
     }
 }

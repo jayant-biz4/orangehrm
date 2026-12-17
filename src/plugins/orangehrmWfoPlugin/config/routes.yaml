@@ -43,6 +43,18 @@ wfo_schedule_upload_template:
   controller: OrangeHRM\Wfo\Controller\File\ScheduleTemplateController::handle
   methods: [ GET ]
 
+wfo_current_schedule_export:
+  path: /wfo/export/current-schedule.xlsx
+  controller: OrangeHRM\Wfo\Controller\File\CurrentScheduleExportController::handle
+  methods: [ GET ]
+
+wfo_schedule_upload_file:
+  path: /wfo/export/schedule-uploads/{id}/file
+  controller: OrangeHRM\Wfo\Controller\File\ScheduleUploadFileController::handle
+  methods: [ GET ]
+  requirements:
+    id: '\d+'
+
 apiv2_wfo_schedule_uploads:
   path: /api/v2/wfo/schedule-uploads
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

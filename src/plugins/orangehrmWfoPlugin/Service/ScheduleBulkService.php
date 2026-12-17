@@ -232,7 +232,7 @@ class ScheduleBulkService
      * @param int[] $empNumbers
      * @return array<int, WfoSchedule> the schedule row in force on the date, by employee
      */
-    private function getSchedulesInForce(array $empNumbers, DateTimeInterface $today): array
+    public function getSchedulesInForce(array $empNumbers, DateTimeInterface $today): array
     {
         $inForce = [];
         // by employee then effective_from: the last one on or before today wins
@@ -248,7 +248,7 @@ class ScheduleBulkService
      * @param int[] $empNumbers
      * @return array<int, array{name: string|null, type: string, requiredDays: int|null}> by employee; none without an assignment
      */
-    private function getPoliciesInForce(array $empNumbers, DateTimeInterface $today): array
+    public function getPoliciesInForce(array $empNumbers, DateTimeInterface $today): array
     {
         $assignments = [];
         foreach ($this->getWfoEmployeeSetupDao()->getAssignmentsOf($empNumbers) as $assignment) {

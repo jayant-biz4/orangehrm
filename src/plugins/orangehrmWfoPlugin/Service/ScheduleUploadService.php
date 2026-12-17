@@ -45,7 +45,9 @@ use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
+use PhpOffice\PhpSpreadsheet\Style\Protection;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use Throwable;
 
@@ -86,6 +88,7 @@ class ScheduleUploadService
     private ?WfoLookupDao $wfoLookupDao = null;
     private ?WfoScheduleUploadDao $wfoScheduleUploadDao = null;
     private ?ScheduleUploadStatus $scheduleUploadStatus = null;
+    private ?ScheduleBulkService $scheduleBulkService = null;
 
     public function getReader(): ScheduleUploadReader
     {
@@ -122,32 +125,97 @@ class ScheduleUploadService
         return $this->wfoScheduleUploadDao ??= new WfoScheduleUploadDao();
     }
 
+    public function getScheduleBulkService(): ScheduleBulkService
+    {
+        return $this->scheduleBulkService ??= new ScheduleBulkService();
+    }
+
     public function getScheduleUploadStatus(): ScheduleUploadStatus
     {
         return $this->scheduleUploadStatus ??= new ScheduleUploadStatus();
     }
 
     /**
-     * The upload template: the required columns
+     * The upload template for a scope: a row per current employee in it, not covered by a narrower upload, with the
+     * policy on the date and the office days now. Only Weekdays can be edited.
      * @return string .xlsx content
+     * @throws InvalidParamException the location or sub-unit doesn't exist or the date is not a Monday
      */
-    public function getTemplate(): string
+    public function getTemplate(int $locationId, int $subunitId, DateTimeInterface $effectiveFrom): string
     {
+        $scope = $this->getScope($locationId, $subunitId, $effectiveFrom);
+        $date = $scope['date'];
+        $bulk = $this->getScheduleBulkService();
+        $inScope = $this->getWfoLookupDao()->getCurrentEmpNumbersMatching([
+            'locationIds' => [$locationId],
+            'subunitIds' => [$subunitId],
+        ]);
+        $employees = $this->getWfoEmployeeSetupDao()->getScheduleEmployeeRows($inScope);
+        $narrowerScopes = $this->getNarrowerScopes($locationId, $subunitId, $date);
+        $employees = array_values(array_filter(
+            $employees,
+            fn (array $employee) => $this->coveredBy($employee['subunitLft'], $employee['subunitRgt'], $narrowerScopes) === null
+        ));
+        $empNumbers = array_column($employees, 'empNumber');
+        $policies = $bulk->getPoliciesInForce($empNumbers, $date);
+        $schedules = $bulk->getSchedulesInForce($empNumbers, $this->getWfoClock()->today());
+
         WfoLibraries::load();
+        $headers = ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days', 'Weekdays'];
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Schedules');
-        $lastColumn = Coordinate::stringFromColumnIndex(count(ScheduleUploadReader::HEADERS));
-        $lastRow = ScheduleUploadReader::MAX_ROWS + 1;
+        $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
+        $lastRow = max(count($employees), 1) + 1;
         // Text, so Excel keeps Employee Ids as typed
-        $sheet->getStyle("A1:$lastColumn$lastRow")->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
-        foreach (array_keys(ScheduleUploadReader::HEADERS) as $index => $header) {
+        $sheet->getStyle("A1:$lastColumn" . ScheduleUploadReader::MAX_ROWS)->getNumberFormat()
+            ->setFormatCode(NumberFormat::FORMAT_TEXT);
+        foreach ($headers as $index => $header) {
             $column = Coordinate::stringFromColumnIndex($index + 1);
             $sheet->setCellValueExplicit("{$column}1", $header, DataType::TYPE_STRING);
             $sheet->getColumnDimension($column)->setWidth(18);
         }
+        $row = 1;
+        foreach ($employees as $employee) {
+            $row++;
+            $empNumber = $employee['empNumber'];
+            $policy = $policies[$empNumber] ?? null;
+            $needed = $policy['requiredDays'] ?? null;
+            $policyName = match ($policy['type'] ?? 'NONE') {
+                'FIXED' => $policy['name'],
+                'EXEMPT' => 'Exempt',
+                'FLEX' => 'Flexible',
+                'BLOCK' => 'Block',
+                default => '',
+            };
+            $days = isset($schedules[$empNumber]) ? implode(',', $schedules[$empNumber]->getWeekdayNames()) : '';
+            $cells = [
+                $employee['employeeId'] ?? '',
+                trim($employee['firstName'] . ' ' . $employee['lastName']),
+                $employee['jobTitle'] ?? '',
+                $employee['subunit'] ?? '',
+                $policyName,
+                $needed === null ? '' : (string)$needed,
+                $days,
+                $days,
+            ];
+            foreach ($cells as $index => $value) {
+                $sheet->setCellValueExplicit(
+                    Coordinate::stringFromColumnIndex($index + 1) . $row,
+                    $value,
+                    DataType::TYPE_STRING
+                );
+            }
+        }
         $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true);
         $sheet->freezePane('A2');
+        // Informational columns are greyed and locked; only Weekdays can be edited (no password)
+        $sheet->getStyle("A2:G$lastRow")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EEEEEE');
+        $sheet->getStyle("H2:H$lastRow")->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
+        $sheet->getProtection()->setSheet(true);
+        $sheet->getProtection()->setAutoFilter(false);
+        $sheet->getProtection()->setSort(false);
+        $sheet->getProtection()->setFormatColumns(false);
 
         $stream = fopen('php://temp', 'r+');
         (new XlsxWriter($spreadsheet))->save($stream);
@@ -363,6 +431,38 @@ class ScheduleUploadService
     }
 
     /**
+     * The scopes of the uploads inside this scope's sub-unit tree, in the same location, effective on or before the
+     * date (ruling 6), newest last
+     * @return array<int, array{lft: int, rgt: int, name: string}>
+     */
+    private function getNarrowerScopes(int $locationId, int $subunitId, DateTimeInterface $on): array
+    {
+        $narrower = $this->getWfoScheduleUploadDao()->getNarrowerUploads($locationId, $subunitId, $on);
+        return array_map(fn (WfoScheduleUpload $upload) => [
+            'lft' => $upload->getSubunit()->getLft(),
+            'rgt' => $upload->getSubunit()->getRgt(),
+            'name' => $this->scopeName($upload->getLocation(), $upload->getSubunit()),
+        ], array_reverse($narrower));
+    }
+
+    /**
+     * @param array<int, array{lft: int, rgt: int, name: string}> $narrowerScopes
+     * @return string|null the name of the narrower scope that holds the sub-unit
+     */
+    private function coveredBy(?int $lft, ?int $rgt, array $narrowerScopes): ?string
+    {
+        if ($lft === null || $rgt === null) {
+            return null;
+        }
+        foreach ($narrowerScopes as $narrowerScope) {
+            if ($narrowerScope['lft'] <= $lft && $rgt <= $narrowerScope['rgt']) {
+                return $narrowerScope['name'];
+            }
+        }
+        return null;
+    }
+
+    /**
      * @return array{location: Location, subunit: Subunit, date: DateTime}
      * @throws InvalidParamException
      */
@@ -399,12 +499,7 @@ class ScheduleUploadService
             'locationIds' => [$locationId],
             'subunitIds' => [$subunitId],
         ]));
-        $narrower = $this->getWfoScheduleUploadDao()->getNarrowerUploads($locationId, $subunitId, $scope['date']);
-        $narrowerScopes = array_map(fn (WfoScheduleUpload $upload) => [
-            'lft' => $upload->getSubunit()->getLft(),
-            'rgt' => $upload->getSubunit()->getRgt(),
-            'name' => $this->scopeName($upload->getLocation(), $upload->getSubunit()),
-        ], array_reverse($narrower));
+        $narrowerScopes = $this->getNarrowerScopes($locationId, $subunitId, $scope['date']);
         $scopeName = $this->scopeName($scope['location'], $scope['subunit']);
         $duplicates = array_flip($reader->duplicateLines($rows));
         $date = $scope['date'];
@@ -436,13 +531,8 @@ class ScheduleUploadService
                 if (!isset($inScope[$employee->getEmpNumber()])) {
                     $errors[] = "Not in $scopeName";
                 } else {
-                    $subunit = $employee->getSubDivision();
-                    foreach ($narrowerScopes as $narrowerScope) {
-                        if ($subunit !== null && $narrowerScope['lft'] <= $subunit->getLft() && $subunit->getRgt() <= $narrowerScope['rgt']) {
-                            $errors[] = 'Covered by the ' . $narrowerScope['name'] . ' upload';
-                            break;
-                        }
-                    }
+                    $covered = $this->coveredBy($employee->getSubDivision()?->getLft(), $employee->getSubDivision()?->getRgt(), $narrowerScopes);
+                    $covered === null || $errors[] = 'Covered by the ' . $covered . ' upload';
                 }
             }
             $checked[$line] = [

@@ -236,7 +236,7 @@ class WfoEmployeeSetupDao extends BaseDao
     /**
      * Current employees (not past, not purged) by last then first name, with job title and sub-unit names
      * @param int[]|null $empNumbers null: everybody
-     * @return array{empNumber: int, employeeId: string|null, firstName: string, lastName: string, jobTitle: string|null, subunit: string|null}[]
+     * @return array{empNumber: int, employeeId: string|null, firstName: string, lastName: string, jobTitle: string|null, subunit: string|null, subunitLft: int|null, subunitRgt: int|null}[]
      */
     public function getScheduleEmployeeRows(?array $empNumbers): array
     {
@@ -250,7 +250,9 @@ class WfoEmployeeSetupDao extends BaseDao
                 'employee.firstName AS firstName',
                 'employee.lastName AS lastName',
                 'jt.jobTitleName AS jobTitle',
-                'su.name AS subunit'
+                'su.name AS subunit',
+                'su.lft AS subunitLft',
+                'su.rgt AS subunitRgt'
             )
             ->leftJoin('employee.jobTitle', 'jt')
             ->leftJoin('employee.subDivision', 'su')
@@ -265,6 +267,8 @@ class WfoEmployeeSetupDao extends BaseDao
         }
         return array_map(function (array $row) {
             $row['empNumber'] = (int)$row['empNumber'];
+            $row['subunitLft'] = $row['subunitLft'] === null ? null : (int)$row['subunitLft'];
+            $row['subunitRgt'] = $row['subunitRgt'] === null ? null : (int)$row['subunitRgt'];
             return $row;
         }, $q->getQuery()->getArrayResult());
     }
