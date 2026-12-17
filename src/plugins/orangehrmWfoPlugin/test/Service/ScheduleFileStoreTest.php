@@ -73,14 +73,40 @@ class ScheduleFileStoreTest extends TestCase
     public function testReadRejectsPathTraversal(): void
     {
         $store = new ScheduleFileStore($this->dir);
-        $store->store('x');
+        $name = $store->store('x');
         file_put_contents(dirname($this->dir) . '/x', 'secret');
         try {
             $this->assertNull($store->read('../x'));
             $this->assertNull($store->read('.htaccess'));
             $this->assertNull($store->read(''));
+            $this->assertNull($store->read($name . "\n"));
         } finally {
             unlink(dirname($this->dir) . '/x');
+        }
+    }
+
+    public function testStoreThrowsWhenDirectoryCannotBeCreated(): void
+    {
+        $blocker = sys_get_temp_dir() . '/wfo-blocker-' . bin2hex(random_bytes(4));
+        file_put_contents($blocker, 'a file, not a directory');
+        try {
+            $this->expectException(\RuntimeException::class);
+            (new ScheduleFileStore($blocker . '/sub'))->store('x');
+        } finally {
+            unlink($blocker);
+        }
+    }
+
+    public function testStoreThrowsWhenHtaccessCannotBeWritten(): void
+    {
+        mkdir($this->dir, 0750, true);
+        // a directory squatting on the name makes the write fail
+        mkdir($this->dir . '/.htaccess');
+        try {
+            $this->expectException(\RuntimeException::class);
+            (new ScheduleFileStore($this->dir))->store('x');
+        } finally {
+            rmdir($this->dir . '/.htaccess');
         }
     }
 }

@@ -177,6 +177,14 @@ class ScheduleServiceTest extends AbstractWfoEmployeeSetupTestCase
         );
     }
 
+    public function testCheckWeekdaysReturnsMessageForUnknownWeekday(): void
+    {
+        $this->assertSame(
+            "Unknown weekday 'Xyz'",
+            (new ScheduleService())->checkWeekdays(7, ['Mon', 'Xyz'], new DateTime('2026-12-14'))
+        );
+    }
+
     public function testCheckWeekdaysNullWhenValid(): void
     {
         $this->assertNull((new ScheduleService())->checkWeekdays(7, ['Tue', 'Thu'], new DateTime('2026-12-14')));

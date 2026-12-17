@@ -184,6 +184,11 @@ class ScheduleService
         }
 
         $weekdays = array_values(array_unique($weekdays));
+        foreach ($weekdays as $name) {
+            if (!in_array($name, WfoSchedule::WEEKDAY_NAMES, true)) {
+                return "Unknown weekday '$name'";
+            }
+        }
         if (count($weekdays) !== $version->getRequiredDays()) {
             return 'Choose exactly ' . $version->getRequiredDays() . ' weekdays';
         }

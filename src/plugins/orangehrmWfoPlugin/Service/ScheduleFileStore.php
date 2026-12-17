@@ -30,7 +30,7 @@ use RuntimeException;
  */
 class ScheduleFileStore
 {
-    private const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
+    private const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/';
     private const HTACCESS = "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\nDeny from all\n";
 
     private string $directory;
@@ -77,7 +77,9 @@ class ScheduleFileStore
         }
         foreach (['.htaccess' => self::HTACCESS, 'index.html' => ''] as $file => $content) {
             if (!is_file($this->directory . '/' . $file)) {
-                @file_put_contents($this->directory . '/' . $file, $content);
+                if (@file_put_contents($this->directory . '/' . $file, $content) === false) {
+                    throw new RuntimeException("Couldn't store the file");
+                }
             }
         }
     }
