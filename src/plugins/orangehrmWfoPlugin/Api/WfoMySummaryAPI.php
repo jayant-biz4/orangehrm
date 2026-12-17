@@ -33,6 +33,7 @@ use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoPolicyDao;
 use OrangeHRM\Wfo\Service\ReportService;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
+use OrangeHRM\Wfo\Traits\Service\MyWfoServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
 
@@ -43,6 +44,7 @@ use OrangeHRM\Wfo\Traits\Service\WfoSettingsServiceTrait;
 class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
 {
     use AuthUserTrait;
+    use MyWfoServiceTrait;
     use WfoClockTrait;
     use WfoSettingsServiceTrait;
 
@@ -106,6 +108,7 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
         $posting = $setupDao->getPostingsOverlapping($empNumber, $today, $today)[0] ?? null;
         $goLiveDate = $this->getWfoSettingsService()->getGoLiveDate()?->format('Y-m-d');
         $reportService = $this->getReportService();
+        $myWfoService = $this->getMyWfoService();
         $reportDao = $reportService->getWfoReportDao();
         $todayYmd = $today->format('Y-m-d');
         $currentPeriod = $reportDao->getPeriodResultOn($empNumber, $todayYmd);
@@ -153,6 +156,11 @@ class WfoMySummaryAPI extends Endpoint implements ResourceEndpoint
                 ),
                 'openMakeUps' => $reportService->getOpenMakeUps($empNumber),
                 'resultsAsOf' => $reportService->getAsOf(),
+                // The My WFO dashboard (plan "My WFO redesign", rulings 1-4)
+                'thisWeek' => $myWfoService->getThisWeek($empNumber),
+                'today' => $myWfoService->getToday($empNumber),
+                'upcomingOfficeDays' => $myWfoService->getUpcomingOfficeDays($empNumber),
+                'missedDays' => $myWfoService->getMissedDays($empNumber),
             ]
         );
     }

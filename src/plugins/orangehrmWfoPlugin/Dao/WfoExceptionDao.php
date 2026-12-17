@@ -151,6 +151,42 @@ class WfoExceptionDao extends BaseDao
         );
     }
 
+    /**
+     * The employee's active exceptions (PENDING / APPROVED_*) in the range, one per date
+     * @return array<string, array{id: int, status: string, category: string, makeupDate: ?string}> by date
+     */
+    public function getActiveExceptionsByDate(int $empNumber, string $from, string $to): array
+    {
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT id, date, status, category, makeup_date FROM ohrm_wfo_exception WHERE emp_number = ?'
+            . ' AND date BETWEEN ? AND ? AND status IN (?, ?, ?) ORDER BY date, id',
+            [$empNumber, $from, $to, ...WfoException::ACTIVE_STATUSES]
+        );
+        $exceptions = [];
+        foreach ($rows as $row) {
+            $exceptions[$row['date']] = [
+                'id' => (int)$row['id'],
+                'status' => $row['status'],
+                'category' => $row['category'],
+                'makeupDate' => $row['makeup_date'],
+            ];
+        }
+        return $exceptions;
+    }
+
+    /**
+     * @return string[] make-up dates named by the employee's approved make-up exceptions, after $after up to
+     *     $until, ascending
+     */
+    public function getApprovedMakeupDates(int $empNumber, string $after, string $until): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT makeup_date FROM ohrm_wfo_exception WHERE emp_number = ? AND status = ?'
+            . ' AND makeup_date > ? AND makeup_date <= ? ORDER BY makeup_date',
+            [$empNumber, WfoException::STATUS_APPROVED_MAKEUP, $after, $until]
+        );
+    }
+
     public function hasDayResults(int $empNumber): bool
     {
         return $this->getEntityManager()->getConnection()->fetchOne(

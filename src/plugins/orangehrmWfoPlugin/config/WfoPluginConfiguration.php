@@ -37,6 +37,7 @@ use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\ClientPostingService;
 use OrangeHRM\Wfo\Service\EvaluationService;
 use OrangeHRM\Wfo\Service\ExceptionService;
+use OrangeHRM\Wfo\Service\MyWfoService;
 use OrangeHRM\Wfo\Service\PolicyService;
 use OrangeHRM\Wfo\Service\ScheduleService;
 use OrangeHRM\Wfo\Service\WfoClock;
@@ -68,6 +69,7 @@ class WfoPluginConfiguration implements
         $this->getContainer()->register(Services::WFO_EVALUATION_SERVICE, EvaluationService::class);
         $this->getContainer()->register(Services::WFO_ASSIGNMENT_RULE_SERVICE, AssignmentRuleService::class);
         $this->getContainer()->register(Services::WFO_EXCEPTION_SERVICE, ExceptionService::class);
+        $this->getContainer()->register(Services::WFO_MY_WFO_SERVICE, MyWfoService::class);
         $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
         $this->getEventDispatcher()->addSubscriber(new WfoEmploymentSubscriber());
         $newEmployeeSubscriber = new WfoNewEmployeeSubscriber();

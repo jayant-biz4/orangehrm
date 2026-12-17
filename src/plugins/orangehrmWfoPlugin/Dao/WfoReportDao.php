@@ -135,7 +135,8 @@ class WfoReportDao extends BaseDao
      * of 0: every row from the offset.
      * @return list<array{empNumber: int, date: string, reason: string, status: string, statusReason: ?string,
      *     webPunchOnly: bool, deviceIn: ?string, deviceOut: ?string, windowEnd: ?string, makeupDay: ?string,
-     *     makeupFor: ?string, final: bool, correction: array{id: int, present: bool, reason: string}|null}>
+     *     makeupFor: ?string, flagNoApproval: bool, final: bool,
+     *     correction: array{id: int, present: bool, reason: string}|null}>
      */
     public function getEmployeeDayRows(
         int $empNumber,
@@ -145,37 +146,79 @@ class WfoReportDao extends BaseDao
         int $limit = 0,
         int $offset = 0
     ): array {
-        $q = $this->getEmployeeDaysQuery($empNumber, $fromDate, $toDate)
-            ->select(
-                'r.date',
-                'r.expected',
-                'r.status',
-                'r.reason',
-                'r.web_punch_only',
-                'r.device_in',
-                'r.device_out',
-                'r.window_end',
-                'r.makeup_day',
-                'r.makeup_for',
-                'r.is_final',
-                'correction.id AS correction_id',
-                'correction.present AS correction_present',
-                'correction.reason AS correction_reason'
-            )
-            ->leftJoin(
-                'r',
-                'ohrm_wfo_correction',
-                'correction',
-                'correction.emp_number = r.emp_number AND correction.date = r.date'
-            )
-            ->orderBy('r.date', 'DESC')
-            ->setFirstResult($offset);
+        $q = $this->getEmployeeDaysQuery($empNumber, $fromDate, $toDate);
         if ($status !== null) {
             $q->andWhere('r.status = :status')->setParameter('status', $status);
         }
         if ($limit > 0) {
             $q->setMaxResults($limit);
         }
+        return $this->fetchEmployeeDayRows($empNumber, $q->setFirstResult($offset));
+    }
+
+    /**
+     * The employee's expected days up to $toDate that are stored as missed (open, made up or a violation) or
+     * excused by a waiver, newest first. Before the overlay, which can only turn the non-final ones into attended.
+     * @return list<array> see getEmployeeDayRows
+     */
+    public function getMissedDayRows(int $empNumber, string $toDate): array
+    {
+        $q = $this->getEmployeeDaysQuery($empNumber, null, $toDate)
+            ->andWhere('r.expected <> :none')
+            ->andWhere('(r.status IN (:missed) OR (r.status = :excused AND r.reason = :waived))')
+            ->setParameter('none', WfoDayResult::EXPECTED_NONE)
+            ->setParameter(
+                'missed',
+                [WfoDayResult::STATUS_MISSED_OPEN, WfoDayResult::STATUS_MADE_UP, WfoDayResult::STATUS_VIOLATION],
+                Connection::PARAM_STR_ARRAY
+            )
+            ->setParameter('excused', WfoDayResult::STATUS_EXCUSED)
+            ->setParameter('waived', WfoDayResult::REASON_WAIVED);
+        return $this->fetchEmployeeDayRows($empNumber, $q);
+    }
+
+    /**
+     * @return string[] the employee's stored make-up dates named by an approved exception, after $after up to
+     *     $until, ascending
+     */
+    public function getNamedMakeupDates(int $empNumber, string $after, string $until): array
+    {
+        return $this->getConnection()->fetchFirstColumn(
+            'SELECT date FROM ohrm_wfo_day_result WHERE emp_number = ? AND makeup_named = 1 AND date > ?'
+            . ' AND date <= ? ORDER BY date',
+            [$empNumber, $after, $until]
+        );
+    }
+
+    /**
+     * @return list<array> see getEmployeeDayRows
+     */
+    private function fetchEmployeeDayRows(int $empNumber, QueryBuilder $q): array
+    {
+        $q->select(
+            'r.date',
+            'r.expected',
+            'r.status',
+            'r.reason',
+            'r.web_punch_only',
+            'r.device_in',
+            'r.device_out',
+            'r.window_end',
+            'r.makeup_day',
+            'r.makeup_for',
+            'r.flag_no_approval',
+            'r.is_final',
+            'correction.id AS correction_id',
+            'correction.present AS correction_present',
+            'correction.reason AS correction_reason'
+        )
+            ->leftJoin(
+                'r',
+                'ohrm_wfo_correction',
+                'correction',
+                'correction.emp_number = r.emp_number AND correction.date = r.date'
+            )
+            ->orderBy('r.date', 'DESC');
 
         return array_map(fn (array $row) => [
             'empNumber' => $empNumber,
@@ -189,6 +232,7 @@ class WfoReportDao extends BaseDao
             'windowEnd' => $row['window_end'],
             'makeupDay' => $row['makeup_day'],
             'makeupFor' => $row['makeup_for'],
+            'flagNoApproval' => (bool)$row['flag_no_approval'],
             'final' => (bool)$row['is_final'],
             'correction' => $row['correction_id'] === null ? null : [
                 'id' => (int)$row['correction_id'],

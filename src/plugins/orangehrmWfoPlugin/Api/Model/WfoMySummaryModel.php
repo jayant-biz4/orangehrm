@@ -107,7 +107,90 @@ use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
  *             @OA\Property(property="windowEnd", type="string", format="date", nullable=true)
  *         )
  *     ),
- *     @OA\Property(property="resultsAsOf", type="string", format="date", description="Last evaluated date")
+ *     @OA\Property(property="resultsAsOf", type="string", format="date", description="Last evaluated date"),
+ *     @OA\Property(
+ *         property="thisWeek",
+ *         type="array",
+ *         description="The current Monday to Sunday, work-week days only",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="date", type="string", format="date"),
+ *             @OA\Property(property="officeDay", type="boolean"),
+ *             @OA\Property(property="status", type="string", nullable=true, description="Overlaid day status"),
+ *             @OA\Property(property="statusReason", type="string", nullable=true),
+ *             @OA\Property(property="isToday", type="boolean")
+ *         )
+ *     ),
+ *     @OA\Property(
+ *         property="today",
+ *         type="object",
+ *         @OA\Property(property="date", type="string", format="date"),
+ *         @OA\Property(property="officeDay", type="boolean"),
+ *         @OA\Property(property="status", type="string", nullable=true, description="Overlaid day status"),
+ *         @OA\Property(property="punchIn", type="string", nullable=true, description="Earliest presence today, HH:mm"),
+ *         @OA\Property(
+ *             property="nextOfficeDay",
+ *             type="object",
+ *             nullable=true,
+ *             @OA\Property(property="date", type="string", format="date"),
+ *             @OA\Property(property="holidayName", type="string", nullable=true)
+ *         )
+ *     ),
+ *     @OA\Property(
+ *         property="upcomingOfficeDays",
+ *         type="array",
+ *         description="The next 8 expected days after today with named make-up dates, ascending",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="date", type="string", format="date"),
+ *             @OA\Property(property="kind", type="string", enum={"OFFICE", "MAKEUP"}),
+ *             @OA\Property(
+ *                 property="holiday",
+ *                 type="object",
+ *                 nullable=true,
+ *                 @OA\Property(property="name", type="string"),
+ *                 @OA\Property(property="half", type="boolean")
+ *             ),
+ *             @OA\Property(
+ *                 property="optionalHoliday",
+ *                 type="object",
+ *                 nullable=true,
+ *                 @OA\Property(property="name", type="string")
+ *             ),
+ *             @OA\Property(
+ *                 property="exception",
+ *                 type="object",
+ *                 nullable=true,
+ *                 description="The active (pending or approved) exception on the date",
+ *                 @OA\Property(property="id", type="integer"),
+ *                 @OA\Property(property="status", type="string")
+ *             )
+ *         )
+ *     ),
+ *     @OA\Property(
+ *         property="missedDays",
+ *         type="array",
+ *         description="The last 6 expected days up to the last evaluated date that are missed, made up, a violation or waived, newest first",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="date", type="string", format="date"),
+ *             @OA\Property(property="status", type="string", enum={"MISSED_OPEN", "MADE_UP", "VIOLATION", "EXCUSED"}),
+ *             @OA\Property(property="windowEnd", type="string", format="date", nullable=true),
+ *             @OA\Property(property="makeupDay", type="string", format="date", nullable=true),
+ *             @OA\Property(property="flagNoApproval", type="boolean"),
+ *             @OA\Property(
+ *                 property="exception",
+ *                 type="object",
+ *                 nullable=true,
+ *                 description="The active (pending or approved) exception on the date",
+ *                 @OA\Property(property="id", type="integer"),
+ *                 @OA\Property(property="status", type="string"),
+ *                 @OA\Property(property="category", type="string")
+ *             ),
+ *             @OA\Property(property="canApply", type="boolean", description="No active exception and within the backdate window"),
+ *             @OA\Property(property="canEdit", type="boolean", description="The exception is pending")
+ *         )
+ *     )
  * )
  */
 class WfoMySummaryModel implements Normalizable

@@ -42,6 +42,9 @@ use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Framework\Http\Request as HttpRequest;
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Leave\Service\HolidayService;
+use OrangeHRM\Leave\Service\OptionalHolidayService;
+use OrangeHRM\Pim\Service\EmployeeService;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\Mock\MockAuthUser;
 use OrangeHRM\Tests\Util\TestDataService;
@@ -61,6 +64,9 @@ class WfoMySummaryAPITest extends KernelTestCase
         TestDataService::populate(
             Config::get(Config::PLUGINS_DIR) . '/orangehrmWfoPlugin/test/fixtures/WfoNeedsSetup.yaml'
         );
+        $this->getEntityManager()->getConnection()->insert('ohrm_work_week', [
+            'id' => 1, 'mon' => 0, 'tue' => 0, 'wed' => 0, 'thu' => 0, 'fri' => 0, 'sat' => 8, 'sun' => 8,
+        ]);
     }
 
     protected function tearDown(): void
@@ -68,6 +74,7 @@ class WfoMySummaryAPITest extends KernelTestCase
         $connection = $this->getEntityManager()->getConnection();
         $connection->executeStatement('DELETE FROM ohrm_wfo_day_result');
         $connection->executeStatement('DELETE FROM ohrm_wfo_period_result');
+        $connection->executeStatement('DELETE FROM ohrm_work_week');
         TestDataService::truncateSpecificTables([
             WfoCorrection::class,
             AttendanceRecord::class,
@@ -100,6 +107,9 @@ class WfoMySummaryAPITest extends KernelTestCase
         $this->createKernelWithMockServices([
             Services::AUTH_USER => $authUser,
             Services::DATETIME_HELPER_SERVICE => $helper,
+            Services::EMPLOYEE_SERVICE => new EmployeeService(),
+            Services::HOLIDAY_SERVICE => new HolidayService(),
+            OptionalHolidayService::SERVICE_ID => new OptionalHolidayService(),
         ]);
         $api = new WfoMySummaryAPI(new Request(new HttpRequest()));
         return $api->getOne()->normalize();
@@ -288,5 +298,34 @@ class WfoMySummaryAPITest extends KernelTestCase
         $data = $this->summary(18);
         $this->assertSame(['2026-12-15', '2026-12-17', '2027-01-07'], $data['upcomingDays']);
         $this->assertSame([['date' => '2026-12-08', 'windowEnd' => '2026-12-22']], $data['openMakeUps']);
+    }
+
+    public function testCarriesTheDashboardBlocks(): void
+    {
+        // today is Sat 2026-12-12 (asOf 2026-12-11); the week is Mon 7 to Sun 13
+        $this->insertDay(18, '2026-12-08', ['status' => 'MISSED_OPEN', 'window_end' => '2026-12-22']);
+        $this->insertDay(18, '2026-12-15');
+
+        $data = $this->summary(18);
+
+        $this->assertSame(
+            ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'],
+            array_column($data['thisWeek'], 'date')
+        );
+        $this->assertSame('2026-12-12', $data['today']['date']);
+        $this->assertFalse($data['today']['officeDay']);
+        $this->assertSame('2026-12-15', $data['today']['nextOfficeDay']['date']);
+        $this->assertSame(['2026-12-15'], array_column($data['upcomingOfficeDays'], 'date'));
+        $this->assertSame(['2026-12-08'], array_column($data['missedDays'], 'date'));
+        $this->assertTrue($data['missedDays'][0]['canApply']);
+    }
+
+    public function testDashboardBlocksAreEmptyWithoutResults(): void
+    {
+        $data = $this->summary(20);
+        $this->assertSame([], $data['upcomingOfficeDays']);
+        $this->assertSame([], $data['missedDays']);
+        $this->assertFalse($data['today']['officeDay']);
+        $this->assertNull($data['today']['nextOfficeDay']);
     }
 }

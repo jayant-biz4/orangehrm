@@ -68,11 +68,25 @@ class WfoInputDao extends BaseDao
      */
     public function getHolidays(?int $locationId, string $from, string $to): array
     {
+        return array_map(
+            fn (array $holiday) => $holiday['length'],
+            $this->getHolidaysWithNames($locationId, $from, $to)
+        );
+    }
+
+    /**
+     * The same holidays as getHolidays() with their names (the first of two on one date wins a tie in length)
+     * @param int|null $locationId null: org-wide holidays only
+     * @return array<string, array{length: int, name: string}> date => holiday, ascending
+     */
+    public function getHolidaysWithNames(?int $locationId, string $from, string $to): array
+    {
         $rows = $this->getConnection()->fetchAllAssociative(
-            'SELECT date, recurring, length FROM ohrm_holiday
+            'SELECT date, recurring, length, description FROM ohrm_holiday
              WHERE length IN (:lengths)
                AND (location_id IS NULL' . ($locationId === null ? '' : ' OR location_id = :locationId') . ')
-               AND (recurring = 1 OR date BETWEEN :from AND :to)',
+               AND (recurring = 1 OR date BETWEEN :from AND :to)
+             ORDER BY id',
             [
                 'lengths' => [Holiday::HOLIDAY_FULL_DAY_LENGTH, Holiday::HOLIDAY_HALF_DAY_LENGTH],
                 'locationId' => $locationId,
@@ -94,13 +108,30 @@ class WfoInputDao extends BaseDao
                 }
             }
             foreach ($dates as $date) {
-                if ($date >= $from && $date <= $to) {
-                    $holidays[$date] = min($holidays[$date] ?? PHP_INT_MAX, (int)$row['length']);
+                $length = (int)$row['length'];
+                if ($date >= $from && $date <= $to && $length < ($holidays[$date]['length'] ?? PHP_INT_MAX)) {
+                    $holidays[$date] = ['length' => $length, 'name' => (string)$row['description']];
                 }
             }
         }
         ksort($holidays);
         return $holidays;
+    }
+
+    /**
+     * Names of the optional holidays in the range that are effective for the location: org-wide plus its own
+     * @param int|null $locationId null: org-wide only
+     * @return array<string, string> date => name
+     */
+    public function getOptionalHolidayNames(?int $locationId, string $from, string $to): array
+    {
+        $rows = $this->getConnection()->fetchAllAssociative(
+            'SELECT date, name FROM ohrm_optional_holiday WHERE date BETWEEN :from AND :to
+               AND (location_id IS NULL' . ($locationId === null ? '' : ' OR location_id = :locationId') . ')
+             ORDER BY date, id',
+            ['from' => $from, 'to' => $to, 'locationId' => $locationId]
+        );
+        return array_column($rows, 'name', 'date');
     }
 
     /**

@@ -613,7 +613,7 @@ class ExceptionService
         return $this->evaluated[$key][$date] ?? null;
     }
 
-    private function getBackdateDays(): int
+    public function getBackdateDays(): int
     {
         $value = $this->getWfoSettingsService()->getConfig(WfoSettingsService::CONFIG_EXCEPTION_BACKDATE_DAYS);
         return $value === '' ? self::DEFAULT_BACKDATE_DAYS : max(0, (int)$value);
