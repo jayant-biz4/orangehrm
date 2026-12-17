@@ -765,6 +765,19 @@ class ExceptionServiceTest extends KernelTestCase
         );
     }
 
+    public function testUpdateMakeupDateExcludesItselfButNotOtherExceptions(): void
+    {
+        $a = $this->apply('2027-01-05', '2027-01-08')->getId();
+        $this->apply('2027-01-07', '2027-01-13');
+        $updated = (new ExceptionService())->update(self::EMPLOYEE, $a, 'OTHER', 'Same make-up', '2027-01-08');
+        $this->assertSame('2027-01-08', $updated->getMakeupDate()->format('Y-m-d'));
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $a, 'OTHER', 'Taken', '2027-01-13'),
+            'makeupDate',
+            ExceptionService::MAKEUP_TAKEN_MESSAGE
+        );
+    }
+
     public function testHistoryIsWritten(): void
     {
         $id = $this->apply('2027-01-07', '2027-01-08')->getId();

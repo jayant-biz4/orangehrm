@@ -250,6 +250,10 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
         $decorator = $this->getValidationDecorator();
         if ($this->isEdit()) {
             $apply = $this->getApplyRules();
+            // `action` and `status` are mutually exclusive: a body naming both is refused
+            $exclusive = $this->getRequestParams()->has(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_STATUS)
+                ? [new ParamRule(self::PARAMETER_STATUS, new Rule(Rules::IN, [[]]))]
+                : [];
             return new ParamRuleCollection(
                 $this->getIdRule(),
                 $decorator->requiredParamRule(
@@ -258,6 +262,7 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
                 $apply[1],
                 $apply[2],
                 $apply[3],
+                ...$exclusive
             );
         }
         return new ParamRuleCollection(

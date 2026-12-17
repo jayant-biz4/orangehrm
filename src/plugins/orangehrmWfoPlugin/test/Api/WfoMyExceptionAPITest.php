@@ -184,6 +184,30 @@ class WfoMyExceptionAPITest extends KernelTestCase
         );
     }
 
+    public function testUpdateEdges(): void
+    {
+        $edit = ['action' => 'update', 'category' => 'OTHER', 'reason' => 'x'];
+        $approved = AttachmentServiceTest::insertException($this, 3, '2027-01-07', WfoException::STATUS_APPROVED_MAKEUP);
+        try {
+            $this->api([], $edit, ['id' => $approved])->update();
+            $this->fail('InvalidParamException expected');
+        } catch (InvalidParamException $e) {
+            $this->assertSame('Only a pending exception can be changed.', $e->getMessage());
+        }
+        $other = AttachmentServiceTest::insertException($this, 2, '2027-01-07');
+        $this->assertNotFound(fn () => $this->api([], $edit, ['id' => $other])->update());
+
+        $this->assertInvalid(
+            ['id' => 1, 'action' => 'delete', 'category' => 'OTHER', 'reason' => 'x'],
+            $this->api([], ['action' => 'delete'])->getValidationRuleForUpdate()
+        );
+        $both = $edit + ['status' => 'CANCELLED'];
+        $this->assertInvalid(['id' => 1] + $both, $this->api([], $both)->getValidationRuleForUpdate());
+
+        AttachmentServiceTest::actAs($this, null, 90);
+        $this->assertForbidden(fn () => $this->api([], $edit, ['id' => $approved])->update());
+    }
+
     public function testExemptEmployeeCanNotApply(): void
     {
         $this->getEntityManager()->getConnection()->insert('ohrm_wfo_assignment', [
