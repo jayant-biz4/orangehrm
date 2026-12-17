@@ -57,6 +57,7 @@ class SchemaUpdate
     public const JOB_TITLE_DEFAULT_TABLE = 'ohrm_wfo_job_title_default';
     public const ASSIGNMENT_TABLE = 'ohrm_wfo_assignment';
     public const SCHEDULE_TABLE = 'ohrm_wfo_schedule';
+    public const SCHEDULE_UPLOAD_TABLE = 'ohrm_wfo_schedule_upload';
     public const CLIENT_POSTING_TABLE = 'ohrm_wfo_client_posting';
     public const MODULE_LOG_TABLE = 'ohrm_wfo_module_log';
     public const HISTORY_TABLE = 'ohrm_wfo_history';
@@ -171,7 +172,9 @@ class SchemaUpdate
         $this->createPolicyVersionTable();
         $this->createJobTitleDefaultTable();
         $this->createAssignmentTable();
+        $this->createScheduleUploadTable();
         $this->createScheduleTable();
+        $this->addScheduleSourceColumns();
         $this->createClientPostingTable();
         $this->createModuleLogTable();
         $this->createHistoryTable();
@@ -312,6 +315,62 @@ class SchemaUpdate
             [$this->employeeForeignKey('wfo_schedule_emp_number')],
             $this->auditForeignKeys('wfo_schedule')
         ));
+    }
+
+    /**
+     * One row per saved schedule upload: its scope (location + sub-unit), the effective Monday, the name of the kept
+     * file and the result of each row. The root sub-unit means all sub-units.
+     */
+    private function createScheduleUploadTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::SCHEDULE_UPLOAD_TABLE])) {
+            $table = $this->newTable(self::SCHEDULE_UPLOAD_TABLE)
+                ->addColumn('location_id', Types::INTEGER)
+                ->addColumn('subunit_id', Types::INTEGER)
+                ->addColumn('effective_from', Types::DATE_MUTABLE)
+                ->addColumn('file_name', Types::STRING, ['Length' => 100])
+                // Random UUID, the name of the file in the upload directory
+                ->addColumn('stored_name', Types::STRING, ['Length' => 36, 'Fixed' => true])
+                ->addColumn('row_count', Types::SMALLINT, ['Default' => 0])
+                ->addColumn('saved_count', Types::SMALLINT, ['Default' => 0])
+                ->addColumn('failed_count', Types::SMALLINT, ['Default' => 0])
+                ->addColumn('rows', Types::JSON);
+            $table->addIndex(['location_id', 'subunit_id', 'effective_from'], 'wfo_schedule_upload_scope_from');
+            $this->createWithAuditColumns($table);
+        }
+        $this->addForeignKeys(self::SCHEDULE_UPLOAD_TABLE, array_merge(
+            [
+                $this->foreignKey('wfo_schedule_upload_location_id', 'location_id', 'ohrm_location', 'id', null),
+                $this->foreignKey('wfo_schedule_upload_subunit_id', 'subunit_id', 'ohrm_subunit', 'id', null),
+            ],
+            $this->auditForeignKeys('wfo_schedule_upload')
+        ));
+    }
+
+    /**
+     * Where a schedule row came from: an upload, or an edit with a remark. Neither = set up earlier.
+     */
+    private function addScheduleSourceColumns(): void
+    {
+        if (!$this->schemaHelper->columnExists(self::SCHEDULE_TABLE, 'upload_id')) {
+            $this->schemaHelper->addColumn(
+                self::SCHEDULE_TABLE,
+                'upload_id',
+                Types::INTEGER,
+                ['Notnull' => false, 'Default' => null]
+            );
+        }
+        if (!$this->schemaHelper->columnExists(self::SCHEDULE_TABLE, 'remark')) {
+            $this->schemaHelper->addColumn(
+                self::SCHEDULE_TABLE,
+                'remark',
+                Types::STRING,
+                ['Length' => 255, 'Notnull' => false, 'Default' => null]
+            );
+        }
+        $this->addForeignKeys(self::SCHEDULE_TABLE, [
+            $this->foreignKey('wfo_schedule_upload_id', 'upload_id', self::SCHEDULE_UPLOAD_TABLE, 'id', 'SET NULL'),
+        ]);
     }
 
     private function createClientPostingTable(): void

@@ -30,6 +30,7 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
+use OrangeHRM\Entity\WfoScheduleUpload;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Traits\Service\EvaluateAfterWriteTrait;
@@ -50,6 +51,8 @@ class ScheduleService
     use WfoClockTrait;
 
     public const HISTORY_ENTITY = 'schedule';
+    public const REMARK_MAX_LENGTH = 255;
+    private const MESSAGE_NOT_FIXED = 'The employee is not on a fixed-weekdays policy on this date';
 
     private const WORK_WEEK_GETTERS = [
         'Mon' => 'getMonday',
@@ -91,11 +94,17 @@ class ScheduleService
     /**
      * The date must be a Monday and the employee's assignment on it a FIXED policy. The weekdays must number the
      * version's required days, each a full working day of the organisation's work week.
+     * The remark (an edit) and upload (an upload) record where the schedule came from; a same-date replace overwrites both.
      * @param string[] $weekdays e.g. ['Tue', 'Thu']
      * @throws ForbiddenException|InvalidParamException
      */
-    public function save(int $empNumber, array $weekdays, DateTimeInterface $effectiveFrom): WfoSchedule
-    {
+    public function save(
+        int $empNumber,
+        array $weekdays,
+        DateTimeInterface $effectiveFrom,
+        ?string $remark = null,
+        ?WfoScheduleUpload $upload = null
+    ): WfoSchedule {
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(AssignmentService::SELF_CHANGE_MESSAGE);
         }
@@ -113,9 +122,19 @@ class ScheduleService
         if ($date->format('N') !== '1') {
             throw $this->invalidParam('effectiveFrom', 'A schedule must start on a Monday');
         }
+        $remark = $remark === null ? null : trim($remark);
+        if ($remark === '') {
+            $remark = null;
+        }
+        if ($remark !== null && mb_strlen($remark) > self::REMARK_MAX_LENGTH) {
+            throw $this->invalidParam('remark', 'Remark can be at most ' . self::REMARK_MAX_LENGTH . ' characters');
+        }
 
-        $schedule = $this->getWfoEmployeeLock()->run($empNumber, function () use ($dao, $employee, $weekdays, $date) {
-            $this->assertValidWeekdays($employee->getEmpNumber(), $weekdays, $date);
+        $schedule = $this->getWfoEmployeeLock()->run($empNumber, function () use ($dao, $employee, $weekdays, $date, $remark, $upload) {
+            $message = $this->checkWeekdays($employee->getEmpNumber(), $weekdays, $date);
+            if ($message !== null) {
+                throw $this->weekdaysError($message);
+            }
             $schedule = $dao->getScheduleFrom($employee->getEmpNumber(), $date);
             $old = null;
             $action = WfoHistory::ACTION_CREATE;
@@ -132,6 +151,8 @@ class ScheduleService
                 $schedule->setUpdatedBy($this->getUserReference());
             }
             $schedule->setWeekdays(WfoSchedule::weekdaysFromNames($weekdays));
+            $schedule->setRemark($remark);
+            $schedule->setUpload($upload);
             $dao->saveSchedule($schedule);
             $this->getWfoHistoryService()->record(
                 self::HISTORY_ENTITY,
@@ -148,29 +169,37 @@ class ScheduleService
     }
 
     /**
+     * The message for the first reason the weekdays can't be set on the date, or null when they can
      * @param string[] $weekdays
      */
-    private function assertValidWeekdays(int $empNumber, array $weekdays, DateTime $date): void
+    public function checkWeekdays(int $empNumber, array $weekdays, DateTimeInterface $date): ?string
     {
+        $date = new DateTime($date->format('Y-m-d'));
         $assignment = $this->getWfoEmployeeSetupDao()->getAssignmentOn($empNumber, $date);
         $version = $assignment === null || $assignment->getPolicy() === null
             ? null
             : $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersionOn($assignment->getPolicy()->getId(), $date);
         if ($version === null || $version->getScheduleType() !== WfoPolicyVersion::SCHEDULE_TYPE_FIXED) {
-            throw $this->invalidParam('effectiveFrom', 'The employee is not on a fixed-weekdays policy on this date');
+            return self::MESSAGE_NOT_FIXED;
         }
 
         $weekdays = array_values(array_unique($weekdays));
         if (count($weekdays) !== $version->getRequiredDays()) {
-            throw $this->invalidParam('weekdays', 'Choose exactly ' . $version->getRequiredDays() . ' weekdays');
+            return 'Choose exactly ' . $version->getRequiredDays() . ' weekdays';
         }
         $workWeek = $this->getWfoEmployeeSetupDao()->getWorkWeek();
         foreach ($weekdays as $name) {
             $getter = self::WORK_WEEK_GETTERS[$name];
             if ($workWeek === null || $workWeek->$getter() !== WorkWeek::WORKWEEK_LENGTH_FULL_DAY) {
-                throw $this->invalidParam('weekdays', "$name is not a full working day");
+                return "$name is not a full working day";
             }
         }
+        return null;
+    }
+
+    private function weekdaysError(string $message): InvalidParamException
+    {
+        return $this->invalidParam($message === self::MESSAGE_NOT_FIXED ? 'effectiveFrom' : 'weekdays', $message);
     }
 
     private function getSnapshot(WfoSchedule $schedule): array
@@ -178,6 +207,8 @@ class ScheduleService
         return [
             'effectiveFrom' => $schedule->getEffectiveFrom()->format('Y-m-d'),
             'weekdays' => $schedule->getWeekdayNames(),
+            'remark' => $schedule->getRemark(),
+            'uploadId' => $schedule->getUpload()?->getId(),
         ];
     }
 

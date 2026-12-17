@@ -120,6 +120,44 @@ class SchemaUpdateTest extends KernelTestCase
         );
     }
 
+    public function testScheduleUploadTableAndScheduleSourceColumns(): void
+    {
+        $this->apply();
+        $this->apply();
+        $schemaManager = $this->connection()->createSchemaManager();
+        $this->assertTrue($schemaManager->tablesExist(['ohrm_wfo_schedule_upload']));
+        $columns = array_map(
+            fn ($c) => $c->getName(),
+            array_values($schemaManager->listTableColumns('ohrm_wfo_schedule_upload'))
+        );
+        foreach (['id', 'location_id', 'subunit_id', 'effective_from', 'file_name', 'stored_name', 'row_count',
+            'saved_count', 'failed_count', 'rows', 'created_by', 'created_at', 'updated_by', 'updated_at'] as $name) {
+            $this->assertContains($name, $columns);
+        }
+        $table = $schemaManager->introspectTable('ohrm_wfo_schedule_upload');
+        $foreignKeys = [];
+        foreach ($table->getForeignKeys() as $fk) {
+            $foreignKeys[$fk->getForeignTableName()] = $fk->getOption('onDelete');
+        }
+        $this->assertArrayHasKey('ohrm_location', $foreignKeys);
+        $this->assertArrayHasKey('ohrm_subunit', $foreignKeys);
+        $this->assertContains($foreignKeys['ohrm_location'], [null, 'RESTRICT', 'NO ACTION']);
+
+        $scheduleColumns = $schemaManager->listTableColumns('ohrm_wfo_schedule');
+        $this->assertArrayHasKey('upload_id', $scheduleColumns);
+        $this->assertFalse($scheduleColumns['upload_id']->getNotnull());
+        $this->assertArrayHasKey('remark', $scheduleColumns);
+        $this->assertSame(255, $scheduleColumns['remark']->getLength());
+        $uploadFk = null;
+        foreach ($schemaManager->introspectTable('ohrm_wfo_schedule')->getForeignKeys() as $fk) {
+            if ($fk->getForeignTableName() === 'ohrm_wfo_schedule_upload') {
+                $uploadFk = $fk;
+            }
+        }
+        $this->assertNotNull($uploadFk);
+        $this->assertSame('SET NULL', $uploadFk->getOption('onDelete'));
+    }
+
     public function testPresenceSourcesSeededAsEsslAndKept(): void
     {
         $this->connection()->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.presence_sources'");

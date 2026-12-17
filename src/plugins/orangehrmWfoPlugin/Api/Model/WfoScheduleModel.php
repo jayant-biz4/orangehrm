@@ -34,7 +34,9 @@ use OrangeHRM\Entity\WfoSchedule;
  *         property="weekdays",
  *         type="array",
  *         @OA\Items(type="string", enum={"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"})
- *     )
+ *     ),
+ *     @OA\Property(property="remark", type="string", nullable=true),
+ *     @OA\Property(property="source", type="string", enum={"UPLOAD", "EDIT", "EARLIER"})
  * )
  */
 class WfoScheduleModel implements Normalizable
@@ -52,6 +54,22 @@ class WfoScheduleModel implements Normalizable
             'id' => $this->schedule->getId(),
             'effectiveFrom' => $this->schedule->getEffectiveFrom()->format('Y-m-d'),
             'weekdays' => $this->schedule->getWeekdayNames(),
+            'remark' => $this->schedule->getRemark(),
+            'source' => $this->getSource(),
         ];
+    }
+
+    /**
+     * An upload, an edit (HR set it and left a remark) or, for rows with neither, set up earlier
+     */
+    private function getSource(): string
+    {
+        if ($this->schedule->getUpload() !== null) {
+            return 'UPLOAD';
+        }
+        if ($this->schedule->getRemark() !== null && $this->schedule->getCreatedBy() !== null) {
+            return 'EDIT';
+        }
+        return 'EARLIER';
     }
 }

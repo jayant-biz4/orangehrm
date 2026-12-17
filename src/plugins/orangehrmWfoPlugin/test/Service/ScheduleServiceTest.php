@@ -20,7 +20,10 @@
 namespace OrangeHRM\Tests\Wfo\Service;
 
 use DateTime;
+use OrangeHRM\Entity\Location;
+use OrangeHRM\Entity\Subunit;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoScheduleUpload;
 use OrangeHRM\Wfo\Service\ScheduleService;
 
 /**
@@ -90,5 +93,92 @@ class ScheduleServiceTest extends AbstractWfoEmployeeSetupTestCase
 
         $this->actAs(2, 2);
         $this->assertEquals(['Tue', 'Thu'], $this->save(1, ['Tue', 'Thu'], '2026-12-14')->getWeekdayNames());
+    }
+
+    private function makeUpload(): WfoScheduleUpload
+    {
+        $em = $this->getEntityManager();
+        $em->getConnection()->executeStatement(
+            "INSERT IGNORE INTO hs_hr_country (cou_code, name, cou_name, iso3, numcode) VALUES ('IN', 'INDIA', 'India', 'IND', 356)"
+        );
+        $em->getConnection()->executeStatement(
+            "INSERT IGNORE INTO ohrm_location (id, name, country_code) VALUES (1, 'Pune', 'IN')"
+        );
+        $upload = new WfoScheduleUpload();
+        $upload->setLocation($em->getReference(Location::class, 1));
+        $upload->setSubunit($em->getReference(Subunit::class, 1));
+        $upload->setEffectiveFrom(new DateTime('2026-12-14'));
+        $upload->setFileName('f.xlsx');
+        $upload->setStoredName('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+        $upload->setRowCount(0);
+        $upload->setSavedCount(0);
+        $upload->setFailedCount(0);
+        $upload->setRows([]);
+        $upload->setCreatedAt(new DateTime('2026-12-12 10:00:00'));
+        $em->persist($upload);
+        $em->flush();
+        return $upload;
+    }
+
+    public function testSaveStoresRemarkAndUploadAndReplacesThemOnSameDate(): void
+    {
+        $service = new ScheduleService();
+        $schedule = $service->save(7, ['Tue', 'Thu'], new DateTime('2026-12-14'), '  Team move  ');
+        $this->assertSame('Team move', $schedule->getRemark());
+        $this->assertNull($schedule->getUpload());
+
+        $upload = $this->makeUpload();
+        $again = $service->save(7, ['Mon', 'Wed'], new DateTime('2026-12-14'), null, $upload);
+        $this->assertSame($schedule->getId(), $again->getId());
+        $this->assertNull($again->getRemark());
+        $this->assertSame($upload->getId(), $again->getUpload()->getId());
+
+        $third = $service->save(7, ['Mon', 'Wed'], new DateTime('2026-12-14'), '   ');
+        $this->assertNull($third->getRemark());
+        $this->assertNull($third->getUpload());
+        $this->getEntityManager()->getConnection()->executeStatement('UPDATE ohrm_wfo_schedule SET upload_id = NULL');
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_wfo_schedule_upload');
+    }
+
+    public function testRemarkLongerThan255IsRejected(): void
+    {
+        $this->assertInvalid(
+            fn () => (new ScheduleService())->save(7, ['Tue', 'Thu'], new DateTime('2026-12-14'), str_repeat('x', 256)),
+            'remark'
+        );
+        $schedule = (new ScheduleService())->save(7, ['Tue', 'Thu'], new DateTime('2026-12-14'), str_repeat('x', 255));
+        $this->assertSame(255, strlen($schedule->getRemark()));
+    }
+
+    public function testHistorySnapshotHasRemarkAndUploadId(): void
+    {
+        (new ScheduleService())->save(7, ['Tue', 'Thu'], new DateTime('2026-12-14'), 'Because');
+        $history = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findOneBy(['entity' => ScheduleService::HISTORY_ENTITY]);
+        $new = $history->getNewValue();
+        $this->assertSame('Because', $new['remark']);
+        $this->assertArrayHasKey('uploadId', $new);
+        $this->assertNull($new['uploadId']);
+    }
+
+    public function testCheckWeekdaysReturnsMessageForWrongCount(): void
+    {
+        $this->assertSame(
+            'Choose exactly 2 weekdays',
+            (new ScheduleService())->checkWeekdays(7, ['Mon'], new DateTime('2026-12-14'))
+        );
+    }
+
+    public function testCheckWeekdaysReturnsMessageForNonFixedPolicy(): void
+    {
+        $this->assertSame(
+            'The employee is not on a fixed-weekdays policy on this date',
+            (new ScheduleService())->checkWeekdays(2, ['Mon', 'Tue'], new DateTime('2026-12-14'))
+        );
+    }
+
+    public function testCheckWeekdaysNullWhenValid(): void
+    {
+        $this->assertNull((new ScheduleService())->checkWeekdays(7, ['Tue', 'Thu'], new DateTime('2026-12-14')));
     }
 }

@@ -57,6 +57,19 @@ class WfoSchedule
      */
     private int $weekdays;
 
+    /**
+     * The upload that set this schedule (null = an edit, or set up earlier)
+     *
+     * @ORM\ManyToOne(targetEntity="OrangeHRM\Entity\WfoScheduleUpload")
+     * @ORM\JoinColumn(name="upload_id", referencedColumnName="id", nullable=true, onDelete="SET NULL")
+     */
+    private ?WfoScheduleUpload $upload = null;
+
+    /**
+     * @ORM\Column(name="remark", type="string", length=255, nullable=true)
+     */
+    private ?string $remark = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -92,6 +105,28 @@ class WfoSchedule
     public function setWeekdays(int $weekdays): self
     {
         $this->weekdays = $weekdays;
+        return $this;
+    }
+
+    public function getUpload(): ?WfoScheduleUpload
+    {
+        return $this->upload;
+    }
+
+    public function setUpload(?WfoScheduleUpload $upload): self
+    {
+        $this->upload = $upload;
+        return $this;
+    }
+
+    public function getRemark(): ?string
+    {
+        return $this->remark;
+    }
+
+    public function setRemark(?string $remark): self
+    {
+        $this->remark = $remark;
         return $this;
     }
 

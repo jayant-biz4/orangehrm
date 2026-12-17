@@ -40,3 +40,6 @@ docs/backlog.md
 
 # Fork patch (WFO): the plugin's own libraries (composer install in the plugin folder)
 src/plugins/orangehrmWfoPlugin/vendor
+
+# Fork patch (WFO): original schedule upload files
+src/wfo-uploads/

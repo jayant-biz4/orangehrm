@@ -14,7 +14,7 @@ Create:
       timezone: 'UTC'
     attributes: {"empNumber": 7}
     body: {"weekdays": ["Tue", "Thu"], "effectiveFrom": "2026-12-14"}
-    data: {"id": 1, "effectiveFrom": "2026-12-14", "weekdays": ["Tue", "Thu"]}
+    data: {"id": 1, "effectiveFrom": "2026-12-14", "weekdays": ["Tue", "Thu"], "remark": null, "source": "EARLIER"}
     meta: [ ]
 
   'HR user cannot change their own schedule':
@@ -31,7 +31,7 @@ Create:
       timezone: 'UTC'
     attributes: {"empNumber": 1}
     body: {"weekdays": ["Mon", "Wed"], "effectiveFrom": "2026-12-14"}
-    data: {"id": 1, "effectiveFrom": "2026-12-14", "weekdays": ["Mon", "Wed"]}
+    data: {"id": 1, "effectiveFrom": "2026-12-14", "weekdays": ["Mon", "Wed"], "remark": null, "source": "EARLIER"}
     meta: [ ]
 
   'Wrong number of weekdays':
