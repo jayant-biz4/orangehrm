@@ -682,6 +682,45 @@ langStrings:
     value: 'Requests'
     unitId: requests
   -
+    value: 'Daily Report'
+    unitId: daily_report
+  -
+    value: 'Expected'
+    unitId: expected
+  -
+    value: 'Present, not expected'
+    unitId: present_not_expected
+  -
+    value: 'Provisional: not final yet'
+    unitId: provisional_not_final
+  -
+    value: 'Missed'
+    unitId: missed
+  -
+    value: 'Missed – web punch only'
+    unitId: missed_web_punch_only
+  -
+    value: 'Why expected'
+    unitId: why_expected
+  -
+    value: 'Correct day'
+    unitId: correct_day
+  -
+    value: 'Correct {name} on {date}'
+    unitId: correct_day_of
+  -
+    value: 'In office'
+    unitId: in_office
+  -
+    value: 'Not in office'
+    unitId: not_in_office
+  -
+    value: 'Remove correction'
+    unitId: remove_correction
+  -
+    value: 'Download CSV'
+    unitId: download_csv
+  -
     value: 'Compliance Report'
     unitId: compliance_report
   -

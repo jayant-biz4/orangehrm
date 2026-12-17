@@ -314,6 +314,11 @@ wfo_view_requests:
   controller: OrangeHRM\Wfo\Controller\RequestsController::handle
   methods: [ GET ]
 
+wfo_view_daily_report:
+  path: /wfo/dailyReport
+  controller: OrangeHRM\Wfo\Controller\DailyReportController::handle
+  methods: [ GET ]
+
 wfo_view_compliance_report:
   path: /wfo/complianceReport
   controller: OrangeHRM\Wfo\Controller\ComplianceReportController::handle

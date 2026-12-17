@@ -168,3 +168,21 @@
 .wfo-csv-link {
   text-decoration: none;
 }
+.wfo-daily-notes {
+  padding: 0 1.25rem;
+}
+.wfo-provisional {
+  font-weight: 700;
+  color: $oxd-feedback-danger-color;
+}
+.wfo-daily-tabs {
+  padding: 0 1.25rem;
+  margin-bottom: 0.75rem;
+}
+.wfo-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 0 1.25rem;
+  margin-bottom: 0.75rem;
+}

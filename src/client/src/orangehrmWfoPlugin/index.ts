@@ -19,6 +19,7 @@
 import MyWfo from './pages/MyWfo.vue';
 import ApplyException from './pages/ApplyException.vue';
 import Requests from './pages/Requests.vue';
+import DailyReport from './pages/DailyReport.vue';
 import ComplianceReport from './pages/ComplianceReport.vue';
 import BulkAssignments from './pages/BulkAssignments.vue';
 import PolicyAssignments from './pages/PolicyAssignments.vue';
@@ -33,6 +34,7 @@ export default {
   'wfo-my-wfo': MyWfo,
   'wfo-apply-exception': ApplyException,
   'wfo-requests': Requests,
+  'wfo-daily-report': DailyReport,
   'wfo-compliance-report': ComplianceReport,
   'wfo-policy-assignments': PolicyAssignments,
   'wfo-bulk-assignments': BulkAssignments,

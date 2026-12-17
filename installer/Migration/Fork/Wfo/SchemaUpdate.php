@@ -134,6 +134,7 @@ class SchemaUpdate
         'My WFO' => 'viewMyWfo',
         'Apply for Exception' => 'applyException',
         'Requests' => 'viewRequests',
+        'Daily Report' => 'dailyReport',
         'Compliance Report' => 'complianceReport',
         'Employee Policies' => 'viewPolicyAssignments',
         'Bulk Assignments' => 'viewBulkAssignments',

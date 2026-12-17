@@ -96,6 +96,7 @@ class SchemaUpdateTest extends KernelTestCase
                 'My WFO',
                 'Apply for Exception',
                 'Requests',
+                'Daily Report',
                 'Compliance Report',
                 'Employee Policies',
                 'Bulk Assignments',
@@ -385,11 +386,31 @@ class SchemaUpdateTest extends KernelTestCase
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
-            12,
+            13,
             $this->countRows(
                 "SELECT COUNT(*) FROM ohrm_screen s JOIN ohrm_module m ON m.id = s.module_id WHERE m.name = 'wfo'"
             )
         );
+    }
+
+    public function testDailyReportMenuItemOnceAfterTwoRunsBeforeComplianceReport(): void
+    {
+        $this->apply();
+        $this->apply();
+
+        $this->assertEquals(
+            1,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_menu_item mi JOIN ohrm_screen s ON s.id = mi.screen_id'
+                . " WHERE s.action_url = 'dailyReport' AND mi.menu_title = 'Daily Report'"
+            )
+        );
+        $orders = $this->connection()->fetchAllKeyValue(
+            'SELECT menu_title, order_hint FROM ohrm_menu_item'
+            . " WHERE menu_title IN ('Daily Report', 'Compliance Report', 'Requests')"
+        );
+        $this->assertGreaterThan($orders['Requests'], $orders['Daily Report']);
+        $this->assertLessThan($orders['Compliance Report'], $orders['Daily Report']);
     }
 
     public function testRequestsAndComplianceReportScreensForWfoHrAndViewer(): void
@@ -397,7 +418,7 @@ class SchemaUpdateTest extends KernelTestCase
         $this->apply();
         $this->apply();
 
-        foreach (['viewRequests', 'complianceReport'] as $url) {
+        foreach (['viewRequests', 'complianceReport', 'dailyReport'] as $url) {
             $this->assertSame(
                 ['WfoHr', 'WfoViewer'],
                 $this->connection()->fetchFirstColumn(

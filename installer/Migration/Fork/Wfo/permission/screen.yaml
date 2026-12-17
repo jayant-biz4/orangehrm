@@ -17,6 +17,13 @@
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
 
+'WFO Daily Report':
+  module: wfo
+  url: dailyReport
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+
 'WFO Compliance Report':
   module: wfo
   url: complianceReport
