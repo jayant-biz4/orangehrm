@@ -16,6 +16,7 @@
  */
 
 // Fork patch (WFO)
+import './styles/wfo-global.scss';
 import MyWfo from './pages/MyWfo.vue';
 import ApplyException from './pages/ApplyException.vue';
 import Requests from './pages/Requests.vue';

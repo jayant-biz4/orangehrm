@@ -19,7 +19,7 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <div class="orangehrm-background-container wfo-my-wfo">
+  <div class="orangehrm-background-container wfo-root wfo-my-wfo">
     <oxd-text v-if="loadFailed" tag="p" class="wfo-my-wfo-text">
       {{ $t('general.unexpected_error') }}
     </oxd-text>

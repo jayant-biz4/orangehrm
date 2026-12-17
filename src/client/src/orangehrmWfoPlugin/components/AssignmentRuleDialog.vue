@@ -19,7 +19,7 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <oxd-dialog class="orangehrm-dialog-modal" @update:show="onClose">
+  <oxd-dialog class="orangehrm-dialog-modal wfo-root" @update:show="onClose">
     <div class="orangehrm-modal-header">
       <oxd-text type="card-title">
         {{

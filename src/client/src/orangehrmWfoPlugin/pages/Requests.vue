@@ -19,7 +19,7 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <div class="orangehrm-background-container">
+  <div class="orangehrm-background-container wfo-root">
     <oxd-table-filter :filter-title="$t('wfo.requests')">
       <oxd-form @submit-valid="onSearch" @reset="onSearch">
         <oxd-form-row>

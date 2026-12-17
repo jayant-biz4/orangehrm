@@ -20,7 +20,7 @@
 <!-- Fork patch (WFO) -->
 <template>
   <oxd-dialog
-    class="orangehrm-dialog-modal wfo-exception-dialog"
+    class="orangehrm-dialog-modal wfo-root wfo-exception-dialog"
     @update:show="onClose"
   >
     <div class="orangehrm-modal-header">

@@ -19,7 +19,7 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <div class="orangehrm-background-container">
+  <div class="orangehrm-background-container wfo-root">
     <div class="orangehrm-card-container">
       <oxd-text tag="h6" class="orangehrm-main-title">
         {{ $t('wfo.apply_rules_title') }}

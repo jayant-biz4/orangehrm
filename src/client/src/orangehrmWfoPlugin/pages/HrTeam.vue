@@ -19,7 +19,7 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <div class="orangehrm-background-container">
+  <div class="orangehrm-background-container wfo-root">
     <role-rule-list role="HR" :title="$t('wfo.hr_team')" />
   </div>
 </template>

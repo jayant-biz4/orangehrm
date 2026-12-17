@@ -18,7 +18,7 @@
  -->
 
 <template>
-  <div class="orangehrm-background-container">
+  <div class="orangehrm-background-container wfo-root">
     <oxd-text tag="h6" class="orangehrm-main-title wfo-page-title">
       {{ $t('wfo.wfo_exceptions') }}
     </oxd-text>

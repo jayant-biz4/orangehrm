@@ -19,7 +19,7 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <div class="orangehrm-background-container">
+  <div class="orangehrm-background-container wfo-root">
     <div class="orangehrm-paper-container">
       <div class="orangehrm-header-container">
         <oxd-button
