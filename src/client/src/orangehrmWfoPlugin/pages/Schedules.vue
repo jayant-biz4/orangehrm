@@ -28,35 +28,15 @@
         :emp-name="empName"
       />
       <uploads-tab v-else-if="tab === 'uploads'" />
-      <template v-else>
-        <div class="orangehrm-card-container">
-          <oxd-text tag="h6" class="orangehrm-main-title">
-            {{ $t('wfo.client_postings') }}
-          </oxd-text>
-          <oxd-divider />
-          <oxd-grid :cols="3" class="orangehrm-full-width-grid">
-            <oxd-grid-item>
-              <wfo-employee-autocomplete
-                v-model="employee"
-                :label="$t('general.employee_name')"
-              />
-            </oxd-grid-item>
-          </oxd-grid>
-        </div>
-        <template v-if="employee">
-          <br />
-          <client-postings :key="employee.id" :emp-number="employee.id" />
-        </template>
-      </template>
+      <client-postings-tab v-else />
     </div>
   </div>
 </template>
 
 <script>
-import ClientPostings from '@/orangehrmWfoPlugin/components/ClientPostings';
+import ClientPostingsTab from '@/orangehrmWfoPlugin/components/ClientPostingsTab';
 import SetScheduleTab from '@/orangehrmWfoPlugin/components/SetScheduleTab';
 import UploadsTab from '@/orangehrmWfoPlugin/components/UploadsTab';
-import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 import WfoTabs from '@/orangehrmWfoPlugin/components/WfoTabs';
 
 const TABS = ['set', 'uploads', 'postings'];
@@ -66,8 +46,7 @@ export default {
   components: {
     'wfo-tabs': WfoTabs,
     'set-schedule-tab': SetScheduleTab,
-    'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
-    'client-postings': ClientPostings,
+    'client-postings-tab': ClientPostingsTab,
     'uploads-tab': UploadsTab,
   },
   props: {
@@ -91,8 +70,6 @@ export default {
         : TABS.includes(requested)
         ? requested
         : 'set',
-      // Client postings tab (until its own list replaces it)
-      employee: null,
     };
   },
 

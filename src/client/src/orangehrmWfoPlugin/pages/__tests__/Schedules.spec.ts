@@ -20,8 +20,7 @@ import {$t} from '@/orangehrmWfoPlugin/util/__tests__/helpers/wfoLang';
 import Schedules from '../Schedules.vue';
 import SetScheduleTab from '../../components/SetScheduleTab.vue';
 import UploadsTab from '../../components/UploadsTab.vue';
-import ClientPostings from '../../components/ClientPostings.vue';
-import WfoEmployeeAutocomplete from '../../components/WfoEmployeeAutocomplete.vue';
+import ClientPostingsTab from '../../components/ClientPostingsTab.vue';
 
 jest.mock('@/core/util/services/api.service', () => ({
   APIService: class {},
@@ -52,12 +51,10 @@ describe('orangehrmWfoPlugin/pages/Schedules.vue', () => {
     expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(false);
   });
 
-  test('?tab=postings opens Client postings behind the employee picker', async () => {
+  test('?tab=postings opens Client postings', () => {
     const wrapper = mountPage('?tab=postings');
-    expect(wrapper.findComponent(WfoEmployeeAutocomplete).exists()).toBe(true);
-    expect(wrapper.findComponent(ClientPostings).exists()).toBe(false);
-    await wrapper.setData({employee: {id: 3, label: 'Ann Lee'}});
-    expect(wrapper.findComponent(ClientPostings).exists()).toBe(true);
+    expect(wrapper.findComponent(ClientPostingsTab).exists()).toBe(true);
+    expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(false);
   });
 
   test('an empNumber prop opens Set schedule filtered to that employee', () => {
