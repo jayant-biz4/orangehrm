@@ -801,3 +801,75 @@ langStrings:
   -
     value: 'No other exceptions'
     unitId: no_other_exceptions
+  -
+    value: 'This Week at the Office'
+    unitId: this_week_office
+  -
+    value: '{done} of {total} office days done'
+    unitId: office_days_done
+  -
+    value: 'Today · {date}'
+    unitId: today_date
+  -
+    value: 'You''re in'
+    unitId: you_are_in
+  -
+    value: 'Not in yet'
+    unitId: not_in_yet
+  -
+    value: 'Not an office day'
+    unitId: not_an_office_day
+  -
+    value: 'Punched in at {time}'
+    unitId: punched_in_at
+  -
+    value: 'Next office day: {date}'
+    unitId: next_office_day
+  -
+    value: 'Week of {date}'
+    unitId: week_of
+  -
+    value: 'Office day'
+    unitId: legend_office_day
+  -
+    value: 'Holiday'
+    unitId: legend_holiday
+  -
+    value: 'Optional holiday'
+    unitId: legend_optional_holiday
+  -
+    value: 'Exception applied'
+    unitId: legend_exception_applied
+  -
+    value: 'Make-up day'
+    unitId: legend_makeup_day
+  -
+    value: 'Remote'
+    unitId: remote_day
+  -
+    value: 'Missed Office Days'
+    unitId: missed_office_days
+  -
+    value: 'Exception'
+    unitId: exception_column
+  -
+    value: 'Apply exception'
+    unitId: apply_exception_action
+  -
+    value: 'Edit exception'
+    unitId: edit_exception_action
+  -
+    value: 'Too late to apply'
+    unitId: too_late_to_apply
+  -
+    value: 'No approval'
+    unitId: no_approval
+  -
+    value: 'Waived by HR'
+    unitId: waived_by_hr
+  -
+    value: 'Window ended {date}'
+    unitId: window_ended
+  -
+    value: 'No missed office days'
+    unitId: no_missed_days

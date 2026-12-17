@@ -19,82 +19,45 @@
 
 <!-- Fork patch (WFO) -->
 <template>
-  <div class="orangehrm-background-container">
-    <div class="orangehrm-card-container">
-      <oxd-text tag="h6" class="orangehrm-main-title">
-        {{ $t('wfo.my_wfo') }}
-      </oxd-text>
-      <oxd-divider />
-      <oxd-text v-if="loadFailed" tag="p" class="wfo-my-wfo-text">
-        {{ $t('general.unexpected_error') }}
-      </oxd-text>
-      <template v-if="summary">
-        <oxd-text v-if="!summary.started" tag="p" class="wfo-my-wfo-text">
-          {{
-            summary.goLiveDate
-              ? $t('wfo.wfo_starts_on', {
-                  date: formatApiDate(summary.goLiveDate),
-                })
-              : $t('wfo.wfo_start_date_not_set')
-          }}
+  <div class="orangehrm-background-container wfo-my-wfo">
+    <oxd-text v-if="loadFailed" tag="p" class="wfo-my-wfo-text">
+      {{ $t('general.unexpected_error') }}
+    </oxd-text>
+    <template v-if="summary">
+      <div v-if="banners.length" class="wfo-my-wfo-banner">
+        <oxd-text v-for="banner in banners" :key="banner" tag="span">
+          {{ banner }}
         </oxd-text>
-        <oxd-text v-if="summary.exempt" tag="p" class="wfo-my-wfo-text">
-          {{ $t('wfo.you_are_exempt') }}
-        </oxd-text>
-        <oxd-text v-else-if="!summary.policy" tag="p" class="wfo-my-wfo-text">
-          {{ $t('wfo.no_policy_assigned') }}
-        </oxd-text>
-        <template v-else>
-          <oxd-text tag="p" class="wfo-my-wfo-text">
-            {{ $t('wfo.policy') }}: {{ summary.policy.name }}
-          </oxd-text>
-          <oxd-text tag="p" class="wfo-my-wfo-text">
-            {{
-              $t('wfo.policy_summary', {
-                days: summary.policy.requiredDays,
-                period: $t(`wfo.period_${summary.policy.period.toLowerCase()}`),
-                type: $t(
-                  `wfo.type_${summary.policy.scheduleType.toLowerCase()}`,
-                ),
-              })
-            }}
-          </oxd-text>
-        </template>
-        <oxd-text v-if="summary.upcoming" tag="p" class="wfo-my-wfo-text">
-          {{
-            $t('wfo.upcoming_policy', {
-              date: formatApiDate(summary.upcoming.effectiveFrom),
-              policy: summary.upcoming.exempt
-                ? $t('wfo.exempt')
-                : summary.upcoming.policyName,
-            })
-          }}
-        </oxd-text>
-        <oxd-text v-if="summary.schedule" tag="p" class="wfo-my-wfo-text">
-          {{ $t('wfo.office_days') }}:
-          {{ summary.schedule.weekdays.join(', ') }}
-        </oxd-text>
-        <oxd-text v-if="summary.clientPosting" tag="p" class="wfo-my-wfo-text">
-          {{
-            $t('wfo.client_posting_summary', {
-              client: summary.clientPosting.clientName,
-              from: formatApiDate(summary.clientPosting.fromDate),
-              to: summary.clientPosting.toDate
-                ? formatApiDate(summary.clientPosting.toDate)
-                : $t('wfo.open_ended'),
-            })
-          }}
-        </oxd-text>
-      </template>
-    </div>
-    <template v-if="showResults">
-      <br />
-      <div class="orangehrm-card-container">
-        <oxd-text tag="h6" class="orangehrm-main-title">
-          {{ $t('wfo.period_results') }}
-        </oxd-text>
-        <oxd-divider />
-        <oxd-text tag="p" class="wfo-my-wfo-text wfo-hint">
+      </div>
+      <template v-if="showResults">
+        <div class="wfo-dashboard-top">
+          <week-tiles :days="summary.thisWeek ?? []" />
+          <section class="wfo-card wfo-today">
+            <h6 class="wfo-card-title">
+              {{ $t('wfo.today_date', {date: formatApiDate(today.date)}) }}
+            </h6>
+            <div class="wfo-today-body">
+              <wfo-status-icon
+                v-if="todayKind"
+                :kind="todayKind"
+                class="wfo-today-icon"
+              />
+              <span v-else class="wfo-today-circle" />
+              <div>
+                <div class="wfo-today-state">{{ todayState }}</div>
+                <div v-if="today.punchIn" class="wfo-today-sub">
+                  {{ $t('wfo.punched_in_at', {time: today.punchIn}) }}
+                </div>
+              </div>
+            </div>
+            <div v-if="today.nextOfficeDay" class="wfo-today-next">
+              {{ nextOfficeDayText }}
+            </div>
+          </section>
+        </div>
+        <upcoming-office-days :days="summary.upcomingOfficeDays ?? []" />
+        <missed-days-list :days="summary.missedDays ?? []" />
+        <oxd-text tag="p" class="wfo-hint">
           {{ $t('wfo.results_update_nightly') }}
           {{
             $t('wfo.results_as_of', {
@@ -102,379 +65,175 @@
             })
           }}
         </oxd-text>
-        <div v-if="periods.length" class="wfo-period-cards">
-          <div
-            v-for="period in periods"
-            :key="period.periodStart"
-            class="wfo-period-card"
-          >
-            <oxd-text tag="h6" class="wfo-period-card-title">
-              {{
-                $t('wfo.period_dates', {
-                  from: formatApiDate(period.periodStart),
-                  to: formatApiDate(period.periodEnd),
-                })
-              }}
-            </oxd-text>
-            <oxd-text tag="p" class="wfo-my-wfo-text">
-              {{ $t(`wfo.status_${period.status.toLowerCase()}`) }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.required_office_days') }}: {{ period.required }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.days_in_office') }}: {{ period.achieved }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.status_excused') }}: {{ period.excused }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.status_made_up') }}: {{ period.madeUp }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.open_misses') }}: {{ period.openMisses }}
-            </oxd-text>
-            <oxd-text tag="p">
-              {{ $t('wfo.violations') }}: {{ period.violations }}
-            </oxd-text>
-          </div>
-        </div>
-        <oxd-text v-else tag="p" class="wfo-my-wfo-text">
-          {{ $t('wfo.no_period_results') }}
-        </oxd-text>
-      </div>
-      <br />
-      <div class="orangehrm-card-container">
-        <oxd-text tag="h6" class="orangehrm-main-title">
-          {{ $t('wfo.upcoming_office_days') }}
-        </oxd-text>
-        <oxd-divider />
-        <ul v-if="summary.upcomingDays.length" class="wfo-upcoming-days">
-          <li v-for="date in summary.upcomingDays" :key="date">
-            <oxd-text tag="span">{{ formatApiDate(date) }}</oxd-text>
-          </li>
-        </ul>
-        <oxd-text v-else tag="p" class="wfo-my-wfo-text">
-          {{ $t('wfo.no_upcoming_office_days') }}
-        </oxd-text>
-        <oxd-text tag="h6" class="orangehrm-main-title">
-          {{ $t('wfo.open_makeups') }}
-        </oxd-text>
-        <oxd-divider />
-        <template v-if="summary.openMakeUps.length">
-          <oxd-text
-            v-for="makeUp in summary.openMakeUps"
-            :key="makeUp.date"
-            tag="p"
-            class="wfo-my-wfo-text"
-          >
-            {{ formatApiDate(makeUp.date)
-            }}{{
-              makeUp.windowEnd
-                ? `: ${$t('wfo.make_up_by', {
-                    date: formatApiDate(makeUp.windowEnd),
-                  })}`
-                : ''
-            }}
-          </oxd-text>
-        </template>
-        <oxd-text v-else tag="p" class="wfo-my-wfo-text">
-          {{ $t('wfo.no_open_makeups') }}
-        </oxd-text>
-      </div>
-      <br />
-      <div class="orangehrm-paper-container">
-        <div class="orangehrm-header-container">
-          <oxd-text tag="h6" class="orangehrm-main-title">
-            {{ $t('wfo.day_results') }}
-          </oxd-text>
-        </div>
-        <div class="orangehrm-container">
-          <oxd-card-table
-            :headers="dayHeaders"
-            :items="dayRows"
-            :clickable="false"
-            :loading="isLoading"
-            row-decorator="oxd-table-decorator-card"
-          />
-          <oxd-text
-            v-if="!isLoading && !dayRows.length"
-            tag="p"
-            class="wfo-my-wfo-text"
-          >
-            {{ $t('wfo.no_days_yet') }}
-          </oxd-text>
-        </div>
-        <div class="orangehrm-bottom-container">
-          <oxd-pagination
-            v-if="showPaginator"
-            v-model:current="currentPage"
-            :length="pages"
-          />
-        </div>
-      </div>
-    </template>
-    <template v-if="summary">
-      <br />
-      <div class="orangehrm-paper-container">
-        <div class="orangehrm-header-container">
-          <oxd-text tag="h6" class="orangehrm-main-title">
-            {{ $t('wfo.my_applications') }}
-          </oxd-text>
-        </div>
-        <div class="orangehrm-container wfo-rule-table-wrap">
-          <table v-if="applicationRows.length" class="wfo-rule-table">
-            <thead>
-              <tr>
-                <th>{{ $t('general.date') }}</th>
-                <th>{{ $t('wfo.exception_category') }}</th>
-                <th>{{ $t('general.status') }}</th>
-                <th>{{ $t('wfo.makeup_date') }}</th>
-                <th>{{ $t('wfo.decision_comment') }}</th>
-                <th>{{ $t('general.attachments') }}</th>
-                <th>{{ $t('general.actions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="item in applicationRows"
-                :key="item.id"
-                class="wfo-application"
-              >
-                <td>{{ formatApiDate(item.date) }}</td>
-                <td>
-                  {{
-                    $t(`wfo.exception_category_${item.category.toLowerCase()}`)
-                  }}
-                </td>
-                <td>
-                  {{ $t(`wfo.exception_status_${item.status.toLowerCase()}`) }}
-                </td>
-                <td>{{ formatApiDate(item.makeupDate) }}</td>
-                <td>{{ item.decisionComment ?? '' }}</td>
-                <td>
-                  <a
-                    v-for="file in attachments[item.id] ?? []"
-                    :key="file.id"
-                    :href="attachmentUrl(file.id)"
-                    target="_blank"
-                    rel="noopener"
-                    class="wfo-attachment-link"
-                  >
-                    {{ file.fileName }}
-                  </a>
-                </td>
-                <td>
-                  <oxd-button
-                    v-if="item.status === 'PENDING'"
-                    class="wfo-cancel"
-                    display-type="text"
-                    size="medium"
-                    :label="$t('general.cancel')"
-                    @click="onCancelApplication(item.id)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <oxd-text
-            v-else-if="!applicationsLoading"
-            tag="p"
-            class="wfo-my-wfo-text"
-          >
-            {{ $t('wfo.no_applications') }}
-          </oxd-text>
-        </div>
-        <div class="orangehrm-bottom-container">
-          <oxd-pagination
-            v-if="applicationsShowPaginator"
-            v-model:current="applicationsCurrentPage"
-            :length="applicationsPages"
-          />
-        </div>
-      </div>
+      </template>
     </template>
   </div>
 </template>
 
 <script>
 import {computed, ref} from 'vue';
-import usePaginate from '@/core/util/composable/usePaginate';
 import {APIService} from '@/core/util/services/api.service';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import {statusKind} from '@/orangehrmWfoPlugin/util/weekDays';
+import MissedDaysList from '@/orangehrmWfoPlugin/components/MissedDaysList';
+import UpcomingOfficeDays from '@/orangehrmWfoPlugin/components/UpcomingOfficeDays';
+import WeekTiles from '@/orangehrmWfoPlugin/components/WeekTiles';
+import WfoStatusIcon from '@/orangehrmWfoPlugin/components/WfoStatusIcon';
+
+const NO_TODAY = {
+  date: null,
+  officeDay: false,
+  status: null,
+  punchIn: null,
+  nextOfficeDay: null,
+};
 
 export default {
   name: 'WfoMyWfo',
+
+  components: {
+    'week-tiles': WeekTiles,
+    'upcoming-office-days': UpcomingOfficeDays,
+    'missed-days-list': MissedDaysList,
+    'wfo-status-icon': WfoStatusIcon,
+  },
 
   setup() {
     const summary = ref(null);
     const loadFailed = ref(false);
     const {formatApiDate} = useWfoDate();
-    const http = new APIService(
-      window.appGlobal.baseUrl,
-      '/api/v2/wfo/my/summary',
-    );
     // Results show once WFO has started, and not to an exempt employee
     const showResults = computed(
       () => !!summary.value?.started && !summary.value.exempt,
     );
-    const periods = computed(() =>
-      [summary.value?.currentPeriod, summary.value?.previousPeriod].filter(
-        (period) => period,
-      ),
-    );
-    // The caller's own days, newest first; the API takes no employee
-    const {showPaginator, currentPage, pages, response, isLoading, execQuery} =
-      usePaginate(
-        new APIService(window.appGlobal.baseUrl, '/api/v2/wfo/my/days'),
-        {prefetch: false, toastNoRecords: false},
-      );
-    // The caller's exception applications (FR-7.10), newest date first
-    const applicationsHttp = new APIService(
-      window.appGlobal.baseUrl,
-      '/api/v2/wfo/my/exceptions',
-    );
-    const {
-      showPaginator: applicationsShowPaginator,
-      currentPage: applicationsCurrentPage,
-      pages: applicationsPages,
-      response: applications,
-      isLoading: applicationsLoading,
-      execQuery: execApplications,
-    } = usePaginate(applicationsHttp, {
-      prefetch: false,
-      toastNoRecords: false,
-      pageSize: 10,
-    });
     // The API service already shows the error toast; the page says so too
-    http
+    new APIService(window.appGlobal.baseUrl, '/api/v2/wfo/my/summary')
       .getAll()
       .then(({data}) => {
         summary.value = data.data;
-        execApplications();
-        if (showResults.value) {
-          execQuery();
-        }
       })
       .catch(() => {
         loadFailed.value = true;
       });
 
-    return {
-      summary,
-      loadFailed,
-      showResults,
-      periods,
-      formatApiDate,
-      showPaginator,
-      currentPage,
-      pages,
-      isLoading,
-      days: response,
-      applicationsHttp,
-      applicationsShowPaginator,
-      applicationsCurrentPage,
-      applicationsPages,
-      applications,
-      applicationsLoading,
-      execApplications,
-    };
-  },
-
-  data() {
-    return {
-      // Attachment metadata by exception id, for the applications on the page
-      attachments: {},
-      dayHeaders: [
-        {name: 'date', title: this.$t('general.date'), style: {flex: 1}},
-        {name: 'status', title: this.$t('general.status'), style: {flex: 2}},
-        {
-          name: 'deviceIn',
-          title: this.$t('wfo.first_device_punch'),
-          style: {flex: 1},
-        },
-        {
-          name: 'deviceOut',
-          title: this.$t('wfo.last_device_punch'),
-          style: {flex: 1},
-        },
-        {name: 'details', title: this.$t('wfo.details'), style: {flex: 2}},
-      ],
-    };
+    return {summary, loadFailed, showResults, formatApiDate};
   },
 
   computed: {
-    applicationRows() {
-      return this.applications?.data ?? [];
+    banners() {
+      const summary = this.summary;
+      const banners = [];
+      if (!summary.started) {
+        banners.push(
+          summary.goLiveDate
+            ? this.$t('wfo.wfo_starts_on', {
+                date: this.formatApiDate(summary.goLiveDate),
+              })
+            : this.$t('wfo.wfo_start_date_not_set'),
+        );
+      }
+      if (summary.exempt) {
+        banners.push(this.$t('wfo.you_are_exempt'));
+      } else if (!summary.policy) {
+        banners.push(this.$t('wfo.no_policy_assigned'));
+      }
+      if (summary.clientPosting) {
+        banners.push(
+          this.$t('wfo.client_posting_summary', {
+            client: summary.clientPosting.clientName,
+            from: this.formatApiDate(summary.clientPosting.fromDate),
+            to: summary.clientPosting.toDate
+              ? this.formatApiDate(summary.clientPosting.toDate)
+              : this.$t('wfo.open_ended'),
+          }),
+        );
+      }
+      return banners;
     },
-    dayRows() {
-      return (this.days?.data ?? []).map((day) => ({
-        date: this.formatApiDate(day.date),
-        status: this.$t(`wfo.status_${day.status.toLowerCase()}`),
-        deviceIn: day.deviceIn ?? '',
-        deviceOut: day.deviceOut ?? '',
-        details: this.dayDetails(day),
-      }));
+    today() {
+      return this.summary.today ?? NO_TODAY;
     },
-  },
-
-  watch: {
-    applicationRows(rows) {
-      // One small call per application on the page (at most 10); the list API carries no attachments
-      rows.forEach((row) => {
-        new APIService(
-          window.appGlobal.baseUrl,
-          `/api/v2/wfo/my/exceptions/${row.id}/attachments`,
-        )
-          .getAll()
-          .then(({data}) => {
-            this.attachments[row.id] = data.data;
-          })
-          .catch(() => {
-            // The API service shows the error toast
-            this.attachments[row.id] = [];
-          });
+    todayKind() {
+      return this.today.officeDay ? statusKind(this.today.status) : null;
+    },
+    todayState() {
+      if (!this.today.officeDay) {
+        return this.$t('wfo.not_an_office_day');
+      }
+      if (this.todayKind === 'attended') {
+        return this.$t('wfo.you_are_in');
+      }
+      if (this.today.status === 'NOT_YET') {
+        return this.$t('wfo.not_in_yet');
+      }
+      return this.$t(`wfo.status_${this.today.status.toLowerCase()}`);
+    },
+    nextOfficeDayText() {
+      const next = this.today.nextOfficeDay;
+      const date = this.formatApiDate(next.date);
+      return this.$t('wfo.next_office_day', {
+        date: next.holidayName ? `${date} (${next.holidayName})` : date,
       });
-    },
-  },
-
-  methods: {
-    attachmentUrl(id) {
-      return `${window.appGlobal.baseUrl}/wfo/attachments/${id}?view=1`;
-    },
-    onCancelApplication(id) {
-      this.applicationsHttp
-        .update(id, {status: 'CANCELLED'})
-        .then(() => {
-          this.$toast.updateSuccess();
-          return this.execApplications();
-        })
-        .catch(() => {
-          // The API service shows the error toast
-        });
-    },
-    dayDetails(day) {
-      if (day.makeupFor) {
-        return this.$t('wfo.makes_up_for', {
-          date: this.formatApiDate(day.makeupFor),
-        });
-      }
-      if (day.makeupDay) {
-        return this.$t('wfo.made_up_on', {
-          date: this.formatApiDate(day.makeupDay),
-        });
-      }
-      if (day.status === 'MISSED_OPEN' && day.windowEnd) {
-        return this.$t('wfo.make_up_by', {
-          date: this.formatApiDate(day.windowEnd),
-        });
-      }
-      return day.statusReason
-        ? this.$t(`wfo.day_reason_${day.statusReason.toLowerCase()}`)
-        : '';
     },
   },
 };
 </script>
 
-<style src="./wfo.scss" lang="scss" scoped></style>
+<style lang="scss" scoped>
+@import '../components/wfoDashboard';
+.wfo-my-wfo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.wfo-my-wfo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.wfo-dashboard-top {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 12px;
+}
+.wfo-today-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.wfo-today-icon {
+  width: 44px;
+  height: 44px;
+}
+.wfo-today-circle {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  border: 3px solid #c9ccd4;
+  box-sizing: border-box;
+}
+.wfo-today-state {
+  font-size: 18px;
+  font-weight: 800;
+}
+.wfo-today-sub {
+  font-size: 14px;
+  color: #5d616b;
+}
+.wfo-today-next {
+  font-size: 13px;
+  color: #5d616b;
+  background: #f6f6f9;
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.wfo-hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+</style>
