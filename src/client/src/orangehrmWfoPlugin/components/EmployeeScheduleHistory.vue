@@ -45,7 +45,7 @@
           </tr>
         </tbody>
       </table>
-      <oxd-text v-if="!isLoading && !rows.length" tag="p" class="wfo-hint">
+      <oxd-text v-if="!isLoading && !loadFailed && !rows.length" tag="p" class="wfo-hint">
         {{ $t('wfo.source_not_set') }}
       </oxd-text>
     </div>
@@ -65,6 +65,8 @@
 import {OxdDialog} from '@ohrm/oxd';
 import {APIService} from '@/core/util/services/api.service';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
+import {getErrorMessage} from '@/orangehrmWfoPlugin/util/wfo';
 
 /**
  * One employee's schedule rows, newest first, with where each came from
@@ -88,16 +90,17 @@ export default {
 
   setup(props) {
     const {formatApiDate} = useWfoDate();
+    const {showError} = useWfoError();
     const http = new APIService(
       window.appGlobal.baseUrl,
       `/api/v2/wfo/employees/${props.empNumber}/schedules`,
     );
     http.setIgnorePath('/schedules');
-    return {http, formatApiDate};
+    return {http, formatApiDate, showError};
   },
 
   data() {
-    return {isLoading: true, rows: []};
+    return {isLoading: true, loadFailed: false, rows: []};
   },
 
   created() {
@@ -105,6 +108,10 @@ export default {
       .getAll()
       .then(({data}) => {
         this.rows = data.data;
+      })
+      .catch((error) => {
+        this.loadFailed = true;
+        this.showError(getErrorMessage(error));
       })
       .finally(() => {
         this.isLoading = false;

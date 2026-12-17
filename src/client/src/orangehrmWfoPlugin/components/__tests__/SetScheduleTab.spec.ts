@@ -22,12 +22,16 @@ import SetScheduleTab from '../SetScheduleTab.vue';
 const mockGetAll = jest.fn();
 const mockCreate = jest.fn();
 const mockShowError = jest.fn();
+const mockSetIgnorePath = jest.fn();
 const mockSaveSuccess = jest.fn();
 
 jest.mock('@ohrm/oxd', () => ({
   OxdDialog: {template: '<div />'},
 }));
-jest.mock('@/core/util/validation/rules', () => ({required: () => true}));
+jest.mock('@/core/util/validation/rules', () => ({
+  required: () => true,
+  shouldNotExceedCharLength: () => () => true,
+}));
 jest.mock('@/orangehrmWfoPlugin/util/wfo', () => ({
   ...jest.requireActual('@/orangehrmWfoPlugin/util/wfo'),
   wfoToday: () => '2027-01-12',
@@ -54,6 +58,9 @@ jest.mock('@/core/util/services/api.service', () => ({
     private path: string;
     constructor(baseUrl: string, path: string) {
       this.path = path;
+    }
+    setIgnorePath(ignorePath: string) {
+      mockSetIgnorePath(this.path, ignorePath);
     }
     getAll(params: object) {
       return mockGetAll(this.path, params);
@@ -280,5 +287,53 @@ describe('orangehrmWfoPlugin/components/SetScheduleTab.vue', () => {
       '/api/v2/wfo/schedule-employees',
       expect.objectContaining({empNumber: 3}),
     );
+  });
+
+  test('the API calls leave 422/400 toasts to the component', async () => {
+    await mountTab();
+    expect(mockSetIgnorePath).toHaveBeenCalledWith(
+      '/api/v2/wfo/schedule-employees',
+      expect.any(String),
+    );
+    expect(mockSetIgnorePath).toHaveBeenCalledWith(
+      '/api/v2/wfo/schedules/bulk',
+      expect.any(String),
+    );
+  });
+
+  test('shows the 422 message of the list', async () => {
+    const wrapper = await mountTab();
+    mockGetAll.mockRejectedValueOnce({
+      response: {
+        status: 422,
+        data: {error: {message: 'Narrow the filters'}},
+      },
+    });
+    await wrapper.setData({
+      filters: {...wrapper.vm.filters, location: {id: 1}},
+    });
+    await flushPromises();
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith('Narrow the filters');
+  });
+
+  test('a filter change drops ticks of rows that leave the list and blocks Save until it loads', async () => {
+    const wrapper = await mountTab();
+    await fillPanel(wrapper);
+    expect(wrapper.text()).toContain('New schedule for 4 employees');
+    let resolve: (value: object) => void = () => undefined;
+    mockGetAll.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    await wrapper.setData({
+      filters: {...wrapper.vm.filters, location: {id: 1}},
+    });
+    expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
+    resolve({data: {data: [EMPLOYEES[0]], meta: {total: 1}}});
+    await flushPromises();
+    expect(wrapper.text()).toContain('New schedule for 1 employees');
+    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
   });
 });

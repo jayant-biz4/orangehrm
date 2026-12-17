@@ -199,7 +199,7 @@
 
 <script>
 import {APIService} from '@/core/util/services/api.service';
-import {required} from '@/core/util/validation/rules';
+import {required, shouldNotExceedCharLength} from '@/core/util/validation/rules';
 import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
@@ -247,6 +247,9 @@ export default {
       window.appGlobal.baseUrl,
       '/api/v2/wfo/schedules/bulk',
     );
+    // 422 and 400 are shown here, with the server's message
+    employeesHttp.setIgnorePath('/wfo/schedule-employees');
+    bulkHttp.setIgnorePath('/wfo/schedules/bulk');
     return {formatApiDate, showError, employeesHttp, bulkHttp};
   },
 
@@ -276,6 +279,7 @@ export default {
       // The dry run of the current form: {saved, skipped} or null
       preview: null,
       isSaving: false,
+      isLoading: false,
       historyOf: null,
       loadToken: 0,
       rules: {
@@ -284,7 +288,7 @@ export default {
           (value) =>
             !value || isMonday(value) || this.$t('wfo.date_must_be_a_monday'),
         ],
-        remark: [required],
+        remark: [required, shouldNotExceedCharLength(255)],
       },
     };
   },
@@ -299,6 +303,7 @@ export default {
     canSave() {
       return (
         !this.isSaving &&
+        !this.isLoading &&
         this.selected.length > 0 &&
         this.form.weekdays.length > 0 &&
         this.form.remark.trim() !== '' &&
@@ -360,6 +365,7 @@ export default {
         if (query[key] === undefined || query[key] === null) delete query[key];
       });
       const token = ++this.loadToken;
+      this.isLoading = true;
       return this.employeesHttp
         .getAll(query)
         .then(({data}) => {
@@ -375,6 +381,9 @@ export default {
           this.employees = [];
           this.selected = [];
           this.showError(getErrorMessage(error));
+        })
+        .finally(() => {
+          if (token === this.loadToken) this.isLoading = false;
         });
     },
     sourceText(item) {
