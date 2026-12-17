@@ -78,6 +78,8 @@ class ScheduleTemplateController extends AbstractFileController
             (string)strlen($content),
             $response
         );
+        // The template lists employees: don't let shared caches keep it
+        $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->setContent($content);
         return $response;
