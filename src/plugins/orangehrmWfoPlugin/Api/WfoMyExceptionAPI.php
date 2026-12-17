@@ -43,7 +43,8 @@ use OrangeHRM\Wfo\Traits\Service\ExceptionServiceTrait;
  * Fork patch (WFO)
  * ESS (data group apiv2_wfo_my_exceptions): the logged-in employee's own exceptions only. Users with no employee
  * get 403 (T-R48); someone else's id is not found (T-R26); Exempt employees can't apply (403).
- * Bodies: POST {date, category, reason, makeupDate?}; PUT {status: CANCELLED, reason?} cancels a pending one.
+ * Bodies: POST {date, category, reason, makeupDate?}; PUT {status: CANCELLED, reason?} cancels a pending one;
+ * PUT {action: update, category, reason, makeupDate|null} edits a pending one (the date can't change).
  */
 class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
 {
@@ -52,6 +53,8 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
 
     public const PARAMETER_REASON = 'reason';
     public const PARAMETER_STATUS = 'status';
+    public const PARAMETER_ACTION = 'action';
+    public const ACTION_UPDATE = 'update';
 
     /**
      * @OA\Get(
@@ -173,15 +176,30 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
      * @OA\Put(
      *     path="/api/v2/wfo/my/exceptions/{id}",
      *     tags={"WFO/My Exceptions"},
-     *     summary="Cancel one of the logged-in employee's exceptions while it is pending",
-     *     operationId="cancel-wfo-my-exception",
+     *     summary="Edit or cancel one of the logged-in employee's exceptions while it is pending",
+     *     description="Routed by the body: with `action` it edits (category, reason, makeupDate; the date can't change; 422 'Only a pending exception can be changed.' otherwise), else `status` CANCELLED cancels. Attachments use their own endpoints.",
+     *     operationId="update-wfo-my-exception",
      *     @OA\PathParameter(name="id", @OA\Schema(type="integer")),
      *     @OA\RequestBody(
      *         @OA\JsonContent(
-     *             type="object",
-     *             required={"status"},
-     *             @OA\Property(property="status", type="string", enum={"CANCELLED"}),
-     *             @OA\Property(property="reason", type="string", maxLength=1000, nullable=true)
+     *             oneOf={
+     *                 @OA\Schema(
+     *                     title="Edit",
+     *                     type="object",
+     *                     required={"action", "category", "reason"},
+     *                     @OA\Property(property="action", type="string", enum={"update"}),
+     *                     @OA\Property(property="category", type="string", enum={"PERSONAL", "ILLNESS", "OFFICIAL", "OTHER"}),
+     *                     @OA\Property(property="reason", type="string", maxLength=1000),
+     *                     @OA\Property(property="makeupDate", type="string", format="date", nullable=true)
+     *                 ),
+     *                 @OA\Schema(
+     *                     title="Cancel",
+     *                     type="object",
+     *                     required={"status"},
+     *                     @OA\Property(property="status", type="string", enum={"CANCELLED"}),
+     *                     @OA\Property(property="reason", type="string", maxLength=1000, nullable=true)
+     *                 )
+     *             }
      *         )
      *     ),
      *     @OA\Response(
@@ -201,6 +219,21 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
     public function update(): EndpointResourceResult
     {
         $service = $this->getExceptionService();
+        if ($this->isEdit()) {
+            $params = $this->getRequestParams();
+            $body = RequestParams::PARAM_TYPE_BODY;
+            $makeupDate = $params->getDateTimeOrNull($body, 'makeupDate');
+            return new EndpointResourceResult(
+                WfoExceptionModel::class,
+                $service->update(
+                    $service->getAuthEmpNumber(),
+                    $this->getId(),
+                    $params->getString($body, 'category'),
+                    $params->getString($body, self::PARAMETER_REASON),
+                    $makeupDate?->format('Y-m-d')
+                )
+            );
+        }
         $exception = $service->getOwnException($this->getId());
         return new EndpointResourceResult(
             WfoExceptionModel::class,
@@ -215,6 +248,18 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
     public function getValidationRuleForUpdate(): ParamRuleCollection
     {
         $decorator = $this->getValidationDecorator();
+        if ($this->isEdit()) {
+            $apply = $this->getApplyRules();
+            return new ParamRuleCollection(
+                $this->getIdRule(),
+                $decorator->requiredParamRule(
+                    new ParamRule(self::PARAMETER_ACTION, new Rule(Rules::IN, [[self::ACTION_UPDATE]]))
+                ),
+                $apply[1],
+                $apply[2],
+                $apply[3],
+            );
+        }
         return new ParamRuleCollection(
             $this->getIdRule(),
             $decorator->requiredParamRule(
@@ -245,6 +290,11 @@ class WfoMyExceptionAPI extends Endpoint implements CrudEndpoint
     public function getValidationRuleForDelete(): ParamRuleCollection
     {
         throw new NotImplementedException();
+    }
+
+    private function isEdit(): bool
+    {
+        return $this->getRequestParams()->has(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_ACTION);
     }
 
     private function getId(): int

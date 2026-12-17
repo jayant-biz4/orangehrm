@@ -162,6 +162,28 @@ class WfoMyExceptionAPITest extends KernelTestCase
         $this->assertSame('CANCELLED', $cancelled['status']);
     }
 
+    public function testUpdatePendingByAction(): void
+    {
+        $id = $this->api([], ['date' => '2027-01-07', 'category' => 'OTHER', 'reason' => 'x'])->create()->normalize()['id'];
+        $body = ['action' => 'update', 'category' => 'ILLNESS', 'reason' => 'Fever', 'makeupDate' => '2027-01-08'];
+        $rules = $this->api([], $body)->getValidationRuleForUpdate();
+        $this->assertTrue(Validator::validate($body + ['id' => $id], $rules));
+        $this->assertInvalid(['id' => $id, 'action' => 'update', 'category' => 'X', 'reason' => 'y'], $rules);
+        $this->assertInvalid(['id' => $id, 'action' => 'update', 'category' => 'OTHER'], $rules);
+
+        $data = $this->api([], $body, ['id' => $id])->update()->normalize();
+        $this->assertSame(['ILLNESS', 'Fever', '2027-01-08', 'PENDING'], [
+            $data['category'], $data['reason'], $data['makeupDate'], $data['status'],
+        ]);
+        $data = $this->api([], ['action' => 'update', 'category' => 'OTHER', 'reason' => 'z', 'makeupDate' => null], ['id' => $id])
+            ->update()->normalize();
+        $this->assertNull($data['makeupDate']);
+        $this->assertSame('PENDING', $this->status($id));
+        $this->assertNotFound(
+            fn () => $this->api([], $body, ['id' => 99999])->update()
+        );
+    }
+
     public function testExemptEmployeeCanNotApply(): void
     {
         $this->getEntityManager()->getConnection()->insert('ohrm_wfo_assignment', [

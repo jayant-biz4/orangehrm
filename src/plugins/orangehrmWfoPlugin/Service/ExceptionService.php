@@ -96,6 +96,7 @@ class ExceptionService
     public const CANCEL_REASON_LENGTH_MESSAGE = 'The cancel reason can have at most 1000 characters';
     public const MAKEUP_BEFORE_PAST_MESSAGE = 'A make-up date before the date must be after today';
     public const TRANSITION_MESSAGE = 'The exception can not be changed in its current status';
+    public const NOT_PENDING_MESSAGE = 'Only a pending exception can be changed.';
 
     private ?WfoExceptionDao $wfoExceptionDao = null;
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
@@ -472,6 +473,49 @@ class ExceptionService
         if ($byHr) {
             $this->getWfoMailer()->queueExceptionDecided($exception, $this->getAuthUser()->getEmpNumber());
         }
+        return $exception;
+    }
+
+    /**
+     * The employee edits their own pending exception: category, reason and make-up date (the date can't change).
+     * Validated as in apply(); a history row is written and the employee is evaluated. No email
+     * @param string|null $makeupDate Y-m-d
+     * @throws ForbiddenException|InvalidParamException|RecordNotFoundException
+     */
+    public function update(int $empNumber, int $id, string $category, string $reason, ?string $makeupDate): WfoException
+    {
+        $exception = $this->getWfoExceptionDao()->getExceptionById($id);
+        if ($exception === null
+            || $exception->getEmployee()->getEmpNumber() !== $empNumber
+            || $this->getAuthUser()->getEmpNumber() !== $empNumber) {
+            throw new RecordNotFoundException();
+        }
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > self::TEXT_MAX_LENGTH) {
+            throw $this->invalidParam('reason', self::REASON_MESSAGE);
+        }
+        if (!in_array($category, WfoException::CATEGORIES, true)) {
+            throw $this->invalidParam('category', self::CATEGORY_MESSAGE);
+        }
+        $makeup = $makeupDate === null ? null : new DateTime($makeupDate);
+
+        $this->getWfoEmployeeLock()->run($empNumber, function () use ($exception, $empNumber, $category, $reason, $makeup) {
+            $this->getEntityManager()->refresh($exception);
+            if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
+                throw $this->invalidParam('status', self::NOT_PENDING_MESSAGE);
+            }
+            if ($makeup !== null) {
+                $this->validateMakeupDate($empNumber, $exception->getDate(), $makeup, $exception->getId());
+            }
+            $old = $this->getSnapshot($exception);
+            $exception->setCategory($category);
+            $exception->setReason($reason);
+            $exception->setMakeupDate($makeup);
+            $this->touch($exception);
+            $this->getWfoExceptionDao()->saveException($exception);
+            $this->record($exception, WfoHistory::ACTION_UPDATE, $old);
+        });
+        $this->evaluateAfterWrite([$empNumber]);
         return $exception;
     }
 

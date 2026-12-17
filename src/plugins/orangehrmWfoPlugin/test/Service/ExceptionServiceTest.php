@@ -677,6 +677,94 @@ class ExceptionServiceTest extends KernelTestCase
         $this->assertInvalid(fn () => (new ExceptionService())->cancel($exception->getId(), null, false), 'status');
     }
 
+    public function testUpdatePendingChangesFieldsAndWritesHistory(): void
+    {
+        $id = $this->apply('2027-01-07', '2027-01-08')->getId();
+        $updated = (new ExceptionService())->update(
+            self::EMPLOYEE,
+            $id,
+            WfoException::CATEGORY_ILLNESS,
+            ' Fever ',
+            null
+        );
+        $this->assertSame(
+            [WfoException::CATEGORY_ILLNESS, 'Fever', null, 'PENDING', '2027-01-07'],
+            [
+                $updated->getCategory(),
+                $updated->getReason(),
+                $updated->getMakeupDate(),
+                $updated->getStatus(),
+                $updated->getDate()->format('Y-m-d'),
+            ]
+        );
+        $again = (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', 'Back', '2027-01-08');
+        $this->assertSame('2027-01-08', $again->getMakeupDate()->format('Y-m-d'));
+
+        $this->getEntityManager()->clear();
+        $rows = $this->getEntityManager()->getRepository(WfoHistory::class)->findBy([], ['id' => 'ASC']);
+        $this->assertSame(
+            [WfoHistory::ACTION_CREATE, WfoHistory::ACTION_UPDATE, WfoHistory::ACTION_UPDATE],
+            array_map(fn (WfoHistory $row) => $row->getAction(), $rows)
+        );
+        $this->assertSame('PERSONAL', $rows[1]->getOldValue()['category']);
+        $this->assertSame('2027-01-08', $rows[1]->getOldValue()['makeupDate']);
+        $this->assertSame('ILLNESS', $rows[1]->getNewValue()['category']);
+        $this->assertSame('Fever', $rows[1]->getNewValue()['reason']);
+        $this->assertNull($rows[1]->getNewValue()['makeupDate']);
+    }
+
+    public function testUpdateApprovedRefused(): void
+    {
+        $id = $this->apply('2027-01-07', '2027-01-08')->getId();
+        $this->actAs(self::HR);
+        $this->decide($id, WfoException::STATUS_APPROVED_MAKEUP);
+        $this->actAs(self::EMPLOYEE);
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', 'x', null),
+            'status',
+            'Only a pending exception can be changed.'
+        );
+    }
+
+    public function testUpdateOtherEmployeesExceptionNotFound(): void
+    {
+        $id = $this->apply('2027-01-07')->getId();
+        $this->actAs(2);
+        foreach ([2, self::EMPLOYEE] as $empNumber) {
+            try {
+                (new ExceptionService())->update($empNumber, $id, 'OTHER', 'x', null);
+                $this->fail('RecordNotFoundException expected');
+            } catch (RecordNotFoundException $e) {
+                $this->assertTrue(true);
+            }
+        }
+    }
+
+    public function testUpdateValidatesMakeupDate(): void
+    {
+        $id = $this->apply('2027-01-07')->getId();
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', 'x', '2027-01-07'),
+            'makeupDate',
+            ExceptionService::MAKEUP_AFTER_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', 'x', '2027-01-09'),
+            'makeupDate',
+            ExceptionService::MAKEUP_NOT_WORK_DAY_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $id, 'BAD', 'x', null),
+            'category',
+            ExceptionService::CATEGORY_MESSAGE
+        );
+        $this->assertInvalid(
+            fn () => (new ExceptionService())->update(self::EMPLOYEE, $id, 'OTHER', ' ', null),
+            'reason',
+            ExceptionService::REASON_MESSAGE
+        );
+    }
+
     public function testHistoryIsWritten(): void
     {
         $id = $this->apply('2027-01-07', '2027-01-08')->getId();
