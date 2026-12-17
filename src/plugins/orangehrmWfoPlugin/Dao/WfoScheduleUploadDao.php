@@ -22,6 +22,7 @@ namespace OrangeHRM\Wfo\Dao;
 use DateTimeInterface;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Subunit;
+use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoScheduleUpload;
 
 /**
@@ -84,5 +85,79 @@ class WfoScheduleUploadDao extends BaseDao
             ->addOrderBy('upload.effectiveFrom')
             ->addOrderBy('upload.id');
         return $q->getQuery()->execute();
+    }
+
+    /**
+     * Only what the status needs (no rows JSON), newest effective date first then newest id
+     * @return array<int, array{id: int, locationId: int, subunitId: int, effectiveFrom: string}>
+     */
+    public function getUploadSummaries(): array
+    {
+        $rows = $this->createQueryBuilder(WfoScheduleUpload::class, 'upload')
+            ->select(
+                'upload.id AS id',
+                'IDENTITY(upload.location) AS locationId',
+                'IDENTITY(upload.subunit) AS subunitId',
+                'upload.effectiveFrom AS effectiveFrom'
+            )
+            ->addOrderBy('upload.effectiveFrom', 'DESC')
+            ->addOrderBy('upload.id', 'DESC')
+            ->getQuery()
+            ->getArrayResult();
+        return array_map(fn (array $row) => [
+            'id' => (int)$row['id'],
+            'locationId' => (int)$row['locationId'],
+            'subunitId' => (int)$row['subunitId'],
+            'effectiveFrom' => $row['effectiveFrom']->format('Y-m-d'),
+        ], $rows);
+    }
+
+    /**
+     * @param int[] $ids
+     * @return array<int, WfoScheduleUpload> by id, with location, sub-unit and creator fetched
+     */
+    public function getUploadsByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(WfoScheduleUpload::class, 'upload')
+            ->addSelect('location', 'subunit')
+            ->innerJoin('upload.location', 'location')
+            ->innerJoin('upload.subunit', 'subunit');
+        $q->andWhere($q->expr()->in('upload.id', ':ids'))->setParameter('ids', array_values($ids));
+        $uploads = [];
+        foreach ($q->getQuery()->execute() as $upload) {
+            $uploads[$upload->getId()] = $upload;
+        }
+        return $uploads;
+    }
+
+    /**
+     * @param int[] $userIds
+     * @return array<int, array{empNumber: int|null, name: string}> by user id: the employee's name, else the user name
+     */
+    public function getUserDetails(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(User::class, 'user')
+            ->select(
+                'user.id AS id',
+                'user.userName AS userName',
+                'employee.empNumber AS empNumber',
+                'employee.firstName AS firstName',
+                'employee.lastName AS lastName'
+            )
+            ->leftJoin('user.employee', 'employee');
+        $q->andWhere($q->expr()->in('user.id', ':userIds'))->setParameter('userIds', array_values($userIds));
+        $details = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $details[(int)$row['id']] = $row['empNumber'] === null
+                ? ['empNumber' => null, 'name' => $row['userName']]
+                : ['empNumber' => (int)$row['empNumber'], 'name' => trim($row['firstName'] . ' ' . $row['lastName'])];
+        }
+        return $details;
     }
 }

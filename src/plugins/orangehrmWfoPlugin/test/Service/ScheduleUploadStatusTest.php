@@ -91,4 +91,15 @@ class ScheduleUploadStatusTest extends TestCase
         $statuses = (new ScheduleUploadStatus())->statuses($uploads, new DateTime('2026-12-12'));
         $this->assertSame(['CURRENT', 'UPCOMING'], [$statuses[1]['status'], $statuses[2]['status']]);
     }
+
+    public function testStatusesOfScalarRows(): void
+    {
+        $rows = [
+            ['id' => 1, 'locationId' => 1, 'subunitId' => 1, 'effectiveFrom' => '2026-12-07'],
+            ['id' => 2, 'locationId' => 1, 'subunitId' => 1, 'effectiveFrom' => '2026-12-14'],
+        ];
+        $statuses = (new ScheduleUploadStatus())->statusesOfRows($rows, new DateTime('2026-12-20'));
+        $this->assertSame(['REPLACED', '2026-12-14'], [$statuses[1]['status'], $statuses[1]['replacedOn']]);
+        $this->assertSame('CURRENT', $statuses[2]['status']);
+    }
 }

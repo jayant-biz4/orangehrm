@@ -453,4 +453,48 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $result = $this->service()->upload('wfo-schedule-template.xlsx', $content, 1, 1, new DateTime('2026-12-14'));
         $this->assertSame('The file has no rows', $result['fileError']);
     }
+
+    public function testARowThatFailsUnexpectedlyStillFinalisesTheUpload(): void
+    {
+        $stub = new class () extends ScheduleService {
+            public function save(
+                int $empNumber,
+                array $weekdays,
+                \DateTimeInterface $effectiveFrom,
+                ?string $remark = null,
+                ?WfoScheduleUpload $upload = null
+            ): WfoSchedule {
+                if ($upload !== null && $empNumber === 4) {
+                    throw new RuntimeException('Deadlock');
+                }
+                return parent::save($empNumber, $weekdays, $effectiveFrom, $remark, $upload);
+            }
+        };
+        $this->getContainer()->set(Services::WFO_SCHEDULE_SERVICE, $stub);
+        $result = $this->saveUpload($this->csv(['E007', 'Mon,Wed'], ['E004', 'Mon,Tue,Wed']), 1, 1, '2026-12-14');
+
+        $this->assertSame([true, false], array_column($result['rows'], 'saved'));
+        $this->assertSame([[], ["Couldn't save this row: try again"]], array_column($result['rows'], 'errors'));
+        $this->getEntityManager()->clear();
+        $upload = $this->getEntityManager()->find(WfoScheduleUpload::class, $result['id']);
+        $this->assertSame([2, 1, 1], [$upload->getRowCount(), $upload->getSavedCount(), $upload->getFailedCount()]);
+        $this->assertSame("Couldn't save this row: try again", $upload->getRows()[1]['error']);
+        $this->assertCount(1, $this->schedules(7));
+        $this->assertCount(0, $this->schedules(4));
+        $this->assertSame(1, $this->historyCount(ScheduleUploadService::HISTORY_ENTITY, 'UPLOAD'));
+    }
+
+    public function testListWithManyUploadsNamesTheUploaders(): void
+    {
+        foreach (['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'] as $date) {
+            $this->saveUpload($this->csv(['E007', 'Mon,Wed']), 1, 1, $date);
+        }
+        $list = $this->service()->getUploads('all', 3, 1);
+        $this->assertSame(5, $list['total']);
+        $this->assertCount(3, $list['items']);
+        $this->assertSame(
+            [['empNumber' => 1, 'name' => 'Hema Ops']],
+            array_values(array_unique(array_column($list['items'], 'uploadedBy'), SORT_REGULAR))
+        );
+    }
 }

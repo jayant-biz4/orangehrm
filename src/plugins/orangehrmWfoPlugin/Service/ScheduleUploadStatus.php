@@ -39,18 +39,31 @@ class ScheduleUploadStatus
      */
     public function statuses(array $uploads, DateTimeInterface $today): array
     {
+        return $this->statusesOfRows(array_map(fn (WfoScheduleUpload $upload) => [
+            'id' => $upload->getId(),
+            'locationId' => $upload->getLocation()->getId(),
+            'subunitId' => $upload->getSubunit()->getId(),
+            'effectiveFrom' => $upload->getEffectiveFrom()->format('Y-m-d'),
+        ], $uploads), $today);
+    }
+
+    /**
+     * @param array<int, array{id: int, locationId: int, subunitId: int, effectiveFrom: string}> $rows
+     * @return array<int, array{status: string, replacedOn: string|null}> by upload id
+     */
+    public function statusesOfRows(array $rows, DateTimeInterface $today): array
+    {
         $groups = [];
-        foreach ($uploads as $upload) {
-            $groups[$upload->getLocation()->getId() . '/' . $upload->getSubunit()->getId()][] = $upload;
+        foreach ($rows as $row) {
+            $groups[$row['locationId'] . '/' . $row['subunitId']][] = $row;
         }
         $todayText = $today->format('Y-m-d');
         $statuses = [];
         foreach ($groups as $group) {
-            usort($group, fn (WfoScheduleUpload $a, WfoScheduleUpload $b) => [$a->getEffectiveFrom()->format('Y-m-d'), $a->getId()]
-                <=> [$b->getEffectiveFrom()->format('Y-m-d'), $b->getId()]);
+            usort($group, fn (array $a, array $b) => [$a['effectiveFrom'], $a['id']] <=> [$b['effectiveFrom'], $b['id']]);
             $current = null;
             foreach ($group as $index => $upload) {
-                if ($upload->getEffectiveFrom()->format('Y-m-d') <= $todayText) {
+                if ($upload['effectiveFrom'] <= $todayText) {
                     $current = $index;
                 }
             }
@@ -59,12 +72,12 @@ class ScheduleUploadStatus
                 if ($current !== null && $index < $current) {
                     $status = [
                         'status' => self::REPLACED,
-                        'replacedOn' => $group[$index + 1]->getEffectiveFrom()->format('Y-m-d'),
+                        'replacedOn' => $group[$index + 1]['effectiveFrom'],
                     ];
                 } elseif ($index === $current) {
                     $status['status'] = self::CURRENT;
                 }
-                $statuses[$upload->getId()] = $status;
+                $statuses[$upload['id']] = $status;
             }
         }
         return $statuses;

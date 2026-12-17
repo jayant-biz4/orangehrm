@@ -93,6 +93,24 @@ class WfoScheduleUploadDaoTest extends KernelTestCase
         $this->assertCount(1, $this->dao->getUploads(null, 1, 1));
     }
 
+    public function testSummariesAreScalarNewestFirstAndUploadsLoadByIds(): void
+    {
+        $a = $this->upload(1, 2, '2026-12-14');
+        $b = $this->upload(2, 3, '2026-12-21');
+        $this->getEntityManager()->clear();
+
+        $this->assertSame([
+            ['id' => $b->getId(), 'locationId' => 2, 'subunitId' => 3, 'effectiveFrom' => '2026-12-21'],
+            ['id' => $a->getId(), 'locationId' => 1, 'subunitId' => 2, 'effectiveFrom' => '2026-12-14'],
+        ], $this->dao->getUploadSummaries());
+        $this->assertSame([], $this->dao->getUploadsByIds([]));
+        $this->assertSame(
+            [$a->getId() => 'HR'],
+            array_map(fn ($u) => $u->getSubunit()->getName(), $this->dao->getUploadsByIds([$a->getId()]))
+        );
+        $this->assertSame([], $this->dao->getUserDetails([]));
+    }
+
     public function testGetNarrowerUploadsOnlyStrictDescendantsSameLocationOnOrBefore(): void
     {
         $this->upload(1, 5, '2026-12-14');      // Pune, HR Operations: strict descendant of HR, on time

@@ -27,6 +27,7 @@ use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\CacheTrait;
+use OrangeHRM\Core\Traits\LoggerTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\Location;
@@ -61,6 +62,7 @@ class ScheduleUploadService
     use CacheTrait;
     use EntityManagerHelperTrait;
     use EvaluateAfterWriteTrait;
+    use LoggerTrait;
     use ScheduleServiceTrait;
     use WfoClockTrait;
 
@@ -269,19 +271,24 @@ class ScheduleUploadService
     public function getUploads(string $status, int $limit, int $offset): array
     {
         $dao = $this->getWfoScheduleUploadDao();
-        $uploads = $dao->getUploads(null, max(1, $dao->countUploads()), 0);
-        $statuses = $this->getScheduleUploadStatus()->statuses($uploads, $this->getWfoClock()->today());
+        $summaries = $dao->getUploadSummaries();
+        $statuses = $this->getScheduleUploadStatus()->statusesOfRows($summaries, $this->getWfoClock()->today());
+        $ids = array_column($summaries, 'id');
         if ($status === self::STATUS_ACTIVE) {
-            $uploads = array_values(array_filter(
-                $uploads,
-                fn (WfoScheduleUpload $upload) => $statuses[$upload->getId()]['status'] !== ScheduleUploadStatus::REPLACED
+            $ids = array_values(array_filter(
+                $ids,
+                fn (int $id) => $statuses[$id]['status'] !== ScheduleUploadStatus::REPLACED
             ));
         }
+        $total = count($ids);
+        $uploads = $dao->getUploadsByIds(array_slice($ids, $offset, $limit));
+        $pageIds = array_slice($ids, $offset, $limit);
+        $users = $dao->getUserDetails($this->creatorIds($uploads));
         $items = [];
-        foreach (array_slice($uploads, $offset, $limit) as $upload) {
-            $items[] = $this->getItem($upload, $statuses);
+        foreach ($pageIds as $id) {
+            $items[] = $this->getItem($uploads[$id], $statuses, $users);
         }
-        return ['items' => $items, 'total' => count($uploads)];
+        return ['items' => $items, 'total' => $total];
     }
 
     /**
@@ -295,9 +302,9 @@ class ScheduleUploadService
         if ($upload === null) {
             throw new RecordNotFoundException('No such upload');
         }
-        $uploads = $dao->getUploads(null, max(1, $dao->countUploads()), 0);
         $today = $this->getWfoClock()->today()->format('Y-m-d');
-        $statuses = $this->getScheduleUploadStatus()->statuses($uploads, $this->getWfoClock()->today());
+        $statuses = $this->getScheduleUploadStatus()
+            ->statusesOfRows($dao->getUploadSummaries(), $this->getWfoClock()->today());
 
         $rows = $upload->getRows();
         $empNumbers = array_values(array_filter(array_column($rows, 'empNumber')));
@@ -348,7 +355,11 @@ class ScheduleUploadService
             $counts[$now['status']]++;
             $rows[$index]['now'] = $now;
         }
-        return WfoScheduleUploadModel::headerOf($this->getItem($upload, $statuses)) + ['rows' => $rows, 'counts' => $counts];
+        return WfoScheduleUploadModel::headerOf($this->getItem(
+            $upload,
+            $statuses,
+            $dao->getUserDetails($this->creatorIds([$upload]))
+        )) + ['rows' => $rows, 'counts' => $counts];
     }
 
     /**
@@ -520,7 +531,15 @@ class ScheduleUploadService
             return $e->getMessage();
         } catch (Throwable $e) {
             $this->rollBackTransaction();
-            throw $e;
+            if ($dryRun) {
+                throw $e;
+            }
+            // Finish the upload: the row is reported as failed and can be uploaded again
+            $this->getLogger()->warning('WFO schedule upload row failed', [
+                'empNumber' => $empNumber,
+                'error' => $e->getMessage(),
+            ]);
+            return "Couldn't save this row: try again";
         } finally {
             // Entities of a rolled-back row must not be seen by the next one
             $this->getEntityManager()->clear();
@@ -542,23 +561,32 @@ class ScheduleUploadService
 
     /**
      * @param array<int, array{status: string, replacedOn: string|null}> $statuses by upload id
+     * @param array<int, array{empNumber: int|null, name: string}> $users by user id
      * @return array{upload: WfoScheduleUpload, status: string, replacedOn: string|null, uploadedBy: array}
      */
-    private function getItem(WfoScheduleUpload $upload, array $statuses): array
+    private function getItem(WfoScheduleUpload $upload, array $statuses, array $users): array
     {
-        $user = $upload->getCreatedBy();
-        $employee = $user?->getEmployee();
+        $userId = $upload->getCreatedBy()?->getId();
         return [
             'upload' => $upload,
             'status' => $statuses[$upload->getId()]['status'],
             'replacedOn' => $statuses[$upload->getId()]['replacedOn'],
-            'uploadedBy' => [
-                'empNumber' => $employee?->getEmpNumber(),
-                'name' => $employee === null
-                    ? ($user?->getUserName() ?? '')
-                    : trim($employee->getFirstName() . ' ' . $employee->getLastName()),
-            ],
+            'uploadedBy' => $users[$userId] ?? ['empNumber' => null, 'name' => ''],
         ];
+    }
+
+    /**
+     * @param WfoScheduleUpload[] $uploads
+     * @return int[] (the proxy's id needs no query)
+     */
+    private function creatorIds(array $uploads): array
+    {
+        $ids = [];
+        foreach ($uploads as $upload) {
+            $id = $upload->getCreatedBy()?->getId();
+            $id === null || $ids[$id] = $id;
+        }
+        return array_values($ids);
     }
 
     private function scopeName(Location $location, Subunit $subunit): string
