@@ -25,6 +25,7 @@ import ComplianceReport from './pages/ComplianceReport.vue';
 import BulkAssignments from './pages/BulkAssignments.vue';
 import PolicyAssignments from './pages/PolicyAssignments.vue';
 import Schedules from './pages/Schedules.vue';
+import ScheduleUploadDetail from './pages/ScheduleUploadDetail.vue';
 import NeedsSetup from './pages/NeedsSetup.vue';
 import HrTeam from './pages/HrTeam.vue';
 import Policies from './pages/Policies.vue';
@@ -40,6 +41,7 @@ export default {
   'wfo-policy-assignments': PolicyAssignments,
   'wfo-bulk-assignments': BulkAssignments,
   'wfo-schedules': Schedules,
+  'wfo-schedule-upload': ScheduleUploadDetail,
   'wfo-needs-setup': NeedsSetup,
   'wfo-hr-team': HrTeam,
   'wfo-policies': Policies,

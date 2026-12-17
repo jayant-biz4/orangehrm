@@ -27,7 +27,7 @@
         :emp-number="empNumber"
         :emp-name="empName"
       />
-      <schedule-upload v-else-if="tab === 'uploads'" />
+      <uploads-tab v-else-if="tab === 'uploads'" />
       <template v-else>
         <div class="orangehrm-card-container">
           <oxd-text tag="h6" class="orangehrm-main-title">
@@ -54,8 +54,8 @@
 
 <script>
 import ClientPostings from '@/orangehrmWfoPlugin/components/ClientPostings';
-import ScheduleUpload from '@/orangehrmWfoPlugin/components/ScheduleUpload';
 import SetScheduleTab from '@/orangehrmWfoPlugin/components/SetScheduleTab';
+import UploadsTab from '@/orangehrmWfoPlugin/components/UploadsTab';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 import WfoTabs from '@/orangehrmWfoPlugin/components/WfoTabs';
 
@@ -68,7 +68,7 @@ export default {
     'set-schedule-tab': SetScheduleTab,
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'client-postings': ClientPostings,
-    'schedule-upload': ScheduleUpload,
+    'uploads-tab': UploadsTab,
   },
   props: {
     // Set (name resolved by the server) when arriving from Needs Setup

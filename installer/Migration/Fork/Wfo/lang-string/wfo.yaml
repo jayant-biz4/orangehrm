@@ -262,10 +262,10 @@ langStrings:
     value: '{saved} rows saved, {failed} not saved'
     unitId: upload_saved_summary
   -
-    value: 'Columns: Employee Id, Policy (a policy name or Exempt), Weekdays (such as Tue,Thu), Client, Client from, Client to, Effective from. Leave a cell blank to change nothing.'
+    value: 'Columns: Employee Id and Weekdays (such as Tue,Thu). The template also lists Name, Job title, Sub-unit, Policy and the current office days for reference; they are ignored.'
     unitId: upload_note_columns
   -
-    value: 'Dates: YYYY-MM-DD or DD-MM-YYYY. A schedule starts on a Monday; a policy on the first day of its period.'
+    value: 'Every row needs its Weekdays. The schedule starts on the Monday chosen above.'
     unitId: upload_note_dates
   -
     value: 'Each row is saved completely or not at all. At most 2,000 rows in a .xlsx or .csv file of up to 2 MB.'
@@ -996,3 +996,99 @@ langStrings:
   -
     value: 'Saved for {count} employees'
     unitId: saved_for_count
+  -
+    value: 'Download template for {scope}'
+    unitId: download_template_for
+  -
+    value: 'Every employee in the file must be in the chosen location and sub-unit. A narrower sub-unit''s upload wins over its parent''s for its own people.'
+    unitId: upload_scope_note
+  -
+    value: 'Lists the employees of this scope and their policy.'
+    unitId: upload_template_hint
+  -
+    value: 'Clear result'
+    unitId: clear_result
+  -
+    value: 'Current & upcoming'
+    unitId: current_and_upcoming
+  -
+    value: 'All uploads'
+    unitId: all_uploads
+  -
+    value: 'Uploaded by'
+    unitId: uploaded_by
+  -
+    value: 'Uploaded on'
+    unitId: uploaded_on
+  -
+    value: 'Employees in file'
+    unitId: employees_in_file
+  -
+    value: 'Rows saved / failed'
+    unitId: rows_saved_failed
+  -
+    value: 'Current'
+    unitId: upload_status_current
+  -
+    value: 'Upcoming'
+    unitId: upload_status_upcoming
+  -
+    value: 'Replaced {date}'
+    unitId: upload_status_replaced
+  -
+    value: 'File'
+    unitId: upload_file
+  -
+    value: 'Click a row to see its employees. Only one upload is current per location and sub-unit.'
+    unitId: uploads_list_hint
+  -
+    value: 'No uploads yet'
+    unitId: no_uploads_yet
+  -
+    value: '← Back to uploads'
+    unitId: back_to_uploads
+  -
+    value: 'Effective from {date} · uploaded by {by} on {at} · {saved} saved, {failed} failed'
+    unitId: upload_detail_summary
+  -
+    value: 'Original file ({type})'
+    unitId: original_file
+  -
+    value: 'In force'
+    unitId: now_in_force
+  -
+    value: 'Changed later by edit'
+    unitId: tile_changed_by_edit
+  -
+    value: 'Taken over by another upload'
+    unitId: tile_changed_by_upload
+  -
+    value: 'Rows not saved'
+    unitId: tile_not_saved
+  -
+    value: 'Employees in this upload'
+    unitId: employees_in_this_upload
+  -
+    value: 'All rows'
+    unitId: rows_filter_all
+  -
+    value: 'Changed later'
+    unitId: rows_filter_changed
+  -
+    value: 'Not saved'
+    unitId: rows_filter_not_saved
+  -
+    value: 'Office days in file'
+    unitId: office_days_in_file
+  -
+    value: 'Starts {date}'
+    unitId: now_starts
+  -
+    value: 'Changed by edit {date} ({by})'
+    unitId: now_changed_by_edit
+  -
+    value: 'Upload for {scope} from {date}'
+    unitId: now_changed_by_upload
+  -
+    value: 'Not saved: {error}'
+    unitId: now_not_saved

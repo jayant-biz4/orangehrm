@@ -19,13 +19,14 @@ import {shallowMount} from '@vue/test-utils';
 import {$t} from '@/orangehrmWfoPlugin/util/__tests__/helpers/wfoLang';
 import Schedules from '../Schedules.vue';
 import SetScheduleTab from '../../components/SetScheduleTab.vue';
-import ScheduleUpload from '../../components/ScheduleUpload.vue';
+import UploadsTab from '../../components/UploadsTab.vue';
 import ClientPostings from '../../components/ClientPostings.vue';
 import WfoEmployeeAutocomplete from '../../components/WfoEmployeeAutocomplete.vue';
 
 jest.mock('@/core/util/services/api.service', () => ({
   APIService: class {},
 }));
+jest.mock('@/core/util/helper/navigation', () => ({navigate: jest.fn()}));
 jest.mock('@ohrm/oxd', () => ({
   OxdDialog: {template: '<div />'},
 }));
@@ -42,12 +43,12 @@ describe('orangehrmWfoPlugin/pages/Schedules.vue', () => {
   test('opens Set schedule by default', () => {
     const wrapper = mountPage('');
     expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(true);
-    expect(wrapper.findComponent(ScheduleUpload).exists()).toBe(false);
+    expect(wrapper.findComponent(UploadsTab).exists()).toBe(false);
   });
 
   test('?tab=uploads opens Uploads', () => {
     const wrapper = mountPage('?tab=uploads');
-    expect(wrapper.findComponent(ScheduleUpload).exists()).toBe(true);
+    expect(wrapper.findComponent(UploadsTab).exists()).toBe(true);
     expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(false);
   });
 
@@ -74,7 +75,7 @@ describe('orangehrmWfoPlugin/pages/Schedules.vue', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (wrapper.vm as any).onTab('uploads');
     await wrapper.vm.$nextTick();
-    expect(wrapper.findComponent(ScheduleUpload).exists()).toBe(true);
+    expect(wrapper.findComponent(UploadsTab).exists()).toBe(true);
     expect(window.location.search).toBe('?tab=uploads');
   });
 });

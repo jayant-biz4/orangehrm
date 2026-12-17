@@ -375,6 +375,13 @@ wfo_view_schedules:
   controller: OrangeHRM\Wfo\Controller\SchedulesController::handle
   methods: [ GET ]
 
+wfo_schedule_upload:
+  path: /wfo/scheduleUpload/{id}
+  controller: OrangeHRM\Wfo\Controller\ScheduleUploadController::handle
+  methods: [ GET ]
+  requirements:
+    id: \d+
+
 wfo_view_needs_setup:
   path: /wfo/viewNeedsSetup
   controller: OrangeHRM\Wfo\Controller\NeedsSetupController::handle
