@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Tests\Wfo\Authorization;
 
+use OrangeHRM\Authentication\Exception\ForbiddenException as PageForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Controller\PublicControllerInterface;
 use OrangeHRM\Framework\Http\Request;
@@ -63,11 +64,14 @@ class WfoVisibilitySubscriberTest extends AbstractWfoEmployeeSetupTestCase
 
     private function assertRefused(string $path): void
     {
+        // An API call gets a 403; a page or file gets the standard Forbidden page (the exception core's screen
+        // authorization throws, which ScreenAuthorizationSubscriber turns into ForbiddenController)
+        $expected = str_starts_with($path, '/api/') ? ForbiddenException::class : PageForbiddenException::class;
         try {
             $this->dispatch($path);
             $this->fail("Expected $path to be refused");
-        } catch (ForbiddenException $e) {
-            $this->assertTrue(true);
+        } catch (ForbiddenException|PageForbiddenException $e) {
+            $this->assertInstanceOf($expected, $e, $path);
         }
     }
 

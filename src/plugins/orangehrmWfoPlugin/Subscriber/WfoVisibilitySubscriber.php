@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Subscriber;
 
+use OrangeHRM\Authentication\Exception\ForbiddenException as PageForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Controller\PublicControllerInterface;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
@@ -29,7 +30,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Fork patch (WFO): the one gate that keeps WFO pages (/wfo/...) and APIs (/api/v2/wfo/...) to the users the module
- * concerns (see WfoVisibilityService). A refused page shows the standard "not available" page, an API call gets 403.
+ * concerns (see WfoVisibilityService). A refused page or file gets core's Forbidden page (the exception
+ * ScreenAuthorizationSubscriber forwards to ForbiddenController), an API call gets 403.
  * No WFO endpoint is exempt: the one outside caller, the WFO policy field on PIM > Add Employee, is a page prop
  * (SaveEmployeeController), not an API call.
  */
@@ -66,7 +68,10 @@ class WfoVisibilitySubscriber extends AbstractEventSubscriber
             return;
         }
         if (!$this->getWfoVisibilityService()->canSeeWfo($userId)) {
-            throw new ForbiddenException('Unauthorized');
+            if (str_starts_with(rawurldecode($event->getRequest()->getPathInfo()), '/api/')) {
+                throw new ForbiddenException('Unauthorized');
+            }
+            throw new PageForbiddenException();
         }
     }
 
