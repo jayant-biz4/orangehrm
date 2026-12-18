@@ -155,7 +155,7 @@ Adding an office location later:
 |---|---|
 | `essl-sync.ps1` | Reads punches from the `.mdb` and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing. |
 | `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `dayStartsAt` (`08:00`), `overlapHours` (24). |
-| `install-task.ps1` | Registers the scheduled task: Monday to Friday, every 15 minutes, 08:00 to 22:00, as SYSTEM, in 32-bit PowerShell. |
+| `install-task.ps1` | Registers the scheduled task: every day, every 15 minutes, 08:00 to 23:15, as SYSTEM, in 32-bit PowerShell. Re-running it updates an existing task. |
 
 - It reads the monthly `DeviceLogs_<month>_<year>` tables covering the window and the month before
   it, plus the plain `DeviceLogs` table (usually empty), columns `UserId` (the employee code, the
@@ -167,9 +167,9 @@ Adding an office location later:
   missed: load it by putting an earlier `lastSyncedAt` in `state.json`.
 - Each run sends punches downloaded from (last successful sync - `overlapHours`) up to now. `state.json` keeps
   the last successful sync and only moves after OrangeHRM accepts every batch, so a failed run
-  (internet down, database locked) is caught up by the next one. Punches made after 22:00 go with
-  the next morning's 08:00 run, and weekend punches with Monday's, so a late departure shows up
-  the next morning. The first run starts at midnight today; put an earlier
+  (internet down, database locked) is caught up by the next one. Punches made after 23:15 go with
+  the next morning's 08:00 run. The last run (23:15) comes before WFO's nightly evaluation at 23:30, and
+  weekends run too, so weekend punches show the same day. The first run starts at midnight today; put an earlier
   `lastSyncedAt` in `state.json` to load older days.
 - It opens the database in shared mode, for under a second. It asks for read-only (`Mode=Read|Share Deny None`) and falls back to the default shared mode when the Jet driver rejects that; it only ever runs SELECTs.
   Access allows many connections at once through its `.ldb` lock file. The account must be able to
