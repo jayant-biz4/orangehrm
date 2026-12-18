@@ -582,6 +582,24 @@ default policy. Admin and `WfoHr` can both edit rules and the default policy (AP
 
 The last HR rule cannot be removed. Roles are computed per request, never assigned on a user.
 
+### Who sees WFO
+
+The WFO side-panel item, the `/wfo/...` pages and the `/api/v2/wfo/...` endpoints are visible only to users the
+module concerns (`Service/WfoVisibilityService::canSeeWfo`). A user sees WFO when any of these holds:
+
+1. they have the OrangeHRM Admin role;
+2. they are `WfoHr` or `WfoViewer` (HR rules);
+3. their employee has a non-Exempt policy in force today (the latest assignment with `effective_from <= today`) or an
+   assignment with a policy starting after today.
+
+Everyone else gets no WFO menu item, the standard "not available" page on WFO URLs, and 403 on WFO API calls
+(`Subscriber/WfoVisibilitySubscriber`, the single gate; it runs for every `/wfo` and `/api/v2/wfo` request and no
+endpoint is exempt). The WFO Policy field on PIM > Add Employee is a page prop, not an API call, so it is not affected.
+Admin > Configuration > WFO Policies / Settings stay available to Admin.
+
+Menus are cached per session, so a change (a policy assigned, a role rule added) shows the menu item after the user's
+next login. The pages and APIs follow the change immediately.
+
 ## Extra endpoints
 
 - `GET /api/v2/wfo/lookups`: WFO-owned lookups (job titles, sub-units, employment statuses, locations) so HR and
@@ -761,6 +779,7 @@ DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated';
 - Patched core files (marked `Fork patch (WFO)`): `src/lib/framework/Services.php` (service ids),
   `orangehrmPimPlugin/Api/EmployeeAPI.php` (`wfoPolicyId`/`wfoExempt` on create),
   `orangehrmPimPlugin/Controller/SaveEmployeeController.php` (`wfo-choices` prop),
+  `orangehrmCorePlugin/Service/MenuService.php` (hides the WFO side-panel item, see "Who sees WFO"),
   `src/client/src/orangehrmPimPlugin/pages/employee/SaveEmployee.vue` (WFO Policy field).
 
 ## Re-applying on an upstream upgrade

@@ -19,16 +19,19 @@
 
 namespace OrangeHRM\Tests\Wfo\Menu;
 
+use DateTime;
 use OrangeHRM\Admin\Service\UserService;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory;
 use OrangeHRM\Core\Dto\AttributeBag;
 use OrangeHRM\Core\Helper\ModuleScreenHelper;
 use OrangeHRM\Core\Service\ConfigService;
+use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Core\Service\MenuService;
 use OrangeHRM\Entity\I18NLangString;
 use OrangeHRM\Entity\I18NLanguage;
 use OrangeHRM\Entity\I18NTranslation;
+use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoRoleRule;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\Http\RequestStack;
@@ -43,7 +46,8 @@ use OrangeHRM\Tests\Util\TestDataService;
  * @group Wfo
  * @group Menu
  *
- * Needs the menu fixtures: users 1 (Admin), 2 (ESS, made WfoHr by a USER rule here) and 3 (plain ESS)
+ * Needs the menu fixtures: users 1 (Admin), 2 (ESS, made WfoHr by a USER rule here) and 3 (plain ESS, employee 2).
+ * ESS users see the WFO side panel item only with a policy (WfoVisibilityService)
  */
 class WfoMenuTest extends KernelTestCase
 {
@@ -77,7 +81,8 @@ class WfoMenuTest extends KernelTestCase
     protected function tearDown(): void
     {
         $this->setModuleStatus(false);
-        TestDataService::truncateSpecificTables([WfoRoleRule::class]);
+        TestDataService::truncateSpecificTables([WfoRoleRule::class, WfoAssignment::class]);
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_wfo_policy WHERE id = 1');
         Config::set(Config::I18N_ENABLED, true);
         // Drops the mock auth user from the container
         parent::tearDown();
@@ -119,7 +124,11 @@ class WfoMenuTest extends KernelTestCase
             fn (string $name) => $attributeBag->has($name)
         );
 
+        $dateTimeHelper = $this->getMockBuilder(DateTimeHelperService::class)->onlyMethods(['getNow'])->getMock();
+        $dateTimeHelper->method('getNow')->willReturnCallback(fn () => new DateTime());
+
         $this->createKernelWithMockServices([
+            Services::DATETIME_HELPER_SERVICE => $dateTimeHelper,
             Services::REQUEST_STACK => $requestStack,
             Services::AUTH_USER => $authUser,
             Services::CONFIG_SERVICE => new ConfigService(),
@@ -216,13 +225,55 @@ class WfoMenuTest extends KernelTestCase
         $this->assertSame('/wfo/viewPolicyAssignments', $this->find($top, 'Employee Policies')['url']);
     }
 
-    public function testPlainEssUserSeesOnlyMyWfoAndWfoExceptions(): void
+    private function givePolicy(int $empNumber, ?int $policyId = 1, string $from = '2020-01-06'): void
     {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement(
+            "INSERT IGNORE INTO ohrm_wfo_policy (id, name, is_active, created_at) VALUES (1, 'Standard', 1, '2026-12-01 00:00:00')"
+        );
+        $connection->insert('ohrm_wfo_assignment', [
+            'emp_number' => $empNumber,
+            'policy_id' => $policyId,
+            'effective_from' => $from,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $this->getEntityManager()->clear();
+    }
+
+    public function testEssUserWithAPolicySeesOnlyMyWfoAndWfoExceptions(): void
+    {
+        $this->givePolicy(2);
+
         [$sidePanel, $top] = $this->getMenuItems(self::ESS, '/wfo/viewMyWfo');
 
         $this->assertContains('WFO', $this->names($sidePanel));
         $this->assertSame(['My WFO', 'WFO Exceptions'], $this->names($top));
         $this->assertTrue($this->find($top, 'My WFO')['active']);
+    }
+
+    public function testEssUserWithoutAPolicyHasNoWfoItem(): void
+    {
+        [$sidePanel] = $this->getMenuItems(self::ESS, '/admin/viewSystemUsers');
+
+        $this->assertNotContains('WFO', $this->names($sidePanel));
+    }
+
+    public function testExemptOnlyEssUserHasNoWfoItem(): void
+    {
+        $this->givePolicy(2, null);
+
+        [$sidePanel] = $this->getMenuItems(self::ESS, '/admin/viewSystemUsers');
+
+        $this->assertNotContains('WFO', $this->names($sidePanel));
+    }
+
+    public function testAdminAndHrKeepTheWfoItem(): void
+    {
+        [$adminPanel] = $this->getMenuItems(self::ADMIN, '/admin/viewSystemUsers');
+        [$hrPanel] = $this->getMenuItems(self::HR, '/admin/viewSystemUsers');
+
+        $this->assertContains('WFO', $this->names($adminPanel));
+        $this->assertContains('WFO', $this->names($hrPanel));
     }
 
     /**

@@ -43,9 +43,11 @@ use OrangeHRM\Wfo\Service\ScheduleService;
 use OrangeHRM\Wfo\Service\WfoClock;
 use OrangeHRM\Wfo\Service\WfoNewEmployees;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
+use OrangeHRM\Wfo\Service\WfoVisibilityService;
 use OrangeHRM\Wfo\Subscriber\WfoModuleStatusSubscriber;
 use OrangeHRM\Wfo\Subscriber\WfoEmploymentSubscriber;
 use OrangeHRM\Wfo\Subscriber\WfoNewEmployeeSubscriber;
+use OrangeHRM\Wfo\Subscriber\WfoVisibilitySubscriber;
 
 // Fork patch (WFO)
 class WfoPluginConfiguration implements
@@ -70,7 +72,9 @@ class WfoPluginConfiguration implements
         $this->getContainer()->register(Services::WFO_ASSIGNMENT_RULE_SERVICE, AssignmentRuleService::class);
         $this->getContainer()->register(Services::WFO_EXCEPTION_SERVICE, ExceptionService::class);
         $this->getContainer()->register(Services::WFO_MY_WFO_SERVICE, MyWfoService::class);
+        $this->getContainer()->register(Services::WFO_VISIBILITY_SERVICE, WfoVisibilityService::class);
         $this->getEventDispatcher()->addSubscriber(new WfoModuleStatusSubscriber());
+        $this->getEventDispatcher()->addSubscriber(new WfoVisibilitySubscriber());
         $this->getEventDispatcher()->addSubscriber(new WfoEmploymentSubscriber());
         $newEmployeeSubscriber = new WfoNewEmployeeSubscriber();
         $this->getEventDispatcher()->addSubscriber($newEmployeeSubscriber);
