@@ -86,10 +86,23 @@ class WfoVisibilityServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertTrue($this->canSee(7));
     }
 
-    public function testEmployeeWithPolicyStartingNextWeekSeesWfo(): void
+    /**
+     * An employee sees WFO once their policy has started, not before (today is 2026-12-12)
+     */
+    public function testEmployeeWithPolicyStartingNextWeekDoesNotYet(): void
     {
         $this->setAssignments(3, [[1, '2026-12-14']]);
-        $this->assertTrue($this->canSee(9));
+        $this->assertFalse($this->canSee(9));
+    }
+
+    public function testEmployeeAssignedAPolicyWhoseFirstVersionStartsLaterDoesNotYet(): void
+    {
+        // assigned since 2026-12-07, but the policy's rules start on 2026-12-21
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE ohrm_wfo_policy_version SET effective_from = '2026-12-21' WHERE id = 1"
+        );
+        $this->setAssignments(3, [[1, '2026-12-07']]);
+        $this->assertFalse($this->canSee(9));
     }
 
     public function testEmployeeWithOnlyExemptAssignmentDoesNot(): void
@@ -109,10 +122,10 @@ class WfoVisibilityServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertFalse($this->canSee(9));
     }
 
-    public function testEmployeeExemptNowButPolicyUpcomingSeesWfo(): void
+    public function testEmployeeExemptNowButPolicyUpcomingDoesNotYet(): void
     {
         $this->setAssignments(3, [[null, '2026-12-07'], [1, '2026-12-21']]);
-        $this->assertTrue($this->canSee(9));
+        $this->assertFalse($this->canSee(9));
     }
 
     public function testUnknownUserDoesNot(): void

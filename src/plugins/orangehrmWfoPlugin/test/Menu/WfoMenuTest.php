@@ -231,6 +231,11 @@ class WfoMenuTest extends KernelTestCase
         $connection->executeStatement(
             "INSERT IGNORE INTO ohrm_wfo_policy (id, name, is_active, created_at) VALUES (1, 'Standard', 1, '2026-12-01 00:00:00')"
         );
+        // An employee sees WFO once their policy has started: it needs a version in force
+        $connection->executeStatement(
+            "INSERT IGNORE INTO ohrm_wfo_policy_version (id, policy_id, effective_from, period, schedule_type, required_days, created_at)
+             VALUES (1, 1, '2020-01-06', 'W', 'FIXED', 2, '2026-12-01 00:00:00')"
+        );
         $connection->insert('ohrm_wfo_assignment', [
             'emp_number' => $empNumber,
             'policy_id' => $policyId,

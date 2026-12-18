@@ -589,10 +589,11 @@ module concerns (`Service/WfoVisibilityService::canSeeWfo`). A user sees WFO whe
 
 1. they have the OrangeHRM Admin role;
 2. they are `WfoHr` or `WfoViewer` (HR rules);
-3. their employee has a non-Exempt policy in force today (the latest assignment with `effective_from <= today`) or an
-   assignment with a policy starting after today.
+3. their employee's policy has started: the assignment in force today (the latest with `effective_from <= today`)
+   names a policy (not Exempt) and that policy has a version in force today. An employee whose assignment or policy
+   starts later sees WFO from that day (at their next login).
 
-Everyone else gets no WFO menu item, the standard "not available" page on WFO URLs, and 403 on WFO API calls
+Everyone else gets no WFO menu item, the standard Forbidden page on WFO URLs, and 403 on WFO API calls
 (`Subscriber/WfoVisibilitySubscriber`, the single gate; it runs for every `/wfo` and `/api/v2/wfo` request and no
 endpoint is exempt). The WFO Policy field on PIM > Add Employee is a page prop, not an API call, so it is not affected.
 Admin > Configuration > WFO Policies / Settings stay available to Admin.

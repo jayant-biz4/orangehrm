@@ -29,8 +29,9 @@ use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 /**
  * Fork patch (WFO): who sees the WFO module (side panel item, pages and APIs). Answers are kept per user for the request.
  *
- * A user sees it when they are an Admin, WFO HR or WFO Viewer, or their employee has a policy (not Exempt) in force
- * today or starting later.
+ * A user sees it when they are an Admin, WFO HR or WFO Viewer, or their employee's policy has started: the assignment in
+ * force today names a policy (not Exempt) and that policy has a version in force today. Before the policy starts
+ * (a later assignment, or a policy whose first version is later) the employee does not see it yet.
  */
 class WfoVisibilityService
 {
@@ -65,26 +66,25 @@ class WfoVisibilityService
             return true;
         }
         $employee = $user->getEmployee();
-        return $employee !== null && $this->hasPolicyNowOrLater($employee->getEmpNumber());
+        return $employee !== null && $this->hasPolicyInForce($employee->getEmpNumber());
     }
 
-    private function hasPolicyNowOrLater(int $empNumber): bool
+    private function hasPolicyInForce(int $empNumber): bool
     {
         $today = $this->getWfoClock()->today()->format('Y-m-d');
         $connection = $this->getEntityManager()->getConnection();
         try {
-            $current = $connection->fetchOne(
+            $policyId = $connection->fetchOne(
                 'SELECT policy_id FROM ohrm_wfo_assignment WHERE emp_number = :empNumber AND effective_from <= :today
                  ORDER BY effective_from DESC, id DESC LIMIT 1',
                 ['empNumber' => $empNumber, 'today' => $today]
             );
-            if ($current !== false && $current !== null) {
-                return true;
+            if ($policyId === false || $policyId === null) {
+                return false;
             }
             return (bool)$connection->fetchOne(
-                'SELECT 1 FROM ohrm_wfo_assignment
-                 WHERE emp_number = :empNumber AND effective_from > :today AND policy_id IS NOT NULL LIMIT 1',
-                ['empNumber' => $empNumber, 'today' => $today]
+                'SELECT 1 FROM ohrm_wfo_policy_version WHERE policy_id = :policyId AND effective_from <= :today LIMIT 1',
+                ['policyId' => $policyId, 'today' => $today]
             );
         } catch (TableNotFoundException $e) {
             // WFO schema not created yet
