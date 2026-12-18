@@ -252,6 +252,7 @@ Priorities: **M** = must have for the first release, **S** = should have, **C** 
 | FR-10.4 | A weekly digest to WFO HR: pending applications, open make-ups, last week's violations. | C |
 | FR-10.5 | Emails queued by the nightly job are sent by the job itself. They don't wait for someone to open a page. | M |
 | FR-10.6 | Teams notifications come later, through hr-automation. | — |
+| FR-10.7 | **Daily compliance email** to WFO HR users only, twice on each weekday (Mon–Fri): at 12:30 and at 20:00 (Asia/Kolkata). It lists the employees expected in the office that day who are not in, with the same filters as the Daily Report's "Expected, not in" list, so it leaves out anyone on leave, on a holiday, on an approved exception or otherwise excused. Requested 2026-12-18; planned, not built yet. Open points for its plan: whether a weekday holiday for everyone sends nothing; how pending exceptions and half-day leave show; whether the 20:00 email lists only those still not in; whether the module's go-live date and a skipped run (server down) matter. | S |
 
 ### 6.11 History and data
 
