@@ -25,6 +25,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $BatchSize = 500
+$skippedRows = 0
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $config = Get-Content $ConfigPath -Raw | ConvertFrom-Json
 $statePath = Join-Path $PSScriptRoot 'state.json'
@@ -97,8 +98,14 @@ function Read-Punches($connection, [datetime]$from, [datetime]$to) {
         $reader = $command.ExecuteReader()
         try {
             while ($reader.Read()) {
+                $empCode = ([string]$reader['UserId']).Trim()
+                # OrangeHRM refuses a whole batch for one blank or over-long code (HTTP 422): leave such rows out
+                if ($empCode -eq '' -or $empCode.Length -gt 50 -or $reader['LogDate'] -is [System.DBNull]) {
+                    $script:skippedRows++
+                    continue
+                }
                 $punches.Add([ordered]@{
-                    empCode   = ([string]$reader['UserId']).Trim()
+                    empCode   = $empCode
                     timestamp = ([datetime]$reader['LogDate']).ToString("yyyy-MM-dd'T'HH:mm:ss", $Invariant)
                 })
             }
@@ -183,6 +190,23 @@ function Export-Employees($connection) {
     "Wrote $($users.Count) device users to $usersPath"
 }
 
+# The response body of a failed request: OrangeHRM puts the reason there (e.g. which parameter is invalid)
+function Get-ErrorBody($errorRecord) {
+    if ($errorRecord.ErrorDetails -and $errorRecord.ErrorDetails.Message) {
+        return $errorRecord.ErrorDetails.Message
+    }
+    $response = $errorRecord.Exception.Response
+    if ($response) {
+        try {
+            $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
+            return $reader.ReadToEnd()
+        } catch {
+            return ''
+        }
+    }
+    return ''
+}
+
 function Get-AccessToken {
     $response = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/oauth2/token" -Body @{
         grant_type    = 'client_credentials'
@@ -232,12 +256,20 @@ try {
     }
 
     Write-Log ('Read {0} punches downloaded from {1:yyyy-MM-dd HH:mm} to {2:yyyy-MM-dd HH:mm}' -f $punches.Count, $from, $runStart)
+    if ($skippedRows -gt 0) {
+        Write-Log ('Left out {0} rows with a blank or over-long UserId, or no LogDate' -f $skippedRows)
+    }
     if ($punches.Count -gt 0) {
         Send-Punches (Get-AccessToken) $punches
     }
     @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
     exit 0
 } catch {
-    Write-Log "FAILED: $_"
+    $body = Get-ErrorBody $_
+    if ($body) {
+        Write-Log "FAILED: $_ Response: $body"
+    } else {
+        Write-Log "FAILED: $_"
+    }
     exit 1
 }
