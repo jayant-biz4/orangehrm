@@ -357,7 +357,7 @@ class DeviceImportServiceTest extends KernelTestCase
         ));
     }
 
-    public function testMergeKeepsAnOtherPunchOutSourceUnlessTheDeviceWins(): void
+    public function testMergeKeepsAnOtherPunchOutSource(): void
     {
         // R4: device record 2 was punched out on the web at 17:00
         $connection = $this->getEntityManager()->getConnection();
@@ -370,9 +370,10 @@ class DeviceImportServiceTest extends KernelTestCase
         $this->import([['1123', '2026-12-06T09:00:00']]);
         $this->assertSame(['punchIn' => 'essl', 'punchOut' => 'web'], $this->getSourceKeys(2));
 
+        // I-1: a later exit punch never replaces a punch out made elsewhere
         $this->import([['1123', '2026-12-06T18:10:00']]);
-        $this->assertSame(['punchIn' => 'essl', 'punchOut' => 'essl'], $this->getSourceKeys(2));
-        $this->assertSame('2026-12-06 18:10:00', $this->findRecord(2)->getPunchOutUserTime()->format('Y-m-d H:i:s'));
+        $this->assertSame(['punchIn' => 'essl', 'punchOut' => 'web'], $this->getSourceKeys(2));
+        $this->assertSame('2026-12-06 17:00:00', $this->findRecord(2)->getPunchOutUserTime()->format('Y-m-d H:i:s'));
     }
 
     public function testEarlierPunchMovesPunchInOfAnOpenDeviceRecordAndDoesNotPunchOut(): void

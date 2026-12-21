@@ -284,7 +284,9 @@ class DeviceImportService
         }
         if ($recordPunchOut instanceof DateTime) {
             // The record's own punch out stays: when HR edited it, and when it is no later than the newest exit punch
+            // A punch out made elsewhere (Teams, web) is never replaced, even on a device record
             $keep = $record->getOutEditedAt() instanceof DateTime
+                || $record->getOutSource() !== self::SOURCE_KEY
                 || $exit === null
                 || $exit->getTimestamp() <= $recordPunchOut->getTimestamp();
             $punchOut = $keep ? $recordPunchOut : $exit;

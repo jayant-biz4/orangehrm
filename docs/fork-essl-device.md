@@ -29,7 +29,7 @@ sent it. It reads and writes attendance only through the Attendance plugin's ser
 | R1 | One attendance record per employee per **work day**. A work day starts at the setting `essl_device.day_start` (default `00:00`, so a work day is a calendar day; Admin > Configuration > eSSL Device) and ends at the same time the next day. A punch before the day start belongs to the work day before. The request's `dayStartsAt` is optional and ignored: an old PC config that still sends `08:00` is accepted, the server's setting decides. |
 | R2 | Punch in is the earliest punch of the work day. Punch out is the latest **exit punch**: a punch whose time of day is at or after the cut-off, setting `essl_device.punch_out_from` (default `18:00`). The device logs carry no In/Out direction yet, and the one reader pair also sees lunch exits, so an earlier punch only proves presence and never closes a record. `DeviceImportService::isExitPunch()` is the one place that decides this. An exit punch less than 5 minutes after the punch in (`MIN_WORK_SECONDS`) is a repeated tap: no punch out. A record left open is closed by the day-end job (see below). |
 | R3 | A device record is one whose punch in has source `essl`. The note doesn't count: a device record whose note HR changed is still a device record, and a hand-typed `eSSL device` note doesn't make one. New device records still get the punch-in note `eSSL device` (`DeviceImportService::DEVICE_NOTE`) for people reading the list. Records punched in elsewhere never have their punch in touched. |
-| R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. A merge keeps both notes. A punch out already on the device record stays when HR edited it (the punch-out edited mark), and otherwise moves only later, to a newer exit punch; one set before the cut-off by the earlier rules is left alone. If the punch out came from elsewhere (say the web), its source becomes `essl` only when the merge changes it. |
+| R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. A merge keeps both notes. A punch out already on the device record stays when HR edited it (the punch-out edited mark) or when its source is not `essl`, and otherwise moves only later, to a newer exit punch; one set before the cut-off by the earlier rules is left alone. A punch out made elsewhere (Teams, web) is never replaced, even on a device record: the device record only takes earlier punches into its punch in. |
 | R5 | The script sends each punch with the person's eTimeTrackLite **EmployeeCode** (looked up from the device user number through `Employees.EmployeeCodeInDevice`; a device number eTimeTrackLite doesn't know, or gives to two employee codes, is sent as is). That code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
 | R6 | Absent days create nothing. Leave is not touched. |
 | R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, only the latest exit punch (R2) becomes its punch out (source `essl`, punch-out note `eSSL device`), and later syncs move it later, never earlier (the 5 minutes of R2 count from the web punch in); a punch out HR edited is left alone. A Teams or web record that sees only a lunch exit stays `PUNCHED IN`. A punch out from any other source is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
@@ -69,8 +69,7 @@ GDPR purge strategy).
   web punch in, the web record gets the later ones as its punch out (R7). Working from home after
   a morning in the office is recorded the same way.
 - **Web punch out on a device record.** While a device record is `PUNCHED IN`, the employee's own
-  Punch In/Out page offers Punch Out on it. That punch-out time is then kept like a device punch
-  (R4) if it is later than the device punches.
+  Punch In/Out page offers Punch Out on it. That punch out is kept: device punches never replace it (R4).
 - **Forgotten punch out.** A work day with no exit punch stays `PUNCHED IN` until the day-end job closes
   it from the day's last device punch (when that is 5 minutes or more after the punch in). With a single
   punch it stays open. The next day's first punch opens a new work day; it never closes the forgotten
@@ -136,7 +135,8 @@ while the eSSL module is off). It holds:
 - The module on/off state (switch it in Admin > Configuration > Modules).
 
 API `GET` / `PUT /api/v2/essl-device/settings` (data group `apiv2_essl_device_settings`, Admin only). A
-change writes an info line to the log with the old and new values.
+change, once saved, writes a warning line to the log with the acting user and the old and new values.
+The cut-off must be later than the day start (422 otherwise).
 
 ## Day-end job
 
@@ -153,7 +153,7 @@ more to set up). Device punches before the cut-off never close a record (R2), so
 - Records already punched out are never touched; so are punches from other sources.
 - It takes the MySQL lock `essl_device_import` (waits up to 60 seconds; if an import holds it, it
   exits with a failure and the next run catches up), does nothing while the module is off, logs the
-  counts and prints `eSSL day-end: N employee-days looked at, N records closed, N left open`.
+  counts (warning level, which production keeps) and prints `eSSL day-end: N employee-days looked at, N records closed, N left open`.
 - People who never badge out are handled by HR's own process, as before.
 
 ## Database migration

@@ -25,6 +25,7 @@ use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\EsslDevice\Api\EsslDeviceSettingsAPI;
 use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 use OrangeHRM\Tests\Util\EndpointTestCase;
+use OrangeHRM\Tests\Util\Mock\MockLogger;
 
 /**
  * Fork patch (eSSL device)
@@ -91,11 +92,58 @@ class EsslDeviceSettingsAPITest extends EndpointTestCase
 
     public function testUpdateSavesAndReturnsTheSettings(): void
     {
-        $data = $this->getApi(['dayStart' => '05:30', 'punchOutFrom' => '17:00'])->update()->normalize();
+        $data = $this->getApiWithLogger(['dayStart' => '05:30', 'punchOutFrom' => '17:00'], new MockLogger())->update()->normalize();
 
         $this->assertSame('05:30', $data['dayStart']);
         $this->assertSame('17:00', $data['punchOutFrom']);
         $this->assertSame('17:00', (new EsslDeviceSettingsService())->getPunchOutFrom());
+    }
+
+    private function getApiWithLogger(array $body, MockLogger $logger): EsslDeviceSettingsAPI
+    {
+        return new class ($this->getRequest([], $body), $logger) extends EsslDeviceSettingsAPI {
+            private MockLogger $logger;
+
+            public function __construct($request, MockLogger $logger)
+            {
+                parent::__construct($request);
+                $this->logger = $logger;
+            }
+
+            protected function getLogger(): \OrangeHRM\Framework\Logger\Logger
+            {
+                return $this->logger;
+            }
+
+            protected function getActingUserId(): int
+            {
+                return 7;
+            }
+        };
+    }
+
+    public function testUpdateLogsAWarningWithTheUserAfterSaving(): void
+    {
+        $logger = new MockLogger();
+        $this->getApiWithLogger(['dayStart' => '05:30', 'punchOutFrom' => '17:00'], $logger)->update();
+
+        $handler = $logger->getTestHandler();
+        $this->assertTrue($handler->hasWarningThatContains('user 7'));
+        $this->assertTrue($handler->hasWarningThatContains('punch out from 18:00 -> 17:00'));
+    }
+
+    public function testRejectedUpdateLogsNothingAndSavesNothing(): void
+    {
+        $logger = new MockLogger();
+        $api = $this->getApiWithLogger(['dayStart' => '18:00', 'punchOutFrom' => '09:00'], $logger);
+        try {
+            $api->update();
+            $this->fail('No exception');
+        } catch (\OrangeHRM\Core\Api\V2\Exception\InvalidParamException $e) {
+            $this->assertSame(['punchOutFrom'], array_keys($e->getErrorBag()));
+        }
+        $this->assertCount(0, $logger->getTestHandler()->getRecords());
+        $this->assertSame('00:00', (new EsslDeviceSettingsService())->getDayStart());
     }
 
     public function testUpdateValidation(): void

@@ -69,7 +69,7 @@ class EsslDeviceSettingsService
     }
 
     /**
-     * @throws InvalidArgumentException when a time is not H:i
+     * @throws InvalidArgumentException when a time is not H:i, or the cut-off is not later than the day start
      */
     public function save(string $dayStart, string $punchOutFrom): void
     {
@@ -77,6 +77,10 @@ class EsslDeviceSettingsService
             if (preg_match(self::TIME_PATTERN, $time) !== 1) {
                 throw new InvalidArgumentException("`$time` is not a time of day (HH:MM)");
             }
+        }
+        // Else every punch (or every daytime punch) would be an exit punch
+        if ($punchOutFrom <= $dayStart) {
+            throw new InvalidArgumentException("The punch-out time $punchOutFrom must be later than the day start $dayStart");
         }
         $this->setValue(self::CONFIG_DAY_START, $dayStart);
         $this->setValue(self::CONFIG_PUNCH_OUT_FROM, $punchOutFrom);

@@ -102,7 +102,8 @@ class EsslDeviceCloseDaysCommand extends Command
             $result['closed'],
             $result['leftOpen']
         );
-        $this->getLogger()->info($summary);
+        // Warning level: production keeps nothing lower, and this is the job's only record
+        $this->getLogger()->warning($summary);
         $this->getIO()->success($summary);
         return self::SUCCESS;
     }

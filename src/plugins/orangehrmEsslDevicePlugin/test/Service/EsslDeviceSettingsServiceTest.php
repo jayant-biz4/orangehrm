@@ -104,7 +104,7 @@ class EsslDeviceSettingsServiceTest extends KernelTestCase
 
     public function invalidTimes(): array
     {
-        return [['8:00', '18:00'], ['00:00', '24:00'], ['00:00', '18:00:00'], ['', '18:00'], ['00:00', '1800']];
+        return [['08:00', '08:00'], ['09:00', '08:59'], ['00:00', '00:00'], ['8:00', '18:00'], ['00:00', '24:00'], ['00:00', '18:00:00'], ['', '18:00'], ['00:00', '1800']];
     }
 
     public function testRecordImportStoresTheUtcTime(): void
