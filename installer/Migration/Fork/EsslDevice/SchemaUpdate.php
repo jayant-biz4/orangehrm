@@ -22,8 +22,10 @@ namespace OrangeHRM\Installer\Migration\Fork\EsslDevice;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\ForeignKeyConstraint;
 use Doctrine\DBAL\Types\Types;
+use RuntimeException;
 use OrangeHRM\Installer\Migration\Fork\AttendanceSources\SchemaUpdate as AttendanceSourcesSchemaUpdate;
 use OrangeHRM\Installer\Util\V1\DataGroupHelper;
+use OrangeHRM\Installer\Util\V1\LangStringHelper;
 use OrangeHRM\Installer\Util\V1\SchemaHelper;
 
 /**
@@ -43,6 +45,14 @@ class SchemaUpdate
     public const API_NAME = 'OrangeHRM\\EsslDevice\\Api\\DeviceImportAPI';
     public const OLD_API_NAME = 'OrangeHRM\\Attendance\\Api\\AttendanceDeviceImportAPI';
     public const PRESENCE_TABLE = 'ohrm_attendance_device_presence';
+    public const SETTINGS_API_DATA_GROUP = 'apiv2_essl_device_settings';
+    public const SETTINGS_SCREEN_URL = 'viewEsslDeviceSettings';
+    public const SETTINGS_MENU_TITLE = 'eSSL Device';
+    /** Seeded only when missing: an Admin's choice is never overwritten */
+    public const DEFAULT_SETTINGS = [
+        'essl_device.day_start' => '00:00',
+        'essl_device.punch_out_from' => '18:00',
+    ];
 
     private Connection $connection;
     private SchemaHelper $schemaHelper;
@@ -67,6 +77,8 @@ class SchemaUpdate
         }
         $this->createPresenceTable();
         $this->applyApiPermission();
+        $this->seedSettings();
+        $this->seedSettingsPage();
         if (!$this->configExists(self::CONFIG_CLIENT_IDS)) {
             // By client_id, else by name (a client created in Admin gets a generated client_id)
             $clientId = $this->connection->fetchOne(
@@ -190,6 +202,68 @@ class SchemaUpdate
         if ($this->connection->fetchOne('SELECT id FROM ohrm_data_group WHERE name = ?', [self::API_DATA_GROUP]) === false) {
             (new DataGroupHelper($this->connection))->insertApiPermissions(__DIR__ . '/permission/api.yaml');
         }
+    }
+
+    private function seedSettings(): void
+    {
+        foreach (self::DEFAULT_SETTINGS as $name => $value) {
+            if (!$this->configExists($name)) {
+                $this->connection->insert('hs_hr_config', ['name' => $name, 'value' => $value]);
+            }
+        }
+    }
+
+    /**
+     * The settings page, Admin > Configuration > eSSL Device: its API permission (Admin only), screen, menu item and
+     * lang strings. Each is checked on its own. The screen belongs to the admin module, so it stays reachable while
+     * the eSSL module is off.
+     */
+    private function seedSettingsPage(): void
+    {
+        $dataGroupHelper = new DataGroupHelper($this->connection);
+        if ($this->connection->fetchOne('SELECT id FROM ohrm_data_group WHERE name = ?', [self::SETTINGS_API_DATA_GROUP]) === false) {
+            $dataGroupHelper->insertApiPermissions(__DIR__ . '/permission/settings-api.yaml');
+        }
+        if ($this->findSettingsScreenId() === false) {
+            $dataGroupHelper->insertScreenPermissions(__DIR__ . '/permission/screen.yaml');
+        }
+        $adminMenuId = $this->connection->fetchOne("SELECT id FROM ohrm_menu_item WHERE menu_title = 'Admin' AND level = 1 AND parent_id IS NULL");
+        $configurationMenuId = $adminMenuId === false ? false : $this->connection->fetchOne(
+            "SELECT id FROM ohrm_menu_item WHERE menu_title = 'Configuration' AND level = 2 AND parent_id = ?",
+            [$adminMenuId]
+        );
+        if ($configurationMenuId === false) {
+            throw new RuntimeException('Menu item Admin > Configuration not found');
+        }
+        $screenId = $this->findSettingsScreenId();
+        if ($this->connection->fetchOne('SELECT id FROM ohrm_menu_item WHERE screen_id = ?', [$screenId]) === false) {
+            $maxOrder = $this->connection->fetchOne('SELECT MAX(order_hint) FROM ohrm_menu_item WHERE parent_id = ?', [$configurationMenuId]);
+            $this->connection->insert('ohrm_menu_item', [
+                'menu_title' => self::SETTINGS_MENU_TITLE,
+                'screen_id' => $screenId,
+                'parent_id' => $configurationMenuId,
+                'level' => 3,
+                'order_hint' => (int)$maxOrder + 100,
+                'status' => 1,
+            ]);
+        }
+        // The page's strings sit with the source labels, in the attendance group
+        (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(
+            dirname(__DIR__) . '/AttendanceSources',
+            'attendance'
+        );
+    }
+
+    /**
+     * @return int|string|false
+     */
+    private function findSettingsScreenId()
+    {
+        return $this->connection->fetchOne(
+            "SELECT screen.id FROM ohrm_screen screen JOIN ohrm_module module ON module.id = screen.module_id
+             WHERE module.name = 'admin' AND screen.action_url = ?",
+            [self::SETTINGS_SCREEN_URL]
+        );
     }
 
     private function moduleExists(): bool

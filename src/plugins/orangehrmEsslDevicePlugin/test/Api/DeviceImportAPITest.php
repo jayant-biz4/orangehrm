@@ -19,16 +19,18 @@
 
 namespace OrangeHRM\Tests\EsslDevice\Api;
 
+use DateTime;
+use DateTimeZone;
 use Doctrine\DBAL\DriverManager;
 use OrangeHRM\Attendance\Dao\AttendanceRecordSourceDao;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Api\V2\Exception\BadRequestException;
 use OrangeHRM\Core\Api\V2\Request;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
-use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Helper\ClassHelper;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\EsslDevice\Api\DeviceImportAPI;
+use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Installer\Migration\Fork\AttendanceSources\SchemaUpdate;
 use OrangeHRM\Tests\Util\EndpointTestCase;
@@ -55,7 +57,7 @@ class DeviceImportAPITest extends EndpointTestCase
         SchemaUpdate::insertSource($connection, 'essl', 'essl_device', true);
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
         $connection->insert('ohrm_module', ['name' => 'essl_device', 'status' => 1, 'display_name' => 'eSSL Device']);
-        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name IN ('essl_device.oauth_client_ids', 'essl_device.day_start', 'essl_device.punch_out_from', 'essl_device.last_import_at')");
         $connection->insert('hs_hr_config', ['name' => 'essl_device.oauth_client_ids', 'value' => json_encode([self::ESSL_CLIENT_ID])]);
         $this->createKernelWithMockServices([Services::CLASS_HELPER => new ClassHelper()]);
     }
@@ -66,7 +68,7 @@ class DeviceImportAPITest extends EndpointTestCase
         $connection->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         $connection->executeStatement('DELETE FROM ohrm_attendance_record_source');
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
-        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name IN ('essl_device.oauth_client_ids', 'essl_device.day_start', 'essl_device.punch_out_from', 'essl_device.last_import_at')");
     }
 
     private function getApi(?int $clientId = self::ESSL_CLIENT_ID, string $dayStartsAt = '08:00'): DeviceImportAPI
@@ -180,14 +182,72 @@ class DeviceImportAPITest extends EndpointTestCase
         $this->getApi(self::OTHER_CLIENT_ID)->create();
     }
 
-    public function testOtherDayStartIsInvalid(): void
+    public function testDayStartsAtFromAnOldConfigIsAcceptedAndIgnored(): void
+    {
+        // An old PC config still sends 08:00; the server's day start (default 00:00) decides: 07:45 stays on its own day
+        $request = $this->getRequest([], [
+            DeviceImportAPI::PARAMETER_TIMEZONE => 'Asia/Kolkata',
+            DeviceImportAPI::PARAMETER_DAY_STARTS_AT => '08:00',
+            DeviceImportAPI::PARAMETER_PUNCHES => [['empCode' => '1123', 'timestamp' => '2026-12-08T07:45:00']],
+        ], ['_oauth_client_id' => self::ESSL_CLIENT_ID]);
+
+        $result = (new DeviceImportAPI($request))->create()->normalize();
+
+        $this->assertSame(1, $result['created']);
+        $this->assertSame('2026-12-08', $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT work_date FROM ohrm_attendance_device_presence'
+        ));
+    }
+
+    public function testDayStartsAtMayBeLeftOut(): void
+    {
+        $request = $this->getRequest([], [
+            DeviceImportAPI::PARAMETER_TIMEZONE => 'Asia/Kolkata',
+            DeviceImportAPI::PARAMETER_PUNCHES => [['empCode' => '1123', 'timestamp' => '2026-12-08T07:45:00']],
+        ], ['_oauth_client_id' => self::ESSL_CLIENT_ID]);
+        $api = new DeviceImportAPI($request);
+
+        $this->assertTrue($this->validate([
+            DeviceImportAPI::PARAMETER_TIMEZONE => 'Asia/Kolkata',
+            DeviceImportAPI::PARAMETER_PUNCHES => [['empCode' => '1123', 'timestamp' => '2026-12-08T07:45:00']],
+        ], $api->getValidationRuleForCreate()));
+        $this->assertSame(1, $api->create()->normalize()['created']);
+    }
+
+    public function testTheServersDayStartSettingDecidesTheWorkDate(): void
+    {
+        (new EsslDeviceSettingsService())->save('08:00', '18:00');
+        $request = $this->getRequest([], [
+            DeviceImportAPI::PARAMETER_TIMEZONE => 'Asia/Kolkata',
+            DeviceImportAPI::PARAMETER_PUNCHES => [['empCode' => '1123', 'timestamp' => '2026-12-08T07:45:00']],
+        ], ['_oauth_client_id' => self::ESSL_CLIENT_ID]);
+
+        (new DeviceImportAPI($request))->create();
+
+        $this->assertSame('2026-12-07', $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT work_date FROM ohrm_attendance_device_presence'
+        ));
+    }
+
+    public function testASuccessfulImportRecordsTheTime(): void
+    {
+        $this->assertNull((new EsslDeviceSettingsService())->getLastImportAt());
+        $before = new DateTime('now', new DateTimeZone('UTC'));
+
+        $this->getApi()->create();
+
+        $last = (new EsslDeviceSettingsService())->getLastImportAt();
+        $this->assertGreaterThanOrEqual($before->getTimestamp() - 1, $last->getTimestamp());
+        $this->assertLessThanOrEqual(time() + 1, $last->getTimestamp());
+    }
+
+    public function testAFailedImportDoesNotRecordTheTime(): void
     {
         try {
-            $this->getApi(self::ESSL_CLIENT_ID, '07:00')->create();
-            $this->fail('No exception');
-        } catch (InvalidParamException $e) {
-            $this->assertEquals([DeviceImportAPI::PARAMETER_DAY_STARTS_AT], array_keys($e->getErrorBag()));
+            $this->getApi(self::OTHER_CLIENT_ID)->create();
+        } catch (ForbiddenException $e) {
         }
+        $this->assertNull((new EsslDeviceSettingsService())->getLastImportAt());
     }
 
     public function testImportWhileAnotherRunsIsRefused(): void
@@ -233,7 +293,7 @@ class DeviceImportAPITest extends EndpointTestCase
             fn () => $this->validate(array_merge($valid, [DeviceImportAPI::PARAMETER_TIMEZONE => 'India']), $rules),
             [DeviceImportAPI::PARAMETER_TIMEZONE]
         );
-        foreach (['8:00', '24:00', '08:00:00', '0800', ''] as $dayStartsAt) {
+        foreach (['8:00', '24:00', '08:00:00', '0800'] as $dayStartsAt) {
             $this->assertInvalidParamException(
                 fn () => $this->validate(array_merge($valid, [DeviceImportAPI::PARAMETER_DAY_STARTS_AT => $dayStartsAt]), $rules),
                 [DeviceImportAPI::PARAMETER_DAY_STARTS_AT]

@@ -5,3 +5,16 @@ apiv2_attendance_device_import:
   methods: [ POST ]
   defaults:
     _api: OrangeHRM\EsslDevice\Api\DeviceImportAPI
+
+apiv2_essl_device_settings:
+  path: /api/v2/essl-device/settings
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\EsslDevice\Api\EsslDeviceSettingsAPI
+
+essl_device_view_settings:
+  path: /admin/viewEsslDeviceSettings
+  controller: OrangeHRM\EsslDevice\Controller\EsslDeviceSettingsController::handle
+  methods: [ GET ]

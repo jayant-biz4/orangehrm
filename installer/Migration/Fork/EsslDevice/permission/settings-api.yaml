@@ -1,0 +1,11 @@
+apiv2_essl_device_settings:
+  description: 'API-v2 eSSL Device - Settings'
+  api: OrangeHRM\EsslDevice\Api\EsslDeviceSettingsAPI
+  module: admin
+  allowed:
+    read: true
+    create: false
+    update: true
+    delete: false
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }

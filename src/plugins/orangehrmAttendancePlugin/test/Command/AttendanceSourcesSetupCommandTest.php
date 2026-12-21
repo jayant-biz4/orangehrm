@@ -20,7 +20,9 @@
 namespace OrangeHRM\Tests\Attendance\Command;
 
 use OrangeHRM\Attendance\Command\AttendanceSourcesSetupCommand;
+use OrangeHRM\Config\Config;
 use OrangeHRM\Tests\Util\KernelTestCase;
+use OrangeHRM\Tests\Util\TestDataService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -35,11 +37,26 @@ class AttendanceSourcesSetupCommandTest extends KernelTestCase
     {
         // Other suites may empty the lang string groups the first step writes to
         $connection = $this->getEntityManager()->getConnection();
+        // The eSSL step adds a settings page, so it needs the roles, data groups and the Admin > Configuration menu
+        $fixtures = Config::get(Config::TEST_DIR) . '/phpunit/fixtures/';
+        TestDataService::populate($fixtures . 'MenuItem.yaml', true);
+        TestDataService::populate($fixtures . 'DataGroupPermission.yaml', true);
+        $connection->executeStatement('DELETE FROM ohrm_api_permission WHERE api_name LIKE ?', ['OrangeHRM\\\\EsslDevice\\\\%']);
         foreach (['attendance', 'admin'] as $group) {
             if ($connection->fetchOne('SELECT id FROM ohrm_i18n_group WHERE name = ?', [$group]) === false) {
                 $connection->insert('ohrm_i18n_group', ['name' => $group, 'title' => ucfirst($group)]);
             }
         }
+    }
+
+    protected function tearDown(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        // The settings page the step adds: leftover rows would collide with ids other suites reuse
+        $connection->executeStatement("DELETE FROM ohrm_menu_item WHERE menu_title = 'eSSL Device' AND level = 3");
+        $connection->executeStatement("DELETE FROM ohrm_screen WHERE action_url = 'viewEsslDeviceSettings'");
+        $connection->executeStatement("DELETE FROM ohrm_api_permission WHERE api_name LIKE 'OrangeHRM\\\\\\\\EsslDevice\\\\\\\\%'");
+        $connection->executeStatement("DELETE FROM ohrm_data_group WHERE name = 'apiv2_essl_device_settings'");
     }
 
     private function snapshot(): array
