@@ -137,6 +137,34 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         $this->assertEquals(1, $this->getConnection()->fetchOne("SELECT COUNT(*) FROM ohrm_attendance_source_status_log WHERE source_key = 'essl'"));
     }
 
+    public function testPresenceTableIsCreatedOnceWithKeysAndUniqueIndex(): void
+    {
+        $connection = $this->getConnection();
+        $connection->executeStatement('DROP TABLE IF EXISTS ohrm_attendance_device_presence');
+        (new SchemaUpdate($connection))->apply();
+        (new SchemaUpdate($connection))->apply();
+
+        $schemaManager = $connection->createSchemaManager();
+        $foreignKeys = array_map(
+            fn ($fk) => [$fk->getLocalColumns(), $fk->getForeignTableName(), $fk->getOption('onDelete')],
+            array_values($schemaManager->listTableForeignKeys('ohrm_attendance_device_presence'))
+        );
+        $this->assertCount(2, $foreignKeys);
+        $this->assertContains([['emp_number'], 'hs_hr_employee', 'CASCADE'], $foreignKeys);
+        $this->assertContains(['source_id'], array_column($foreignKeys, 0));
+        $this->assertContains('ohrm_attendance_source', array_column($foreignKeys, 1));
+        $unique = array_values(array_filter(
+            $schemaManager->listTableIndexes('ohrm_attendance_device_presence'),
+            fn ($index) => $index->isUnique() && !$index->isPrimary()
+        ));
+        $this->assertCount(1, $unique);
+        $this->assertSame(['emp_number', 'source_id', 'work_date'], $unique[0]->getColumns());
+        $columns = array_keys($schemaManager->listTableColumns('ohrm_attendance_device_presence'));
+        foreach (['first_utc', 'last_utc', 'first_user_time', 'last_user_time', 'timezone_offset', 'timezone_name', 'updated_at'] as $column) {
+            $this->assertContains($column, $columns);
+        }
+    }
+
     public function testSourceIsOfficePresenceOfTheModule(): void
     {
         (new SchemaUpdate($this->getConnection()))->apply();

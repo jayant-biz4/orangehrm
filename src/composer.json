@@ -103,7 +103,8 @@
                 "./plugins/orangehrmBuzzPlugin/entity",
                 "./plugins/orangehrmClaimPlugin/entity",
                 "./plugins/orangehrmOpenidAuthenticationPlugin/entity",
-                "./plugins/orangehrmWorkspaceNotificationsPlugin/entity"
+                "./plugins/orangehrmWorkspaceNotificationsPlugin/entity",
+                "./plugins/orangehrmEsslDevicePlugin/entity"
             ]
         }
     },

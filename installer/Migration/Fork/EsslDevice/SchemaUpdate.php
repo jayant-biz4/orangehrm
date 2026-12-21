@@ -20,8 +20,11 @@
 namespace OrangeHRM\Installer\Migration\Fork\EsslDevice;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\ForeignKeyConstraint;
+use Doctrine\DBAL\Types\Types;
 use OrangeHRM\Installer\Migration\Fork\AttendanceSources\SchemaUpdate as AttendanceSourcesSchemaUpdate;
 use OrangeHRM\Installer\Util\V1\DataGroupHelper;
+use OrangeHRM\Installer\Util\V1\SchemaHelper;
 
 /**
  * Fork patch (eSSL device), see docs/fork-essl-device.md. Each step is guarded: safe to run repeatedly.
@@ -39,12 +42,15 @@ class SchemaUpdate
     public const API_DATA_GROUP = 'apiv2_attendance_device_import';
     public const API_NAME = 'OrangeHRM\\EsslDevice\\Api\\DeviceImportAPI';
     public const OLD_API_NAME = 'OrangeHRM\\Attendance\\Api\\AttendanceDeviceImportAPI';
+    public const PRESENCE_TABLE = 'ohrm_attendance_device_presence';
 
     private Connection $connection;
+    private SchemaHelper $schemaHelper;
 
     public function __construct(Connection $connection)
     {
         $this->connection = $connection;
+        $this->schemaHelper = new SchemaHelper($connection);
     }
 
     /**
@@ -59,6 +65,7 @@ class SchemaUpdate
         if (!$this->moduleExists()) {
             $this->backfill();
         }
+        $this->createPresenceTable();
         $this->applyApiPermission();
         if (!$this->configExists(self::CONFIG_CLIENT_IDS)) {
             // By client_id, else by name (a client created in Admin gets a generated client_id)
@@ -119,6 +126,46 @@ class SchemaUpdate
                  AND $outRule",
             $params
         );
+    }
+
+    /**
+     * The first and last device punch of each employee's work day, whatever the day's attendance record says.
+     * Created before the module, so no import can run without it. Foreign keys are checked by name, so a run
+     * that failed after creating the table still adds them.
+     */
+    private function createPresenceTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::PRESENCE_TABLE])) {
+            $table = $this->schemaHelper->createTable(self::PRESENCE_TABLE)
+                ->addColumn('id', Types::INTEGER, ['Autoincrement' => true])
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('source_id', Types::INTEGER)
+                ->addColumn('work_date', Types::DATE_MUTABLE)
+                ->addColumn('first_utc', Types::DATETIME_MUTABLE)
+                ->addColumn('last_utc', Types::DATETIME_MUTABLE)
+                ->addColumn('first_user_time', Types::DATETIME_MUTABLE)
+                ->addColumn('last_user_time', Types::DATETIME_MUTABLE)
+                ->addColumn('timezone_offset', Types::STRING, ['Length' => 8])
+                ->addColumn('timezone_name', Types::STRING, ['Length' => 64])
+                ->addColumn('updated_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id']);
+            $table->addUniqueIndex(['emp_number', 'source_id', 'work_date'], 'essl_presence_emp_source_date');
+            $table->addIndex(['work_date'], 'essl_presence_work_date');
+            $table->create();
+        }
+        $existing = [];
+        foreach ($this->schemaHelper->getSchemaManager()->listTableForeignKeys(self::PRESENCE_TABLE) as $foreignKey) {
+            $existing[strtolower($foreignKey->getName())] = true;
+        }
+        $foreignKeys = [
+            new ForeignKeyConstraint(['emp_number'], 'hs_hr_employee', ['emp_number'], 'essl_presence_emp_number', ['onDelete' => 'CASCADE']),
+            new ForeignKeyConstraint(['source_id'], 'ohrm_attendance_source', ['id'], 'essl_presence_source_id'),
+        ];
+        foreach ($foreignKeys as $foreignKey) {
+            if (!isset($existing[strtolower($foreignKey->getName())])) {
+                $this->schemaHelper->addForeignKey(self::PRESENCE_TABLE, $foreignKey);
+            }
+        }
     }
 
     /**

@@ -55,6 +55,7 @@ class DeviceImportServiceTest extends KernelTestCase
             Config::get(Config::PLUGINS_DIR) . '/orangehrmEsslDevicePlugin/test/fixtures/DeviceImportService.yaml'
         );
         $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         SchemaUpdate::insertSource($connection, 'essl', 'essl_device', true);
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
         $connection->insert('ohrm_module', ['name' => 'essl_device', 'status' => 1, 'display_name' => 'eSSL Device']);
@@ -71,6 +72,7 @@ class DeviceImportServiceTest extends KernelTestCase
     protected function tearDown(): void
     {
         $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         $connection->executeStatement('DELETE FROM ohrm_attendance_record_source');
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
     }
@@ -117,7 +119,7 @@ class DeviceImportServiceTest extends KernelTestCase
         $this->import($punches);
         $result = $this->import($punches);
 
-        $this->assertSame(['punches' => 2, 'created' => 0, 'updated' => 0, 'unchanged' => 1, 'skipped' => 0, 'skippedDays' => [], 'unknownEmpCodes' => [], 'ambiguousEmpCodes' => []], $result);
+        $this->assertSame(['punches' => 2, 'created' => 0, 'updated' => 0, 'unchanged' => 1, 'skipped' => 0, 'skippedDays' => [], 'unknownEmpCodes' => [], 'ambiguousEmpCodes' => [], 'presenceDays' => 0], $result);
         $this->assertSame(1, $this->countRecords(1, '2026-12-07'));
     }
 
@@ -386,6 +388,79 @@ class DeviceImportServiceTest extends KernelTestCase
         $this->assertSame(['punchIn' => 'essl', 'punchOut' => null], $this->getSourceKeys($record->getId()));
     }
 
+    public function testPresenceRecordedOnASkippedDay(): void
+    {
+        // Employee 2's web record 09:00-18:00 stays as it is; the device punches still prove presence
+        $result = $this->import([['1053', '2026-12-07T09:35:00'], ['1053', '2026-12-07T18:40:00']]);
+
+        $this->assertSame(1, $result['skipped']);
+        $this->assertSame(1, $result['presenceDays']);
+        $this->assertSame('2026-12-07 18:00:00', $this->findRecord(1)->getPunchOutUserTime()->format('Y-m-d H:i:s'));
+        $this->assertEquals([[
+            'emp_number' => 2, 'work_date' => '2026-12-07', 'source' => 'essl',
+            'first_utc' => '2026-12-07 04:05:00', 'last_utc' => '2026-12-07 13:10:00',
+            'first_user_time' => '2026-12-07 09:35:00', 'last_user_time' => '2026-12-07 18:40:00',
+            'timezone_offset' => '5.5', 'timezone_name' => 'Asia/Kolkata',
+        ]], $this->getPresence(2));
+    }
+
+    public function testPresenceRecordedOnCreatedAndUpdatedDays(): void
+    {
+        // 12-07 creates a record; 12-06 updates device record 2; 12-08 is a single punch
+        $result = $this->import([
+            ['1123', '2026-12-07T11:46:00'], ['1123', '2026-12-07T20:07:00'],
+            ['1123', '2026-12-06T18:10:00'], ['1123', '2026-12-08T09:15:00'],
+        ]);
+
+        $this->assertSame(['created' => 2, 'updated' => 1, 'presenceDays' => 3], ['created' => $result['created'], 'updated' => $result['updated'], 'presenceDays' => $result['presenceDays']]);
+        $presence = array_column($this->getPresence(1), null, 'work_date');
+        $this->assertSame(['2026-12-06', '2026-12-07', '2026-12-08'], array_keys($presence));
+        $this->assertSame('2026-12-07 11:46:00', $presence['2026-12-07']['first_user_time']);
+        $this->assertSame('2026-12-07 20:07:00', $presence['2026-12-07']['last_user_time']);
+        $this->assertSame('2026-12-07 06:16:00', $presence['2026-12-07']['first_utc']);
+        $this->assertSame('2026-12-08 09:15:00', $presence['2026-12-08']['first_user_time']);
+        $this->assertSame('2026-12-08 09:15:00', $presence['2026-12-08']['last_user_time']);
+    }
+
+    public function testPresenceWorkDateFollowsDayStart(): void
+    {
+        $this->import([['1123', '2026-12-09T07:30:00']]);
+
+        $this->assertSame(['2026-12-08'], array_column($this->getPresence(1), 'work_date'));
+    }
+
+    public function testPresenceUpsertIsIdempotent(): void
+    {
+        $punches = [['1123', '2026-12-07T11:46:00'], ['1123', '2026-12-07T20:07:00']];
+        $this->assertSame(1, $this->import($punches)['presenceDays']);
+        $before = $this->getPresence(1);
+
+        $this->assertSame(0, $this->import($punches)['presenceDays']);
+        $this->assertEquals($before, $this->getPresence(1));
+        // A narrower later send does not shrink the day; a wider one widens it
+        $this->assertSame(0, $this->import([['1123', '2026-12-07T12:00:00']])['presenceDays']);
+        $this->assertSame(1, $this->import([['1123', '2026-12-07T21:00:00']])['presenceDays']);
+        $rows = $this->getPresence(1);
+        $this->assertCount(1, $rows);
+        $this->assertSame('2026-12-07 11:46:00', $rows[0]['first_user_time']);
+        $this->assertSame('2026-12-07 21:00:00', $rows[0]['last_user_time']);
+    }
+
+    public function testNoPresenceForUnknownCodes(): void
+    {
+        $result = $this->import([['7777', '2026-12-08T09:00:00'], ['9999', '2026-12-08T09:00:00'], ['DUP', '2026-12-08T09:00:00']]);
+
+        $this->assertSame(0, $result['presenceDays']);
+        $this->assertSame(0, (int)$this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_attendance_device_presence'));
+    }
+
+    public function testResponseHasPresenceDays(): void
+    {
+        $result = $this->import([['1123', '2026-12-08T09:00:00'], ['1053', '2026-12-08T09:00:00']]);
+
+        $this->assertSame(2, $result['presenceDays']);
+    }
+
     /**
      * @param array<array{0: string, 1: string}> $punches [empCode, timestamp]
      * @return array
@@ -426,6 +501,18 @@ class DeviceImportServiceTest extends KernelTestCase
             }
         }
         $this->fail("No record $id");
+    }
+
+    private function getPresence(int $empNumber): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT presence.emp_number, presence.work_date, source.source_key AS source, presence.first_utc, presence.last_utc,
+                    presence.first_user_time, presence.last_user_time, presence.timezone_offset, presence.timezone_name
+             FROM ohrm_attendance_device_presence presence
+             JOIN ohrm_attendance_source source ON source.id = presence.source_id
+             WHERE presence.emp_number = ? ORDER BY presence.work_date',
+            [$empNumber]
+        );
     }
 
     private function getRow(int $id): array

@@ -26,6 +26,7 @@ use OrangeHRM\Attendance\Dto\PunchData;
 use OrangeHRM\Attendance\Service\AttendancePunchService;
 use OrangeHRM\Attendance\Service\AttendanceQueryService;
 use OrangeHRM\Attendance\Source\PunchOrigin;
+use OrangeHRM\EsslDevice\Dao\DevicePresenceDao;
 use OrangeHRM\Pim\Service\EmployeeService;
 
 /**
@@ -53,6 +54,7 @@ class DeviceImportService
     private ?AttendanceQueryService $attendanceQueryService = null;
     private ?AttendancePunchService $attendancePunchService = null;
     private ?EmployeeService $employeeService = null;
+    private ?DevicePresenceDao $devicePresenceDao = null;
 
     public function getAttendanceQueryService(): AttendanceQueryService
     {
@@ -62,6 +64,11 @@ class DeviceImportService
     public function getAttendancePunchService(): AttendancePunchService
     {
         return $this->attendancePunchService ??= new AttendancePunchService();
+    }
+
+    public function getDevicePresenceDao(): DevicePresenceDao
+    {
+        return $this->devicePresenceDao ??= new DevicePresenceDao();
     }
 
     public function getEmployeeService(): EmployeeService
@@ -74,8 +81,9 @@ class DeviceImportService
      * @param DateTimeZone $timezone the device's timezone
      * @param string $dayStartsAt H:i, when a work day starts; earlier punches belong to the day before
      * @param PunchOrigin $origin the `essl` source and the client that sent the punches
-     * @return array{punches: int, created: int, updated: int, unchanged: int, skipped: int, skippedDays: string[], unknownEmpCodes: string[], ambiguousEmpCodes: string[]}
-     *     skippedDays: "<empCode> <work date>" for each day whose punches fell in a record punched out elsewhere
+     * @return array{punches: int, created: int, updated: int, unchanged: int, skipped: int, skippedDays: string[], unknownEmpCodes: string[], ambiguousEmpCodes: string[], presenceDays: int}
+     *     skippedDays: "<empCode> <work date>" for each day whose punches fell in a record punched out elsewhere;
+     *     presenceDays: (employee, work date) rows of device presence inserted or widened by this call
      */
     public function import(array $punches, DateTimeZone $timezone, string $dayStartsAt, PunchOrigin $origin): array
     {
@@ -98,6 +106,7 @@ class DeviceImportService
             'skippedDays' => [],
             'unknownEmpCodes' => [],
             'ambiguousEmpCodes' => [],
+            'presenceDays' => 0,
         ];
         foreach ($punchesByEmpCode as $empCode => $punchesByDate) {
             $empCode = (string)$empCode;
@@ -111,6 +120,10 @@ class DeviceImportService
                 continue;
             }
             foreach ($punchesByDate as $date => $times) {
+                // Whatever R7 does with the day's record, the punches prove the employee was in the office
+                if ($this->getDevicePresenceDao()->widen($empNumbers[0], $origin->getSourceKey(), (string)$date, $times, $timezone)) {
+                    $result['presenceDays']++;
+                }
                 $outcome = $this->importDay($empNumbers[0], (string)$date, $dayStartsAt, $times, $timezone, $origin);
                 $result[$outcome]++;
                 if ($outcome === self::OUTCOME_SKIPPED) {

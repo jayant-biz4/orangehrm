@@ -638,6 +638,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             14 => __DIR__ . '/../..' . '/plugins/orangehrmClaimPlugin/entity',
             15 => __DIR__ . '/../..' . '/plugins/orangehrmOpenidAuthenticationPlugin/entity',
             16 => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/entity',
+            17 => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/entity',
         ),
         'OrangeHRM\\Dashboard\\' =>
         array (
