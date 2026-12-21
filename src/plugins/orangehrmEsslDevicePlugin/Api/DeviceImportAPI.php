@@ -46,6 +46,8 @@ use OrangeHRM\EsslDevice\Service\DeviceImportService;
  * {"timezone": "Asia/Kolkata", "dayStartsAt": "08:00",
  *  "punches": [{"empCode": "1123", "timestamp": "2026-12-07T11:46:00"}]}
  * Re-sending punches is safe: each day's record is rebuilt from every punch seen so far.
+ * "presenceOnly": true (default false) writes device presence only and leaves every attendance record alone:
+ * the back-fill of presence for past days.
  */
 class DeviceImportAPI extends Endpoint implements CollectionEndpoint
 {
@@ -54,6 +56,7 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
     public const PARAMETER_TIMEZONE = 'timezone';
     public const PARAMETER_DAY_STARTS_AT = 'dayStartsAt';
     public const PARAMETER_PUNCHES = 'punches';
+    public const PARAMETER_PRESENCE_ONLY = 'presenceOnly';
     public const PARAMETER_EMP_CODE = 'empCode';
     public const PARAMETER_TIMESTAMP = 'timestamp';
     public const PARAM_RULE_MAX_PUNCHES = 1000;
@@ -86,6 +89,7 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
         );
         $dayStartsAt = $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_DAY_STARTS_AT);
         $punches = $this->getRequestParams()->getArray(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_PUNCHES);
+        $presenceOnly = $this->getRequestParams()->getBoolean(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_PRESENCE_ONLY);
         $origin = $this->getPunchOrigin();
         if ($dayStartsAt !== $this->getAttendanceSourceService()->getDayStart(DeviceImportService::SOURCE_KEY)) {
             throw $this->getInvalidParamException(
@@ -102,7 +106,7 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
         try {
             $this->beginTransaction();
             try {
-                $result = $this->getDeviceImportService()->import($punches, $timezone, $dayStartsAt, $origin);
+                $result = $this->getDeviceImportService()->import($punches, $timezone, $dayStartsAt, $origin, $presenceOnly);
                 $this->commitTransaction();
             } catch (Exception $e) {
                 $this->rollBackTransaction();
@@ -152,6 +156,9 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
                 self::PARAMETER_PUNCHES,
                 new Rule(Rules::ARRAY_TYPE),
                 new Rule(Rules::CALLBACK, [[$this, 'isValidPunchList']])
+            ),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_PRESENCE_ONLY, new Rule(Rules::BOOL_TYPE))
             )
         );
     }

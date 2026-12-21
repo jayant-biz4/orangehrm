@@ -74,11 +74,11 @@ class DeviceImportAPITest extends EndpointTestCase
         return new DeviceImportAPI($this->getApiRequest($clientId, $dayStartsAt));
     }
 
-    private function getApiRequest(?int $clientId = self::ESSL_CLIENT_ID, string $dayStartsAt = '08:00'): Request
+    private function getApiRequest(?int $clientId = self::ESSL_CLIENT_ID, string $dayStartsAt = '08:00', array $extraBody = []): Request
     {
         return $this->getRequest(
             [],
-            [
+            $extraBody + [
                 DeviceImportAPI::PARAMETER_TIMEZONE => 'Asia/Kolkata',
                 DeviceImportAPI::PARAMETER_DAY_STARTS_AT => $dayStartsAt,
                 DeviceImportAPI::PARAMETER_PUNCHES => [
@@ -106,6 +106,37 @@ class DeviceImportAPITest extends EndpointTestCase
             'ambiguousEmpCodes' => [],
             'presenceDays' => 1,
         ], $api->create()->normalize());
+    }
+
+    public function testCreatePresenceOnly(): void
+    {
+        $api = new DeviceImportAPI($this->getApiRequest(self::ESSL_CLIENT_ID, '08:00', [DeviceImportAPI::PARAMETER_PRESENCE_ONLY => true]));
+        $recordsBefore = $this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_attendance_record');
+
+        $result = $api->create()->normalize();
+
+        $this->assertSame(['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'presenceDays' => 1], [
+            'created' => $result['created'], 'updated' => $result['updated'], 'unchanged' => $result['unchanged'],
+            'skipped' => $result['skipped'], 'presenceDays' => $result['presenceDays'],
+        ]);
+        $this->assertEquals($recordsBefore, $this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_attendance_record'));
+        $this->assertEquals(1, $this->getEntityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_attendance_device_presence'));
+    }
+
+    public function testPresenceOnlyMustBeBoolean(): void
+    {
+        $api = new DeviceImportAPI($this->getRequest());
+        $rules = $api->getValidationRuleForCreate();
+        $valid = [
+            DeviceImportAPI::PARAMETER_TIMEZONE => 'Asia/Kolkata',
+            DeviceImportAPI::PARAMETER_DAY_STARTS_AT => '08:00',
+            DeviceImportAPI::PARAMETER_PUNCHES => [['empCode' => '1123', 'timestamp' => '2026-12-07T11:46:00']],
+        ];
+        $this->assertTrue($this->validate($valid + [DeviceImportAPI::PARAMETER_PRESENCE_ONLY => true], $rules));
+        $this->assertInvalidParamException(
+            fn () => $this->validate($valid + [DeviceImportAPI::PARAMETER_PRESENCE_ONLY => 'yes'], $rules),
+            [DeviceImportAPI::PARAMETER_PRESENCE_ONLY]
+        );
     }
 
     public function testCreateRecordsTheSourceAndClient(): void
