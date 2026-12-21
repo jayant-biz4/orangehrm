@@ -16,6 +16,12 @@
     Write employees.csv (eTimeTrackLite's employee codes, device codes and names) and
     device-users.csv (each device UserId punching in the last two months) next to the script,
     then exit. Sends nothing to OrangeHRM. The files hold employee names: delete them after use.
+.NOTES
+    Employee codes: the device knows each person by a device user number (DeviceLogs.UserId), which is often not
+    their Employee Id. eTimeTrackLite's Employees table links the two (EmployeeCodeInDevice -> EmployeeCode), and
+    EmployeeCode is the Employee Id in OrangeHRM's PIM. Each punch is sent with the EmployeeCode of its device
+    number; a device number eTimeTrackLite doesn't know, or knows for two different employee codes, is sent as is
+    (OrangeHRM then lists it as unknown).
 #>
 param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'),
@@ -25,6 +31,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $BatchSize = 500
+$skippedRows = 0
+$mappedRows = 0
+$unmappedCodes = @{}
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $config = Get-Content $ConfigPath -Raw | ConvertFrom-Json
 $statePath = Join-Path $PSScriptRoot 'state.json'
@@ -85,7 +94,69 @@ function Get-LogTables($connection, [datetime]$from, [datetime]$to) {
     return $tables
 }
 
-function Read-Punches($connection, [datetime]$from, [datetime]$to) {
+# A device number as a lookup key: trimmed, and without leading zeros when it is all digits ('0213' and '213' are one)
+function Get-CodeKey([string]$code) {
+    $code = $code.Trim()
+    if ($code -match '^[0-9]+$') {
+        $code = $code.TrimStart('0')
+        if ($code -eq '') {
+            $code = '0'
+        }
+    }
+    return $code
+}
+
+# Device number (key) -> EmployeeCode, from eTimeTrackLite's Employees table. A device number given to two
+# different employee codes is left out: its punches go as the device number.
+function Get-EmployeeCodeMap($connection) {
+    $map = @{}
+    $tables = Get-TableNames $connection
+    if ($tables -notcontains 'Employees') {
+        # Out-Host: whatever a function outputs becomes its result, which must be the map alone
+        Write-Log 'No Employees table: punches are sent with the device numbers' | Out-Host
+        return ,$map
+    }
+    $command = $connection.CreateCommand()
+    $command.CommandText = 'SELECT TOP 1 * FROM [Employees]'
+    $sample = New-Object System.Data.DataTable
+    $sample.Load($command.ExecuteReader())
+    $columns = $sample.Columns | ForEach-Object { $_.ColumnName }
+    if (($columns -notcontains 'EmployeeCode') -or ($columns -notcontains 'EmployeeCodeInDevice')) {
+        Write-Log 'Employees has no EmployeeCode / EmployeeCodeInDevice: punches are sent with the device numbers' | Out-Host
+        return ,$map
+    }
+    $command.CommandText = 'SELECT [EmployeeCode], [EmployeeCodeInDevice] FROM [Employees]'
+    $reader = $command.ExecuteReader()
+    $clashes = @{}
+    try {
+        while ($reader.Read()) {
+            if ($reader['EmployeeCode'] -is [System.DBNull] -or $reader['EmployeeCodeInDevice'] -is [System.DBNull]) {
+                continue
+            }
+            $employeeCode = ([string]$reader['EmployeeCode']).Trim()
+            $key = Get-CodeKey ([string]$reader['EmployeeCodeInDevice'])
+            if ($employeeCode -eq '' -or $key -eq '') {
+                continue
+            }
+            if ($map.ContainsKey($key) -and $map[$key] -ne $employeeCode) {
+                $clashes[$key] = $true
+            } else {
+                $map[$key] = $employeeCode
+            }
+        }
+    } finally {
+        $reader.Close()
+    }
+    foreach ($key in $clashes.Keys) {
+        $map.Remove($key)
+    }
+    if ($clashes.Count -gt 0) {
+        Write-Log ('Device numbers given to more than one employee code, sent as is: {0}' -f (($clashes.Keys | Sort-Object) -join ', ')) | Out-Host
+    }
+    return ,$map
+}
+
+function Read-Punches($connection, [datetime]$from, [datetime]$to, $codeMap) {
     $punches = New-Object System.Collections.Generic.List[object]
     foreach ($table in (Get-LogTables $connection $from $to)) {
         $command = $connection.CreateCommand()
@@ -97,8 +168,22 @@ function Read-Punches($connection, [datetime]$from, [datetime]$to) {
         $reader = $command.ExecuteReader()
         try {
             while ($reader.Read()) {
+                $deviceCode = ([string]$reader['UserId']).Trim()
+                $key = Get-CodeKey $deviceCode
+                if ($codeMap.ContainsKey($key)) {
+                    $empCode = $codeMap[$key]
+                    $script:mappedRows++
+                } else {
+                    $empCode = $deviceCode
+                    $script:unmappedCodes[$deviceCode] = $true
+                }
+                # OrangeHRM refuses a whole batch for one blank or over-long code (HTTP 422): leave such rows out
+                if ($empCode -eq '' -or $empCode.Length -gt 50 -or $reader['LogDate'] -is [System.DBNull]) {
+                    $script:skippedRows++
+                    continue
+                }
                 $punches.Add([ordered]@{
-                    empCode   = ([string]$reader['UserId']).Trim()
+                    empCode   = $empCode
                     timestamp = ([datetime]$reader['LogDate']).ToString("yyyy-MM-dd'T'HH:mm:ss", $Invariant)
                 })
             }
@@ -183,6 +268,23 @@ function Export-Employees($connection) {
     "Wrote $($users.Count) device users to $usersPath"
 }
 
+# The response body of a failed request: OrangeHRM puts the reason there (e.g. which parameter is invalid)
+function Get-ErrorBody($errorRecord) {
+    if ($errorRecord.ErrorDetails -and $errorRecord.ErrorDetails.Message) {
+        return $errorRecord.ErrorDetails.Message
+    }
+    $response = $errorRecord.Exception.Response
+    if ($response) {
+        try {
+            $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
+            return $reader.ReadToEnd()
+        } catch {
+            return ''
+        }
+    }
+    return ''
+}
+
 function Get-AccessToken {
     $response = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/oauth2/token" -Body @{
         grant_type    = 'client_credentials'
@@ -226,18 +328,29 @@ try {
             $lastSync = $runStart.Date
         }
         $from = $lastSync.AddHours(-[double]$config.overlapHours)
-        $punches = Read-Punches $connection $from $runStart
+        $punches = Read-Punches $connection $from $runStart (Get-EmployeeCodeMap $connection)
     } finally {
         $connection.Close()
     }
 
     Write-Log ('Read {0} punches downloaded from {1:yyyy-MM-dd HH:mm} to {2:yyyy-MM-dd HH:mm}' -f $punches.Count, $from, $runStart)
     if ($punches.Count -gt 0) {
+        Write-Log ('{0} punches sent with their employee code; device numbers not in eTimeTrackLite''s employee list, sent as is: {1}' -f $mappedRows, ((@($unmappedCodes.Keys) | Sort-Object) -join ', '))
+    }
+    if ($skippedRows -gt 0) {
+        Write-Log ('Left out {0} rows with a blank or over-long UserId, or no LogDate' -f $skippedRows)
+    }
+    if ($punches.Count -gt 0) {
         Send-Punches (Get-AccessToken) $punches
     }
     @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
     exit 0
 } catch {
-    Write-Log "FAILED: $_"
+    $body = Get-ErrorBody $_
+    if ($body) {
+        Write-Log "FAILED: $_ Response: $body"
+    } else {
+        Write-Log "FAILED: $_"
+    }
     exit 1
 }

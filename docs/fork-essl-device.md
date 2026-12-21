@@ -29,7 +29,7 @@ sent it. It reads and writes attendance only through the Attendance plugin's ser
 | R2 | Punch in is the earliest punch of the work day, punch out is the latest. Punches in between (lunch, errands) are ignored. If the latest is less than 5 minutes after the earliest (`MIN_WORK_SECONDS`), it is a repeated tap: the record stays `PUNCHED IN` with no punch out. |
 | R3 | A device record is one whose punch in has source `essl`. The note doesn't count: a device record whose note HR changed is still a device record, and a hand-typed `eSSL device` note doesn't make one. New device records still get the punch-in note `eSSL device` (`DeviceImportService::DEVICE_NOTE`) for people reading the list. Records punched in elsewhere never have their punch in touched. |
 | R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. A merge keeps both notes. If the punch out came from elsewhere (say the web), its source becomes `essl` only when the merge changes it. |
-| R5 | The device's employee code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
+| R5 | The script sends each punch with the person's eTimeTrackLite **EmployeeCode** (looked up from the device user number through `Employees.EmployeeCodeInDevice`; a device number eTimeTrackLite doesn't know, or gives to two employee codes, is sent as is). That code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
 | R6 | Absent days create nothing. Leave is not touched. |
 | R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, the last punch becomes its punch out (source `essl`, punch-out note `eSSL device`), and later syncs move it later as the day goes on (the 5 minutes of R2 count from the web punch in). A punch out from any other source is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
 
@@ -155,7 +155,7 @@ Adding an office location later:
 |---|---|
 | `essl-sync.ps1` | Reads punches from the `.mdb` and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing. |
 | `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `dayStartsAt` (`08:00`), `overlapHours` (24). |
-| `install-task.ps1` | Registers the scheduled task: Monday to Friday, every 15 minutes, 08:00 to 22:00, as SYSTEM, in 32-bit PowerShell. |
+| `install-task.ps1` | Registers the scheduled task: every day, every 15 minutes, 08:00 to 23:15, as SYSTEM, in 32-bit PowerShell. Re-running it updates an existing task. |
 
 - It reads the monthly `DeviceLogs_<month>_<year>` tables covering the window and the month before
   it, plus the plain `DeviceLogs` table (usually empty), columns `UserId` (the employee code, the
@@ -167,9 +167,9 @@ Adding an office location later:
   missed: load it by putting an earlier `lastSyncedAt` in `state.json`.
 - Each run sends punches downloaded from (last successful sync - `overlapHours`) up to now. `state.json` keeps
   the last successful sync and only moves after OrangeHRM accepts every batch, so a failed run
-  (internet down, database locked) is caught up by the next one. Punches made after 22:00 go with
-  the next morning's 08:00 run, and weekend punches with Monday's, so a late departure shows up
-  the next morning. The first run starts at midnight today; put an earlier
+  (internet down, database locked) is caught up by the next one. Punches made after 23:15 go with
+  the next morning's 08:00 run. The last run (23:15) comes before WFO's nightly evaluation at 23:30, and
+  weekends run too, so weekend punches show the same day. The first run starts at midnight today; put an earlier
   `lastSyncedAt` in `state.json` to load older days.
 - It opens the database in shared mode, for under a second. It asks for read-only (`Mode=Read|Share Deny None`) and falls back to the default shared mode when the Jet driver rejects that; it only ever runs SELECTs.
   Access allows many connections at once through its `.ldb` lock file. The account must be able to
