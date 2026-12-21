@@ -19,8 +19,6 @@
 
 namespace OrangeHRM\Wfo\Dao;
 
-use DateInterval;
-use DateTime;
 use Doctrine\DBAL\Connection;
 use OrangeHRM\Attendance\Service\AttendanceQueryService;
 use OrangeHRM\Attendance\Service\AttendanceSourceService;
@@ -38,26 +36,15 @@ use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
 class WfoInputDao extends BaseDao
 {
     private ?AttendanceQueryService $attendanceQueryService = null;
-    private ?AttendanceSourceService $attendanceSourceService = null;
-    /**
-     * @var array<string, DateInterval> by source key
-     */
-    private array $dayStarts = [];
 
     public function getAttendanceQueryService(): AttendanceQueryService
     {
         return $this->attendanceQueryService ??= new AttendanceQueryService();
     }
 
-    public function getAttendanceSourceService(): AttendanceSourceService
-    {
-        return $this->attendanceSourceService ??= new AttendanceSourceService();
-    }
-
     public function setAttendanceSourceService(AttendanceSourceService $attendanceSourceService): void
     {
-        $this->attendanceSourceService = $attendanceSourceService;
-        $this->dayStarts = [];
+        $this->getAttendanceQueryService()->setAttendanceSourceService($attendanceSourceService);
     }
 
     /**
@@ -325,10 +312,10 @@ class WfoInputDao extends BaseDao
     }
 
     /**
-     * Presence per work day (plan ruling 11), from records of any source. A record belongs to the work day
-     * DATE(punch-in user time - day start); the day start is the punch-in source's if it is a presence source,
-     * else the punch-out source's. 'in'/'out' are the earliest and latest presence-source punch times of the day
-     * ('out' null with one such punch); 'webOnly' when the day has records but none from a presence source
+     * Presence per work day (plan ruling 11), from records of any source and from device presence rows of the
+     * presence sources (see AttendanceQueryService::getPresencePunches). 'in'/'out' are the earliest and latest
+     * presence-source punch times of the day ('out' null with one such punch); 'webOnly' when the day has records
+     * but none from a presence source
      * @param int[] $empNumbers
      * @param string[] $presenceKeys
      * @return array<int, array<string, array{in: ?string, out: ?string, webOnly: bool}>> empNumber => work day
@@ -336,42 +323,9 @@ class WfoInputDao extends BaseDao
      */
     public function getPresence(array $empNumbers, string $from, string $to, array $presenceKeys): array
     {
-        if ($empNumbers === []) {
-            return [];
-        }
-        // a work day starts at most a day after its date: read punch-ins up to the end of the day after $to
-        $records = $this->getAttendanceQueryService()->getRecordsFromSources(
-            $presenceKeys,
-            $empNumbers,
-            $from . ' 00:00:00',
-            (new DateTime($to))->modify('+2 days')->format('Y-m-d') . ' 00:00:00'
-        );
-        $isPresence = array_flip($presenceKeys);
-        $punches = [];
-        foreach ($records as $record) {
-            $in = $record->getInSource();
-            $out = $record->getOutSource();
-            $dayKey = isset($isPresence[$in]) || $out === null ? $in : $out;
-            $date = $record->getPunchInUserTime()->sub($this->getDayStart($dayKey))->format('Y-m-d');
-            if ($date < $from || $date > $to) {
-                continue;
-            }
-            $day = &$punches[$record->getEmpNumber()][$date];
-            $day ??= [];
-            if (isset($isPresence[$in])) {
-                $day[] = $record->getPunchInUserTime()->format('Y-m-d H:i:s');
-            }
-            if ($out !== null && isset($isPresence[$out])) {
-                $day[] = $record->getPunchOutUserTime()->format('Y-m-d H:i:s');
-            }
-        }
-        unset($day);
-
         $presence = [];
-        foreach ($punches as $empNumber => $days) {
-            ksort($days);
+        foreach ($this->getAttendanceQueryService()->getPresencePunches($presenceKeys, $empNumbers, $from, $to) as $empNumber => $days) {
             foreach ($days as $date => $times) {
-                sort($times);
                 $presence[$empNumber][$date] = [
                     'in' => $times === [] ? null : substr($times[0], 11),
                     'out' => count($times) > 1 ? substr(end($times), 11) : null,
@@ -380,15 +334,6 @@ class WfoInputDao extends BaseDao
             }
         }
         return $presence;
-    }
-
-    private function getDayStart(string $sourceKey): DateInterval
-    {
-        if (!isset($this->dayStarts[$sourceKey])) {
-            [$hours, $minutes] = explode(':', $this->getAttendanceSourceService()->getDayStart($sourceKey));
-            $this->dayStarts[$sourceKey] = new DateInterval(sprintf('PT%dH%dM', $hours, $minutes));
-        }
-        return $this->dayStarts[$sourceKey];
     }
 
     private function getConnection(): Connection

@@ -82,6 +82,7 @@ class MyWfoServiceTest extends KernelTestCase
         $connection->executeStatement('DELETE FROM ohrm_wfo_day_result');
         $connection->executeStatement('DELETE FROM ohrm_wfo_period_result');
         $connection->executeStatement('DELETE FROM ohrm_wfo_exception');
+        $connection->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         $connection->executeStatement('DELETE FROM ohrm_attendance_record_source');
         $connection->executeStatement('DELETE FROM ohrm_holiday');
         $connection->executeStatement('DELETE FROM ohrm_work_week');
@@ -197,6 +198,29 @@ class MyWfoServiceTest extends KernelTestCase
         $today = $this->service()->getToday(self::EMP);
         $this->assertSame('ATTENDED', $today['status']);
         $this->assertSame('09:41', $today['punchIn']);
+    }
+
+    public function testPresenceRowAloneTodayShowsInSince(): void
+    {
+        // No attendance record: the device punched, but Teams or the web had today's record
+        $this->day('2026-12-24');
+        $this->connection()->insert('ohrm_attendance_device_presence', [
+            'emp_number' => self::EMP,
+            'source_id' => (int)$this->connection()->fetchOne("SELECT id FROM ohrm_attendance_source WHERE source_key = 'essl'"),
+            'work_date' => '2026-12-24',
+            'first_utc' => '2026-12-24 03:42:00',
+            'last_utc' => '2026-12-24 03:42:00',
+            'first_user_time' => '2026-12-24 09:12:00',
+            'last_user_time' => '2026-12-24 09:12:00',
+            'timezone_offset' => '5.5',
+            'timezone_name' => 'Asia/Kolkata',
+            'updated_at' => '2026-12-24 03:45:00',
+        ]);
+
+        $today = $this->service()->getToday(self::EMP);
+
+        $this->assertSame('ATTENDED', $today['status']);
+        $this->assertSame('09:12', $today['punchIn']);
     }
 
     public function testTodayNotAnOfficeDay(): void

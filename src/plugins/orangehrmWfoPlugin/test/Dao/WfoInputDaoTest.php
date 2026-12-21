@@ -58,6 +58,7 @@ class WfoInputDaoTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_attendance_record_source');
         parent::tearDown();
     }
@@ -146,6 +147,70 @@ class WfoInputDaoTest extends KernelTestCase
         $presence = $this->dao->getPresence([1], '2027-01-04', '2027-01-31', []);
         $this->assertSame(['in' => null, 'out' => null, 'webOnly' => true], $presence[1]['2027-01-07']);
         $this->assertSame([], $this->dao->getPresence([4], '2027-01-04', '2027-01-31', ['essl']));
+    }
+
+    private function addPresenceRow(int $empNumber, string $sourceKey, string $workDate, string $first, string $last): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('ohrm_attendance_device_presence', [
+            'emp_number' => $empNumber,
+            'source_id' => (int)$connection->fetchOne('SELECT id FROM ohrm_attendance_source WHERE source_key = ?', [$sourceKey]),
+            'work_date' => $workDate,
+            'first_utc' => '2027-01-01 00:00:00',
+            'last_utc' => '2027-01-01 00:00:00',
+            'first_user_time' => "$workDate $first",
+            'last_user_time' => "$workDate $last",
+            'timezone_offset' => '5.5',
+            'timezone_name' => 'Asia/Kolkata',
+            'updated_at' => '2027-01-01 00:00:00',
+        ]);
+    }
+
+    public function testPresenceRowMakesADayAttended(): void
+    {
+        // Fri 8 has a web record only; Thu 7 has records 09:15-18:00; Thu 14 has no record at all
+        $this->addPresenceRow(1, 'essl', '2027-01-08', '09:35:00', '18:40:00');
+        $this->addPresenceRow(1, 'essl', '2027-01-07', '09:05:00', '09:05:00');
+        $this->addPresenceRow(1, 'essl', '2027-01-14', '10:00:00', '10:00:00');
+
+        $presence = $this->dao->getPresence([1], '2027-01-04', '2027-01-31', ['essl'])[1];
+
+        $this->assertSame(['in' => '09:35:00', 'out' => '18:40:00', 'webOnly' => false], $presence['2027-01-08']);
+        $this->assertSame(['in' => '09:05:00', 'out' => '18:00:00', 'webOnly' => false], $presence['2027-01-07']);
+        $this->assertSame(['in' => '10:00:00', 'out' => null, 'webOnly' => false], $presence['2027-01-14']);
+        // days without a row are as before
+        $this->assertSame(['in' => '09:00:00', 'out' => null, 'webOnly' => false], $presence['2027-01-05']);
+    }
+
+    public function testPresenceRowOfTheSamePunchesAddsNothing(): void
+    {
+        // The device record's own punches are also the row's first and last
+        $this->addPresenceRow(1, 'essl', '2027-01-05', '09:00:00', '09:00:00');
+        $this->addPresenceRow(1, 'essl', '2027-01-07', '09:15:00', '18:00:00');
+
+        $presence = $this->dao->getPresence([1], '2027-01-04', '2027-01-31', ['essl'])[1];
+
+        $this->assertSame(['in' => '09:00:00', 'out' => null, 'webOnly' => false], $presence['2027-01-05']);
+        $this->assertSame(['in' => '09:15:00', 'out' => '18:00:00', 'webOnly' => false], $presence['2027-01-07']);
+    }
+
+    public function testPresenceRowOfANonPresenceSourceIgnored(): void
+    {
+        $this->addPresenceRow(1, 'web', '2027-01-08', '09:35:00', '18:40:00');
+
+        $presence = $this->dao->getPresence([1], '2027-01-04', '2027-01-31', ['essl'])[1];
+
+        $this->assertSame(['in' => null, 'out' => null, 'webOnly' => true], $presence['2027-01-08']);
+        $this->assertArrayNotHasKey('2027-01-14', $presence);
+    }
+
+    public function testPresenceRowOutsideTheRangeOrOfOtherEmployeesIgnored(): void
+    {
+        $this->addPresenceRow(1, 'essl', '2027-02-02', '09:00:00', '18:00:00');
+        $this->addPresenceRow(4, 'essl', '2027-01-08', '09:00:00', '18:00:00');
+
+        $this->assertArrayNotHasKey('2027-02-02', $this->dao->getPresence([1], '2027-01-04', '2027-01-31', ['essl'])[1]);
+        $this->assertSame([], $this->dao->getPresence([2], '2027-01-08', '2027-01-08', ['essl']));
     }
 
     public function testLeave(): void

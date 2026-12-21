@@ -133,7 +133,8 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
 - Office presence: Admin chooses the **office presence sources** on WFO Settings (`wfo.presence_sources`,
   JSON list of attendance source keys, default `["essl"]`; only sources marked office presence can be chosen,
   `PUT /settings` refuses others with 422 and keeps the list when `presenceSources` is left out). Needs
-  Setup's "Not seen by an office presence source" means no record ever punched in or out from one of them
+  Setup's "Not seen by an office presence source" means no record ever punched in or out from one of them,
+  and no device presence row of one of them
   (`AttendanceQueryService::getEmpNumbersWithRecordsFromSources`, whatever the module status); punch notes
   no longer matter. While none of the chosen sources is active (its module off), that reason is not given,
   `meta.presenceSourceActive` is false and both pages show a banner. The list is current-only (not dated);
@@ -198,8 +199,16 @@ Race rule: after a batch of 50 is loaded, an employee is skipped when their stor
 than the batch's load time (strict `>`): a write re-evaluated them with fresher data. One employee's failure
 keeps their old rows and the run goes on. Only the same-second case is not covered; the next run repairs it.
 
-Presence: `AttendanceQueryService::getRecordsFromSources` returns records of all sources; the sources
-passed are the ones the evaluation looks for, not a filter.
+Presence: `AttendanceQueryService::getPresencePunches` is the one read path. Per employee and local work
+date it merges the presence punches of records (their punch in and out whose source is a presence source) with
+the **device presence rows** (`ohrm_attendance_device_presence`, `docs/fork-essl-device.md`) of the presence
+sources, so a day whose record is Teams or web still counts as attended when the device punched. Distinct
+instants, earliest to latest: `in` is the earliest, `out` the latest when there is more than one; a day with
+records but no presence punch stays web only. `WfoInputDao::getPresence` (evaluation, the live overlay in
+`ReportService`, My WFO's `punchIn`) and Needs Setup's "not seen" check
+(`getEmpNumbersWithRecordsFromSources`, which also counts presence rows) all read through it. Rows of a source
+that is not a presence source are ignored. `getRecordsFromSources` returns records of all sources; the
+sources passed are the ones the caller looks for, not a filter.
 
 ## Schedules page
 

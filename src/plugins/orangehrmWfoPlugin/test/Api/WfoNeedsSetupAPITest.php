@@ -102,6 +102,7 @@ class WfoNeedsSetupAPITest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_attendance_record_source');
         TestDataService::truncateSpecificTables([
             AttendanceRecord::class,
@@ -173,6 +174,31 @@ class WfoNeedsSetupAPITest extends KernelTestCase
         );
         [$data] = $this->getAll(['limit' => 0]);
         $this->assertEquals(['NOT_SEEN_ON_DEVICE'], $this->getReasons($data)[21]);
+    }
+
+    public function testNeedsSetupNotSeenClearedByPresenceRow(): void
+    {
+        // Employee 21's record came from the web, but the device has punched them in
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->update(
+            'ohrm_attendance_record_source',
+            ['punch_in_source_id' => $this->getSourceId('web')],
+            ['attendance_record_id' => 9]
+        );
+        $presence = [
+            'emp_number' => 21, 'work_date' => '2026-12-07',
+            'first_utc' => '2026-12-07 04:05:00', 'last_utc' => '2026-12-07 04:05:00',
+            'first_user_time' => '2026-12-07 09:35:00', 'last_user_time' => '2026-12-07 09:35:00',
+            'timezone_offset' => '5.5', 'timezone_name' => 'Asia/Kolkata', 'updated_at' => '2026-12-07 04:10:00',
+        ];
+        // a row of a source that is not a presence source does not count
+        $connection->insert('ohrm_attendance_device_presence', $presence + ['source_id' => $this->getSourceId('web')]);
+        [$data] = $this->getAll(['limit' => 0]);
+        $this->assertEquals(['NOT_SEEN_ON_DEVICE'], $this->getReasons($data)[21]);
+
+        $connection->insert('ohrm_attendance_device_presence', array_merge($presence, ['source_id' => $this->getSourceId('essl'), 'work_date' => '2026-12-08']));
+        [$data] = $this->getAll(['limit' => 0]);
+        $this->assertArrayNotHasKey(21, $this->getReasons($data));
     }
 
     public function testPunchOutFromPresenceSourceIsSeen(): void
