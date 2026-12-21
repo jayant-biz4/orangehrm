@@ -33,6 +33,20 @@ sent it. It reads and writes attendance only through the Attendance plugin's ser
 | R6 | Absent days create nothing. Leave is not touched. |
 | R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, the last punch becomes its punch out (source `essl`, punch-out note `eSSL device`), and later syncs move it later as the day goes on (the 5 minutes of R2 count from the web punch in). A punch out from any other source is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
 
+### Device presence
+
+Whatever R7 decides for the attendance record, every matched punch is also kept as **presence**: one
+row per employee, work date (R1) and source in `ohrm_attendance_device_presence`, holding the day's first
+and last device punch (UTC, plus the wall-clock time and offset, as attendance records do). The row is
+inserted or widened (first = min, last = max) in the import's transaction, so re-sending the same punches
+changes nothing and a single punch gives first = last. Records and R1-R7 are unchanged; WFO reads the rows
+(see `docs/fork-wfo.md`) so a day with a Teams or web record still counts as seen in the office. Unknown
+and ambiguous codes write nothing; a purged employee's rows go with them (`ON DELETE CASCADE`, and the
+GDPR purge strategy).
+
+**Back-fill.** There is none in code. After deploy, set the PC's `state.json` to the first day wanted
+(for example `2026-12-09`); the next sync re-sends from there and the import fills the table.
+
 ### Documented behaviours
 
 - **Editing a device record.** The script re-sends the last 24 hours plus everything since its last
@@ -102,8 +116,10 @@ those answer 403, since an `essl` punch must come from the device.
 - `timezone`: a PHP timezone name. `dayStartsAt`: `HH:MM`, 24-hour, two digits. `timestamp`: exactly `Y-m-d\TH:i:s`, local time in that timezone,
   no offset. `empCode`: string, 1 to 50 characters, no surrounding spaces. 1 to 1000 punches.
 - One transaction per request, punches and their sources together. Response `data`:
-  `{"punches": 2, "created": 1, "updated": 0, "unchanged": 0, "skipped": 0, "skippedDays": [], "unknownEmpCodes": [], "ambiguousEmpCodes": []}`.
-  `created`, `updated` and `unchanged` count employee-days.
+  `{"punches": 2, "created": 1, "updated": 0, "unchanged": 0, "skipped": 0, "skippedDays": [], "unknownEmpCodes": [], "ambiguousEmpCodes": [], "presenceDays": 1}`.
+  `created`, `updated` and `unchanged` count employee-days. `presenceDays` counts the (employee, work date)
+  presence rows this request inserted or widened: 0 when the same punches are sent again. `skipped` and
+  `skippedDays` keep their meaning for the attendance record.
 
 ## Database migration
 
@@ -120,11 +136,20 @@ those answer 403, since an `essl` punch must come from the device.
    read again, so a re-run can't reclassify later records.
 3. API permission: renames `api_name` from `OrangeHRM\Attendance\Api\AttendanceDeviceImportAPI` to the
    new class (permissions are keyed by class name), or adds the data group on a fresh database.
+3b. Table `ohrm_attendance_device_presence` (device presence, above): unique (`emp_number`, `source_id`,
+   `work_date`), index on `work_date`, foreign keys to `hs_hr_employee` (CASCADE) and
+   `ohrm_attendance_source`. Created before the module, so no import runs without it.
 4. Setting `essl_device.oauth_client_ids` = the id of the client `essl-sync`, if the setting is
    missing. No such client: `[]` and a warning; no client may import until one is added.
 5. **Last**, module `essl_device`, added **off**, with a first row in the source status log. An
    admin switches it on (Admin > Configuration > Modules) when the PC's sync task is to run. Until it exists the import answers 403, so a sync during the deploy can't
    write an unsourced punch.
+
+Rollback of the presence table (the import then fails until the code is rolled back too):
+
+```sql
+DROP TABLE IF EXISTS ohrm_attendance_device_presence;
+```
 
 Console: `php bin/console orangehrm:essl-device:schema` runs the same step (old name
 `orangehrm:attendance:device-import-schema` still works). It prints the warnings.

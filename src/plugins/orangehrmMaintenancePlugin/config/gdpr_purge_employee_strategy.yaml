@@ -323,3 +323,9 @@ Entities:
       Destroy:
         match_by:
           - { match: employee }
+
+  AttendanceDevicePresence:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }

@@ -63,6 +63,7 @@ class DeviceImportAPITest extends EndpointTestCase
     protected function tearDown(): void
     {
         $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement('DELETE FROM ohrm_attendance_device_presence');
         $connection->executeStatement('DELETE FROM ohrm_attendance_record_source');
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
@@ -103,6 +104,7 @@ class DeviceImportAPITest extends EndpointTestCase
             'skippedDays' => [],
             'unknownEmpCodes' => ['7777'],
             'ambiguousEmpCodes' => [],
+            'presenceDays' => 1,
         ], $api->create()->normalize());
     }
 

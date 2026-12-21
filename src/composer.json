@@ -105,7 +105,8 @@
                 "./plugins/orangehrmClaimPlugin/entity",
                 "./plugins/orangehrmOpenidAuthenticationPlugin/entity",
                 "./plugins/orangehrmWorkspaceNotificationsPlugin/entity",
-                "./plugins/orangehrmWfoPlugin/entity"
+                "./plugins/orangehrmWfoPlugin/entity",
+                "./plugins/orangehrmEsslDevicePlugin/entity"
             ]
         }
     },
