@@ -78,13 +78,16 @@ silently make the employee Exempt).
    tables exist, the WfoHr/WfoViewer roles are not granted to anyone.
 3. `php bin/console cache:clear`.
    For the evaluation and assignment-rules release, the order is: copy the code, `composer dump-autoload`
-   (in `src`), `php bin/console orm:generate-proxies`, `php bin/console orangehrm:wfo:schema`,
+   (in `src`), `php bin/console orm:generate-proxies`, `php bin/console orangehrm:essl-device:schema` (creates
+   `ohrm_attendance_device_presence`: production is past 5.9.1, so the upgrader won't), `php bin/console orangehrm:wfo:schema`,
    `php bin/console cache:clear`, then one `php bin/console orangehrm:wfo:evaluate` to fill the results.
    For the exceptions and compliance release (step 3), the same order applies, and:
    - PHP `post_max_size` must be at least 8M and nginx `client_max_body_size` at least 8m (attachments are sent as
      base64, 5 MB becomes about 6.7 MB). PHP `fileinfo` must be loaded (present on production and the test server).
    - Email must be configured (Admin > Configuration > Email) for the submitted, decided and reminder mails.
-   - Run `php bin/console orangehrm:wfo:schema`, then `php bin/console cache:clear`, then one
+   - Run `php bin/console orangehrm:essl-device:schema` first if it has not run for the device presence table
+     (production is past 5.9.1, the upgrader won't create it), then `php bin/console orangehrm:wfo:schema`,
+     then `php bin/console cache:clear`, then one
      `php bin/console orangehrm:wfo:evaluate`.
 4. Install a fresh `src/vendor` (a `git pull` + `composer install` can skip packages) and rebuild the
    frontend (`yarn build` in `src/client`).

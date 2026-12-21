@@ -44,8 +44,16 @@ changes nothing and a single punch gives first = last. Records and R1-R7 are unc
 and ambiguous codes write nothing; a purged employee's rows go with them (`ON DELETE CASCADE`, and the
 GDPR purge strategy).
 
-**Back-fill.** There is none in code. After deploy, set the PC's `state.json` to the first day wanted
-(for example `2026-12-09`); the next sync re-sends from there and the import fills the table.
+**Back-fill.** None runs by itself. After deploy, on the PC run
+`.\essl-sync.ps1 -BackfillPresenceFrom 2026-12-09` (a `yyyy-MM-dd`): it reads the punches downloaded from that
+date to now and sends them with `presenceOnly: true`, so only presence rows are written or widened and no
+attendance record is touched. It neither reads nor writes `state.json`. The request body flag `presenceOnly`
+(boolean, default false) works the same on the API: validated and matched as usual, response with `created`,
+`updated`, `unchanged` and `skipped` all 0 and `presenceDays` set.
+
+Do not back-fill by moving `state.json` back: that re-sends the window as a normal import and re-applies R1-R7 to
+the records in it. It undoes HR's edits to device records, recreates deleted ones, and fills the punch out of
+open web records. Use it only when that is wanted.
 
 ### Documented behaviours
 
@@ -158,6 +166,10 @@ Allowed clients: `php bin/console orangehrm:essl-device:clients --list`, `--add 
 `--remove <client_id>`.
 
 ## Deploy (in this order)
+
+Production is already past 5.9.1, so the upgrader will not create `ohrm_attendance_device_presence`: run
+`php bin/console orangehrm:essl-device:schema` (before `orangehrm:wfo:schema`) with the new code, before the
+first sync.
 
 Part of the attendance sources release: see `docs/fork-attendance-sources.md` for the runbook (PC
 task paused, maintenance window, `orangehrm:attendance:sources-setup`).
