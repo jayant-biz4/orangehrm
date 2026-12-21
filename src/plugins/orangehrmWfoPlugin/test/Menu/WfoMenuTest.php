@@ -204,6 +204,7 @@ class WfoMenuTest extends KernelTestCase
                 'My WFO',
                 'WFO Exceptions',
                 'Requests',
+                'Daily Report',
                 'Compliance Report',
                 'Employee Policies',
                 'Bulk Assignments',
