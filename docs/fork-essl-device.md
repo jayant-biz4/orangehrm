@@ -138,6 +138,24 @@ while the eSSL module is off). It holds:
 API `GET` / `PUT /api/v2/essl-device/settings` (data group `apiv2_essl_device_settings`, Admin only). A
 change writes an info line to the log with the old and new values.
 
+## Day-end job
+
+`php bin/console orangehrm:essl-device:close-days`, scheduled daily at 23:55 India time through the
+plugin's scheduler configuration (the system cron entry for `orangehrm:run-schedule` runs it; nothing
+more to set up). Device punches before the cut-off never close a record (R2), so this closes the rest:
+
+- Work dates from today minus 7 days to today, so a missed night is caught up by the next run.
+- For each employee-day with device presence: the record the day's last punch belongs to (the latest
+  punched in at or before it), when still `PUNCHED IN` and not HR-edited (punch in or punch out edited
+  mark), gets its punch out from the presence row's last punch (source `essl`, note `eSSL device`),
+  when that is 5 minutes or more after the punch in. Otherwise it stays open: no presence, a single
+  punch, or a repeated tap. A Teams or web record that stayed open is closed the same way.
+- Records already punched out are never touched; so are punches from other sources.
+- It takes the MySQL lock `essl_device_import` (waits up to 60 seconds; if an import holds it, it
+  exits with a failure and the next run catches up), does nothing while the module is off, logs the
+  counts and prints `eSSL day-end: N employee-days looked at, N records closed, N left open`.
+- People who never badge out are handled by HR's own process, as before.
+
 ## Database migration
 
 `installer/Migration/Fork/EsslDevice/Migration.php` is a further step of the `'5.9.1'` entry in
@@ -178,6 +196,26 @@ Allowed clients: `php bin/console orangehrm:essl-device:clients --list`, `--add 
 `--remove <client_id>`.
 
 ## Deploy (in this order)
+
+Production is already past 5.9.1, so the upgrader will not create `ohrm_attendance_device_presence`: run
+`php bin/console orangehrm:essl-device:schema` with the new code, before the
+first sync.
+
+Time-based punch outs (settings page, cut-off rule, day-end job) add to the same step:
+
+1. Run `php bin/console orangehrm:essl-device:schema` with the new code (it seeds `essl_device.day_start`
+   = `00:00` and `essl_device.punch_out_from` = `18:00` when missing, and adds the settings page: API
+   permission, screen, menu item, lang strings). The frontend bundle (`web/dist`) ships rebuilt with the code.
+2. The day-end job needs no cron change: it is a scheduled task of the plugin, run by the system cron entry
+   for `orangehrm:run-schedule`. `php bin/console orangehrm:essl-device:close-days`
+   runs it by hand.
+3. The PC script can be updated whenever convenient: an old script and `config.json` (which sends
+   `dayStartsAt: "08:00"`) keep working, the server ignores it. The new script stops sending it and ignores
+   `del_` employee rows. **The work day start changes from 08:00 to 00:00 with this release**, for
+   production too (it never had the setting): a punch between 00:00 and 08:00 is now on its own calendar
+   day, not the day before.
+4. Open device records left from before the release keep a punch out set by the old rules (a lunch
+   exit stays as it is); only a later exit punch moves it. Fix such records by hand if they matter.
 
 Part of the attendance sources release: see `docs/fork-attendance-sources.md` for the runbook (PC
 task paused, maintenance window, `orangehrm:attendance:sources-setup`).

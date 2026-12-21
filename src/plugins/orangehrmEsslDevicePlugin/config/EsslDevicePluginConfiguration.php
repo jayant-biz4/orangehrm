@@ -19,10 +19,14 @@
 use OrangeHRM\Attendance\Source\AttendanceSourceDefinition;
 use OrangeHRM\Attendance\Source\AttendanceSourceProviderInterface;
 use OrangeHRM\EsslDevice\Command\EsslDeviceClientsCommand;
+use OrangeHRM\EsslDevice\Command\EsslDeviceCloseDaysCommand;
 use OrangeHRM\EsslDevice\Command\EsslDeviceSchemaCommand;
 use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
+use OrangeHRM\Framework\Console\Scheduling\CommandInfo;
+use OrangeHRM\Framework\Console\Scheduling\Schedule;
+use OrangeHRM\Framework\Console\Scheduling\SchedulerConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 
@@ -32,6 +36,7 @@ use OrangeHRM\Framework\PluginConfigurationInterface;
 class EsslDevicePluginConfiguration implements
     PluginConfigurationInterface,
     ConsoleConfigurationInterface,
+    SchedulerConfigurationInterface,
     AttendanceSourceProviderInterface
 {
     public const SOURCE_KEY = 'essl';
@@ -52,6 +57,18 @@ class EsslDevicePluginConfiguration implements
     {
         $console->add(new EsslDeviceSchemaCommand());
         $console->add(new EsslDeviceClientsCommand());
+        $console->add(new EsslDeviceCloseDaysCommand());
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function schedule(Schedule $schedule): void
+    {
+        // The day-end job, after the last sync of the day (23:15). WFO's 23:30 evaluation reads device presence, which it does not change
+        $schedule->add(new CommandInfo('orangehrm:essl-device:close-days'))
+            ->cron('55 23 * * *')
+            ->timezone('Asia/Kolkata');
     }
 
     /**
