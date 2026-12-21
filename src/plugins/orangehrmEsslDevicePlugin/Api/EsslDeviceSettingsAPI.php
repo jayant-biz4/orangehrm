@@ -31,6 +31,8 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRule;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
+use InvalidArgumentException;
+use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\LoggerTrait;
 use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 
@@ -41,6 +43,7 @@ use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 class EsslDeviceSettingsAPI extends Endpoint implements ResourceEndpoint
 {
     use LoggerTrait;
+    use AuthUserTrait;
 
     public const PARAMETER_DAY_START = 'dayStart';
     public const PARAMETER_PUNCH_OUT_FROM = 'punchOutFrom';
@@ -85,15 +88,28 @@ class EsslDeviceSettingsAPI extends Endpoint implements ResourceEndpoint
         $service = $this->getEsslDeviceSettingsService();
         $dayStart = $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_DAY_START);
         $punchOutFrom = $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_PUNCH_OUT_FROM);
-        $this->getLogger()->info(sprintf(
-            'eSSL device settings changed: day start %s -> %s, punch out from %s -> %s',
-            $service->getDayStart(),
+        $oldDayStart = $service->getDayStart();
+        $oldPunchOutFrom = $service->getPunchOutFrom();
+        try {
+            $service->save($dayStart, $punchOutFrom);
+        } catch (InvalidArgumentException $e) {
+            throw $this->getInvalidParamException(self::PARAMETER_PUNCH_OUT_FROM, $e->getMessage());
+        }
+        // Warning level: production keeps no lower level, and this is the audit line of the change
+        $this->getLogger()->warning(sprintf(
+            'eSSL device settings changed by user %s: day start %s -> %s, punch out from %s -> %s',
+            $this->getActingUserId(),
+            $oldDayStart,
             $dayStart,
-            $service->getPunchOutFrom(),
+            $oldPunchOutFrom,
             $punchOutFrom
         ));
-        $service->save($dayStart, $punchOutFrom);
         return $this->getOne();
+    }
+
+    protected function getActingUserId(): int
+    {
+        return $this->getAuthUser()->getUserId();
     }
 
     /**

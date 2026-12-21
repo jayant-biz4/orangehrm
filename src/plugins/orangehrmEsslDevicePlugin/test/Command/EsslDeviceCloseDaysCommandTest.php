@@ -100,6 +100,29 @@ class EsslDeviceCloseDaysCommandTest extends KernelTestCase
         $this->assertStringContainsString('1 employee-days looked at, 1 records closed, 0 left open', $tester->getDisplay());
     }
 
+    public function testSummaryIsLoggedAsAWarning(): void
+    {
+        $logger = new \OrangeHRM\Tests\Util\Mock\MockLogger();
+        $command = new class ($logger) extends EsslDeviceCloseDaysCommand {
+            private $logger;
+
+            public function __construct($logger)
+            {
+                parent::__construct();
+                $this->logger = $logger;
+            }
+
+            protected function getLogger(): \OrangeHRM\Framework\Logger\Logger
+            {
+                return $this->logger;
+            }
+        };
+
+        $this->runCommand($command);
+
+        $this->assertTrue($logger->getTestHandler()->hasWarningThatContains('1 records closed'));
+    }
+
     public function testReleasesTheImportLock(): void
     {
         $this->runCommand();
