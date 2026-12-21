@@ -107,7 +107,7 @@ class EsslDeviceSettingsAPI extends Endpoint implements ResourceEndpoint
         return $this->getOne();
     }
 
-    protected function getActingUserId(): int
+    protected function getActingUserId(): ?int
     {
         return $this->getAuthUser()->getUserId();
     }

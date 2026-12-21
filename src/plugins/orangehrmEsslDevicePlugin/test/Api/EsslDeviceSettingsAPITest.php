@@ -115,7 +115,7 @@ class EsslDeviceSettingsAPITest extends EndpointTestCase
                 return $this->logger;
             }
 
-            protected function getActingUserId(): int
+            protected function getActingUserId(): ?int
             {
                 return 7;
             }
