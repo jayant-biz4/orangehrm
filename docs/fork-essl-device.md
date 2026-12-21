@@ -237,7 +237,7 @@ Adding an office location later:
 | File | Purpose |
 |---|---|
 | `essl-sync.ps1` | Reads punches from the `.mdb` and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing. |
-| `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `dayStartsAt` (`08:00`), `overlapHours` (24). |
+| `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `overlapHours` (24). The work day start is the server's setting; an old `config.json` that still has `dayStartsAt` keeps working (the script no longer sends it). |
 | `install-task.ps1` | Registers the scheduled task: every day, every 15 minutes, 08:00 to 23:15, as SYSTEM, in 32-bit PowerShell. Re-running it updates an existing task. |
 
 - It reads the monthly `DeviceLogs_<month>_<year>` tables covering the window and the month before
@@ -259,6 +259,9 @@ Adding an office location later:
   create that file in the database folder; SYSTEM can.
 - It runs in 32-bit PowerShell because eTimeTrackLite's Access drivers are 32-bit. It tries the ACE
   driver, then Jet.
+- Rows of eTimeTrackLite's Employees table whose `EmployeeCode` starts with `del_` (any case) are
+  deleted entries it keeps: they are ignored, so they no longer make a device number look shared by
+  two employees (which sent that person's punches under the device number, to be skipped as unknown).
 - Log: `essl-sync.log` next to the script.
 
 Setup on the PC:

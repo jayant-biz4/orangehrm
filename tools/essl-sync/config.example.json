@@ -4,6 +4,5 @@
   "clientSecret": "CHANGE_ME",
   "dbPath": "C:\\Program Files (x86)\\eSSL\\eTimeTrackLite\\eTimeTrackLite1.mdb",
   "timezone": "Asia/Kolkata",
-  "dayStartsAt": "08:00",
   "overlapHours": 24
 }

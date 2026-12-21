@@ -110,7 +110,8 @@ function Get-CodeKey([string]$code) {
 }
 
 # Device number (key) -> EmployeeCode, from eTimeTrackLite's Employees table. A device number given to two
-# different employee codes is left out: its punches go as the device number.
+# different employee codes is left out: its punches go as the device number. Rows of deleted employees
+# (EmployeeCode starting with del_) are ignored.
 function Get-EmployeeCodeMap($connection) {
     $map = @{}
     $tables = Get-TableNames $connection
@@ -139,6 +140,10 @@ function Get-EmployeeCodeMap($connection) {
             $employeeCode = ([string]$reader['EmployeeCode']).Trim()
             $key = Get-CodeKey ([string]$reader['EmployeeCodeInDevice'])
             if ($employeeCode -eq '' -or $key -eq '') {
+                continue
+            }
+            # eTimeTrackLite keeps deleted employees as del_<code>: they must not clash with the live entry
+            if ($employeeCode.StartsWith('del_', [System.StringComparison]::OrdinalIgnoreCase)) {
                 continue
             }
             if ($map.ContainsKey($key) -and $map[$key] -ne $employeeCode) {
@@ -298,7 +303,7 @@ function Get-AccessToken {
 }
 
 function New-ImportBody($batch, [bool]$presenceOnly) {
-    $body = @{ timezone = $config.timezone; dayStartsAt = $config.dayStartsAt; punches = $batch }
+    $body = @{ timezone = $config.timezone; punches = $batch }
     if ($presenceOnly) {
         $body.presenceOnly = $true
     }
