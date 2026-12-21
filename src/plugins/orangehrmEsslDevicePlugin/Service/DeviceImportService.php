@@ -55,6 +55,9 @@ class DeviceImportService
     private ?AttendancePunchService $attendancePunchService = null;
     private ?EmployeeService $employeeService = null;
     private ?DevicePresenceDao $devicePresenceDao = null;
+    private ?EsslDeviceSettingsService $esslDeviceSettingsService = null;
+    /** H:i, read once per import: a device punch at or after it is a punch out */
+    private ?string $punchOutFrom = null;
 
     public function getAttendanceQueryService(): AttendanceQueryService
     {
@@ -69,6 +72,11 @@ class DeviceImportService
     public function getDevicePresenceDao(): DevicePresenceDao
     {
         return $this->devicePresenceDao ??= new DevicePresenceDao();
+    }
+
+    public function getEsslDeviceSettingsService(): EsslDeviceSettingsService
+    {
+        return $this->esslDeviceSettingsService ??= new EsslDeviceSettingsService();
     }
 
     public function getEmployeeService(): EmployeeService
@@ -93,6 +101,7 @@ class DeviceImportService
         PunchOrigin $origin,
         bool $presenceOnly = false
     ): array {
+        $this->punchOutFrom = $this->getEsslDeviceSettingsService()->getPunchOutFrom();
         // empCode => work date => punch times. PHP turns numeric-string keys into ints, hence the casts below.
         $punchesByEmpCode = [];
         foreach ($punches as $punch) {
@@ -141,6 +150,27 @@ class DeviceImportService
             }
         }
         return $result;
+    }
+
+    /**
+     * Whether a device punch is a punch out. Today by time of day: at or after the cut-off setting. This is the
+     * only place that decides it: once the device logs carry the In/Out direction, only this test changes.
+     * @param DateTime $local wall-clock time of the punch
+     */
+    public function isExitPunch(DateTime $local): bool
+    {
+        $this->punchOutFrom ??= $this->getEsslDeviceSettingsService()->getPunchOutFrom();
+        return $local->format('H:i') >= $this->punchOutFrom;
+    }
+
+    /**
+     * @param DateTime[] $times
+     * @return DateTime|null the latest exit punch
+     */
+    private function getLatestExitPunch(array $times): ?DateTime
+    {
+        $exits = array_filter($times, fn (DateTime $time) => $this->isExitPunch($time));
+        return count($exits) === 0 ? null : max($exits);
     }
 
     /**
@@ -222,8 +252,10 @@ class DeviceImportService
     }
 
     /**
-     * Creates the day's device record, or merges the punches into it. A merge keeps the notes, and the
-     * punch-out source changes to the device only when the punch out changes (R4).
+     * Creates the day's device record, or merges the punches into it. The punch in is the earliest punch. The punch
+     * out is the latest exit punch (at least MIN_WORK_SECONDS after the punch in); punches before the cut-off only
+     * prove presence. A punch out already on the record stays when HR edited it, and otherwise moves only later. A
+     * merge keeps the notes, and the punch-out source changes to the device only when the punch out changes (R4).
      * @param DateTime[] $times
      * @return string one of the OUTCOME_* constants
      */
@@ -240,12 +272,25 @@ class DeviceImportService
             $times[] = $this->inTimezone($record->getPunchInUserTime(), $timezone);
             if ($record->getPunchOutUserTime() instanceof DateTime) {
                 $recordPunchOut = $this->inTimezone($record->getPunchOutUserTime(), $timezone);
-                $times[] = $recordPunchOut;
             }
         }
         $punchIn = min($times);
-        $last = max($times);
-        $punchOut = $last->getTimestamp() - $punchIn->getTimestamp() >= self::MIN_WORK_SECONDS ? $last : null;
+        if ($record instanceof AttendanceRecordView && $record->getInEditedAt() instanceof DateTime) {
+            $punchIn = $this->inTimezone($record->getPunchInUserTime(), $timezone);
+        }
+        $exit = $this->getLatestExitPunch($times);
+        if ($exit !== null && $exit->getTimestamp() - $punchIn->getTimestamp() < self::MIN_WORK_SECONDS) {
+            $exit = null;
+        }
+        if ($recordPunchOut instanceof DateTime) {
+            // The record's own punch out stays: when HR edited it, and when it is no later than the newest exit punch
+            $keep = $record->getOutEditedAt() instanceof DateTime
+                || $exit === null
+                || $exit->getTimestamp() <= $recordPunchOut->getTimestamp();
+            $punchOut = $keep ? $recordPunchOut : $exit;
+        } else {
+            $punchOut = $exit;
+        }
 
         if (!$record instanceof AttendanceRecordView) {
             $this->getAttendancePunchService()->createRecord(
@@ -258,7 +303,7 @@ class DeviceImportService
         if ($this->isUnchanged($record, $punchIn, $punchOut)) {
             return self::OUTCOME_UNCHANGED;
         }
-        // Any punch out other than the record's own is a device punch: one of these, or its old punch in
+        // Any punch out other than the record's own is a device punch
         $outFromDevice = $punchOut !== null
             && ($recordPunchOut === null || $recordPunchOut->getTimestamp() !== $punchOut->getTimestamp());
         $this->getAttendancePunchService()->replacePunches(
@@ -271,9 +316,9 @@ class DeviceImportService
     }
 
     /**
-     * A record punched in elsewhere (web, app, bot, or added by hand): its punch in is never touched. Its
-     * punch out is filled from the device's last punch, so that later syncs can move it later as the day
-     * goes on. A punch out from another source is never touched.
+     * A record punched in elsewhere (web, app, bot, or added by hand): its punch in is never touched. Its punch out
+     * is filled from the device's latest exit punch, so that later syncs can move it later as the evening goes on.
+     * A punch out from another source, or one HR edited, is never touched.
      * @param DateTime[] $times
      * @return string one of the OUTCOME_* constants
      */
@@ -285,22 +330,20 @@ class DeviceImportService
         PunchOrigin $origin
     ): string {
         $punchOut = $record->getPunchOutUserTime();
-        if ($punchOut instanceof DateTime) {
-            if ($record->getOutSource() !== self::SOURCE_KEY) {
-                return self::OUTCOME_SKIPPED;
-            }
-            $times[] = $this->inTimezone($punchOut, $timezone);
+        if ($punchOut instanceof DateTime && ($record->getOutSource() !== self::SOURCE_KEY || $record->getOutEditedAt() instanceof DateTime)) {
+            return $record->getOutSource() !== self::SOURCE_KEY ? self::OUTCOME_SKIPPED : self::OUTCOME_UNCHANGED;
         }
-        $last = max($times);
-        if ($last->getTimestamp() - $this->getPunchInTimestamp($record) < self::MIN_WORK_SECONDS) {
+        $exit = $this->getLatestExitPunch($times);
+        if ($exit === null || $exit->getTimestamp() - $this->getPunchInTimestamp($record) < self::MIN_WORK_SECONDS) {
             return self::OUTCOME_UNCHANGED;
         }
-        if ($punchOut instanceof DateTime && $punchOut->format('Y-m-d H:i:s') === $last->format('Y-m-d H:i:s')) {
+        if ($punchOut instanceof DateTime
+            && $exit->getTimestamp() <= $this->inTimezone($punchOut, $timezone)->getTimestamp()) {
             return self::OUTCOME_UNCHANGED;
         }
         $this->getAttendancePunchService()->setPunchOut(
             $record->getId(),
-            new PunchData($empNumber, $last, $timezone, self::DEVICE_NOTE),
+            new PunchData($empNumber, $exit, $timezone, self::DEVICE_NOTE),
             $origin
         );
         return self::OUTCOME_UPDATED;
