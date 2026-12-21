@@ -26,7 +26,10 @@
 param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'),
     [switch]$Inspect,
-    [switch]$ListEmployees
+    [switch]$ListEmployees,
+    # yyyy-MM-dd: send the punches downloaded from that date to now as device presence only (no attendance
+    # record is touched), without reading or writing state.json
+    [string]$BackfillPresenceFrom
 )
 
 $ErrorActionPreference = 'Stop'
@@ -294,12 +297,19 @@ function Get-AccessToken {
     return $response.access_token
 }
 
-function Send-Punches([string]$token, $punches) {
+function New-ImportBody($batch, [bool]$presenceOnly) {
+    $body = @{ timezone = $config.timezone; dayStartsAt = $config.dayStartsAt; punches = $batch }
+    if ($presenceOnly) {
+        $body.presenceOnly = $true
+    }
+    return ($body | ConvertTo-Json -Depth 4 -Compress)
+}
+
+function Send-Punches([string]$token, $punches, [bool]$presenceOnly = $false) {
     $headers = @{ Authorization = "Bearer $token" }
     for ($i = 0; $i -lt $punches.Count; $i += $BatchSize) {
         $batch = $punches.GetRange($i, [Math]::Min($BatchSize, $punches.Count - $i))
-        $body = @{ timezone = $config.timezone; dayStartsAt = $config.dayStartsAt; punches = $batch } |
-            ConvertTo-Json -Depth 4 -Compress
+        $body = New-ImportBody $batch $presenceOnly
         $result = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/api/v2/attendance/device-import" `
             -Headers $headers -ContentType 'application/json; charset=utf-8' `
             -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
@@ -322,12 +332,16 @@ try {
             Export-Employees $connection
             exit 0
         }
-        if (Test-Path $statePath) {
+        if ($BackfillPresenceFrom) {
+            $from = [datetime]::ParseExact($BackfillPresenceFrom, 'yyyy-MM-dd', $Invariant)
+        } elseif (Test-Path $statePath) {
             $lastSync = [datetime]::Parse((Get-Content $statePath -Raw | ConvertFrom-Json).lastSyncedAt, $Invariant)
         } else {
             $lastSync = $runStart.Date
         }
-        $from = $lastSync.AddHours(-[double]$config.overlapHours)
+        if (-not $BackfillPresenceFrom) {
+            $from = $lastSync.AddHours(-[double]$config.overlapHours)
+        }
         $punches = Read-Punches $connection $from $runStart (Get-EmployeeCodeMap $connection)
     } finally {
         $connection.Close()
@@ -341,7 +355,11 @@ try {
         Write-Log ('Left out {0} rows with a blank or over-long UserId, or no LogDate' -f $skippedRows)
     }
     if ($punches.Count -gt 0) {
-        Send-Punches (Get-AccessToken) $punches
+        Send-Punches (Get-AccessToken) $punches ([bool]$BackfillPresenceFrom)
+    }
+    if ($BackfillPresenceFrom) {
+        Write-Log 'Presence back-fill done; state.json left as it was'
+        exit 0
     }
     @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
     exit 0

@@ -446,6 +446,46 @@ class DeviceImportServiceTest extends KernelTestCase
         $this->assertSame('2026-12-07 21:00:00', $rows[0]['last_user_time']);
     }
 
+    public function testPresenceOnlyWritesRowsAndTouchesNoRecord(): void
+    {
+        // HR edited device record 2; web record 5 is open; web record 1 is closed; 1123 has no record on the 7th
+        $this->getEntityManager()->getConnection()->update('ohrm_attendance_record', ['punch_in_note' => 'HR: badge forgotten'], ['id' => 2]);
+        $before = $this->snapshotRecords();
+
+        $result = $this->import([
+            ['1123', '2026-12-06T08:30:00'], ['1123', '2026-12-06T18:10:00'], ['1123', '2026-12-07T11:46:00'],
+            ['1300', '2026-12-08T08:55:00'], ['1300', '2026-12-08T13:00:00'], ['1053', '2026-12-07T09:35:00'],
+            ['7777', '2026-12-07T09:35:00'],
+        ], true);
+
+        $this->assertSame(
+            ['punches' => 7, 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'skippedDays' => [], 'unknownEmpCodes' => ['7777'], 'ambiguousEmpCodes' => [], 'presenceDays' => 4],
+            $result
+        );
+        $this->assertSame($before, $this->snapshotRecords());
+        $this->assertSame(2, count($this->getPresence(1)));
+        $this->assertSame('2026-12-06 08:30:00', $this->getPresence(1)[0]['first_user_time']);
+        $this->assertSame('2026-12-06 18:10:00', $this->getPresence(1)[0]['last_user_time']);
+        $this->assertSame(1, count($this->getPresence(7)));
+        $this->assertSame(1, count($this->getPresence(2)));
+    }
+
+    public function testPresenceOnlyFalseBehavesAsBefore(): void
+    {
+        $result = $this->import([['1123', '2026-12-07T11:46:00']], false);
+
+        $this->assertSame(['created' => 1, 'presenceDays' => 1], ['created' => $result['created'], 'presenceDays' => $result['presenceDays']]);
+    }
+
+    private function snapshotRecords(): array
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        return [
+            $connection->fetchAllAssociative('SELECT * FROM ohrm_attendance_record ORDER BY id'),
+            $connection->fetchAllAssociative('SELECT * FROM ohrm_attendance_record_source ORDER BY attendance_record_id'),
+        ];
+    }
+
     public function testNoPresenceForUnknownCodes(): void
     {
         $result = $this->import([['7777', '2026-12-08T09:00:00'], ['9999', '2026-12-08T09:00:00'], ['DUP', '2026-12-08T09:00:00']]);
@@ -465,13 +505,14 @@ class DeviceImportServiceTest extends KernelTestCase
      * @param array<array{0: string, 1: string}> $punches [empCode, timestamp]
      * @return array
      */
-    private function import(array $punches): array
+    private function import(array $punches, bool $presenceOnly = false): array
     {
         $result = $this->service->import(
             array_map(fn (array $punch) => ['empCode' => $punch[0], 'timestamp' => $punch[1]], $punches),
             $this->timezone,
             self::DAY_STARTS_AT,
-            new PunchOrigin('essl', 77)
+            new PunchOrigin('essl', 77),
+            $presenceOnly
         );
         $this->getEntityManager()->clear();
         return $result;

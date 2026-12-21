@@ -81,12 +81,18 @@ class DeviceImportService
      * @param DateTimeZone $timezone the device's timezone
      * @param string $dayStartsAt H:i, when a work day starts; earlier punches belong to the day before
      * @param PunchOrigin $origin the `essl` source and the client that sent the punches
+     * @param bool $presenceOnly write device presence only (a back-fill): no attendance record is read or changed
      * @return array{punches: int, created: int, updated: int, unchanged: int, skipped: int, skippedDays: string[], unknownEmpCodes: string[], ambiguousEmpCodes: string[], presenceDays: int}
      *     skippedDays: "<empCode> <work date>" for each day whose punches fell in a record punched out elsewhere;
      *     presenceDays: (employee, work date) rows of device presence inserted or widened by this call
      */
-    public function import(array $punches, DateTimeZone $timezone, string $dayStartsAt, PunchOrigin $origin): array
-    {
+    public function import(
+        array $punches,
+        DateTimeZone $timezone,
+        string $dayStartsAt,
+        PunchOrigin $origin,
+        bool $presenceOnly = false
+    ): array {
         // empCode => work date => punch times. PHP turns numeric-string keys into ints, hence the casts below.
         $punchesByEmpCode = [];
         foreach ($punches as $punch) {
@@ -123,6 +129,9 @@ class DeviceImportService
                 // Whatever R7 does with the day's record, the punches prove the employee was in the office
                 if ($this->getDevicePresenceDao()->widen($empNumbers[0], $origin->getSourceKey(), (string)$date, $times, $timezone)) {
                     $result['presenceDays']++;
+                }
+                if ($presenceOnly) {
+                    continue;
                 }
                 $outcome = $this->importDay($empNumbers[0], (string)$date, $dayStartsAt, $times, $timezone, $origin);
                 $result[$outcome]++;
