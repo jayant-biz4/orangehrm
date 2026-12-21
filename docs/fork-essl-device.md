@@ -16,7 +16,8 @@ attendance records. OrangeHRM is in the cloud, so the PC only needs outbound HTT
 eSSL device -> eTimeTrackLite (.mdb) -> essl-sync.ps1 (Task Scheduler) -> POST /api/v2/attendance/device-import
 ```
 
-The plugin registers the attendance source `essl` (office presence, work day from `08:00`) and the
+The plugin registers the attendance source `essl` (office presence, work day from the setting
+`essl_device.day_start`, `00:00` by default) and the
 module `essl_device`. Every punch it writes is recorded with source `essl` and the OAuth client that
 sent it. It reads and writes attendance only through the Attendance plugin's services
 (`AttendanceQueryService`, `AttendancePunchService`).
@@ -25,13 +26,13 @@ sent it. It reads and writes attendance only through the Attendance plugin's ser
 
 | # | Rule |
 |---|---|
-| R1 | One attendance record per employee per **work day**. A work day starts at `dayStartsAt` (sent by the script; must be the source's `08:00`, anything else is refused with 422) and ends at the same time the next morning. A punch before `dayStartsAt` belongs to the work day before: leaving at 04:00 closes the previous evening. |
-| R2 | Punch in is the earliest punch of the work day, punch out is the latest. Punches in between (lunch, errands) are ignored. If the latest is less than 5 minutes after the earliest (`MIN_WORK_SECONDS`), it is a repeated tap: the record stays `PUNCHED IN` with no punch out. |
+| R1 | One attendance record per employee per **work day**. A work day starts at the setting `essl_device.day_start` (default `00:00`, so a work day is a calendar day; Admin > Configuration > eSSL Device) and ends at the same time the next day. A punch before the day start belongs to the work day before. The request's `dayStartsAt` is optional and ignored: an old PC config that still sends `08:00` is accepted, the server's setting decides. |
+| R2 | Punch in is the earliest punch of the work day. Punch out is the latest **exit punch**: a punch whose time of day is at or after the cut-off, setting `essl_device.punch_out_from` (default `18:00`). The device logs carry no In/Out direction yet, and the one reader pair also sees lunch exits, so an earlier punch only proves presence and never closes a record. `DeviceImportService::isExitPunch()` is the one place that decides this. An exit punch less than 5 minutes after the punch in (`MIN_WORK_SECONDS`) is a repeated tap: no punch out. A record left open is closed by the day-end job (see below). |
 | R3 | A device record is one whose punch in has source `essl`. The note doesn't count: a device record whose note HR changed is still a device record, and a hand-typed `eSSL device` note doesn't make one. New device records still get the punch-in note `eSSL device` (`DeviceImportService::DEVICE_NOTE`) for people reading the list. Records punched in elsewhere never have their punch in touched. |
-| R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. A merge keeps both notes. If the punch out came from elsewhere (say the web), its source becomes `essl` only when the merge changes it. |
+| R4 | Each sync merges its punches with the times already on the day's device record, so a sync that covers only part of a day never loses earlier punches, and re-sending the same punches changes nothing. A merge keeps both notes. A punch out already on the device record stays when HR edited it (the punch-out edited mark), and otherwise moves only later, to a newer exit punch; one set before the cut-off by the earlier rules is left alone. If the punch out came from elsewhere (say the web), its source becomes `essl` only when the merge changes it. |
 | R5 | The script sends each punch with the person's eTimeTrackLite **EmployeeCode** (looked up from the device user number through `Employees.EmployeeCodeInDevice`; a device number eTimeTrackLite doesn't know, or gives to two employee codes, is sent as is). That code must equal the employee's **Employee Id** in PIM, exactly. Purged employees are not matched; terminated ones are. A code that matches nobody, or more than one employee, is skipped and reported in the response. |
 | R6 | Absent days create nothing. Leave is not touched. |
-| R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, the last punch becomes its punch out (source `essl`, punch-out note `eSSL device`), and later syncs move it later as the day goes on (the 5 minutes of R2 count from the web punch in). A punch out from any other source is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
+| R7 | The device never creates a second record for a work day that already has one, and never touches a punch in made on the web, app or bot. Each punch belongs to the latest record punched in at or before it. **Device record:** merged as in R2/R4, so it keeps the punches until the next web record starts (and may start earlier). **Web record:** while it has no punch out, only the latest exit punch (R2) becomes its punch out (source `essl`, punch-out note `eSSL device`), and later syncs move it later, never earlier (the 5 minutes of R2 count from the web punch in); a punch out HR edited is left alone. A Teams or web record that sees only a lunch exit stays `PUNCHED IN`. A punch out from any other source is never touched: those punches are skipped, and the response's `skipped` / `skippedDays` (`"<empCode> <work date>"`) list the day. Punches before a web record that starts the day are ignored. |
 
 ### Device presence
 
@@ -55,14 +56,13 @@ GDPR purge strategy).
   record comes back. Correct device records after the day's punches have left that window (in
   practice, from the next working day). An edit keeps the sources and marks the punch as edited.
 - **Changing the note** changes nothing for the import (R3): it is still a device record.
-- **Web punch in, no punch out.** The device fills the punch out (R7). Because syncs run all day, the
-  punch out first shows the latest punch so far (say, going out for lunch) and moves later with each
-  sync. Meanwhile the record reads `PUNCHED OUT`, so the employee's Punch In/Out page offers Punch In
-  again: punching in on the web then creates a second record, and the day is skipped from then on.
-- **Editing a device-filled punch out** on a web record behaves like editing a device record: while
-  the day's punches are still re-sent, an earlier punch out is moved back to the last device punch.
-  The edit keeps the punch-out source `essl`, so to keep HR's time, wait until the day has left the
-  re-send window.
+- **Web punch in, no punch out.** The device fills the punch out (R7) only from the cut-off on, so a
+  lunch exit leaves the record `PUNCHED IN` and the employee's Punch In/Out page offers Punch Out,
+  not a second Punch In. From the cut-off the punch out is the latest exit punch and moves later with
+  each sync.
+- **Editing a device-filled punch out** on a web record, like editing a device record's punch out, is
+  kept: the edit marks the punch out as edited, and neither the import nor the day-end job touches it
+  again.
 - **Web record added after the device record**, for example a bot punch in after the lunch exit
   was synced (the web page, the app and the bot all allow it once the device record is closed).
   The day then has two records that don't overlap: the device record keeps the punches up to the
@@ -71,18 +71,18 @@ GDPR purge strategy).
 - **Web punch out on a device record.** While a device record is `PUNCHED IN`, the employee's own
   Punch In/Out page offers Punch Out on it. That punch-out time is then kept like a device punch
   (R4) if it is later than the device punches.
-- **Forgotten punch out.** A work day with one punch stays `PUNCHED IN`. The next morning's first
-  punch is after `dayStartsAt`, so it opens a new work day; it never closes the forgotten one. HR
-  fixes the forgotten day by hand.
+- **Forgotten punch out.** A work day with no exit punch stays `PUNCHED IN` until the day-end job closes
+  it from the day's last device punch (when that is 5 minutes or more after the punch in). With a single
+  punch it stays open. The next day's first punch opens a new work day; it never closes the forgotten
+  one. HR fixes people who don't badge out by hand.
 - **Forgotten punch in.** A single evening punch is recorded as the punch in. The import cannot tell
   the difference.
-- **Arriving before `dayStartsAt`** (for example 07:30 with an 08:00 start) puts that punch in the
-  work day before: it becomes the previous day's punch out, or opens a record dated the previous
-  day if there is none. **Leaving after `dayStartsAt`** (working through the night until 08:30)
-  opens the next work day. Pick `dayStartsAt` in the hours when nobody arrives or leaves. The
-  7 December export had arrivals from 09:18 and departures until 21:13.
-- **Changing `dayStartsAt`** affects only days imported afterwards. A device record outside the new
-  window of its day is not found, so re-sending that day creates a second record.
+- **Day start.** With the default `00:00` a work day is a calendar day and a 07:45 arrival is on its own
+  day. With a later start (say `08:00`) a punch before it belongs to the day before; it counts as presence
+  there, but is no exit punch (R2 looks at the time of day only).
+- **Changing the day start** affects only days imported afterwards. A device record outside the new
+  window of its day is not found, so re-sending that day creates a second record. WFO's presence
+  dates follow the setting, so change it before the first import of a new period, not in the middle.
 - **Shifts longer than 24 hours** cannot be represented.
 - **One timezone per request**, given by the script (`Asia/Kolkata`). Offsets are stored the way
   web punching stores them (for example `5.5`), with the timezone name.
@@ -108,18 +108,35 @@ The device's clients can't punch through the generic punch endpoints (own or pro
 those answer 403, since an `essl` punch must come from the device.
 
 ```json
-{"timezone": "Asia/Kolkata", "dayStartsAt": "08:00",
+{"timezone": "Asia/Kolkata",
  "punches": [{"empCode": "1123", "timestamp": "2026-12-07T11:46:00"},
              {"empCode": "1123", "timestamp": "2026-12-07T20:07:00"}]}
 ```
 
-- `timezone`: a PHP timezone name. `dayStartsAt`: `HH:MM`, 24-hour, two digits. `timestamp`: exactly `Y-m-d\TH:i:s`, local time in that timezone,
+- `timezone`: a PHP timezone name. `dayStartsAt` (optional, ignored, `HH:MM` when sent): the server's day start setting decides. `timestamp`: exactly `Y-m-d\TH:i:s`, local time in that timezone,
   no offset. `empCode`: string, 1 to 50 characters, no surrounding spaces. 1 to 1000 punches.
 - One transaction per request, punches and their sources together. Response `data`:
   `{"punches": 2, "created": 1, "updated": 0, "unchanged": 0, "skipped": 0, "skippedDays": [], "unknownEmpCodes": [], "ambiguousEmpCodes": [], "presenceDays": 1}`.
   `created`, `updated` and `unchanged` count employee-days. `presenceDays` counts the (employee, work date)
   presence rows this request inserted or widened: 0 when the same punches are sent again. `skipped` and
   `skippedDays` keep their meaning for the attendance record.
+
+## Settings page
+
+Admin > Configuration > eSSL Device (Admin role only; the page belongs to the `admin` module, so it opens
+while the eSSL module is off). It holds:
+
+- **Work day starts at** (`essl_device.day_start`, `HH:MM`, default `00:00`) and **Device punch outs
+  count from** (`essl_device.punch_out_from`, `HH:MM`, default `18:00`). Both are seeded by the schema
+  step only when missing, so an Admin's value survives a re-run.
+- The allowed sync clients (names, read-only; edit them with `orangehrm:essl-device:clients`).
+- The last sync (`essl_device.last_import_at`, UTC, written by every successful import), with a
+  warning when it is more than 60 minutes old between 08:15 and 23:30 India time while the module
+  is on.
+- The module on/off state (switch it in Admin > Configuration > Modules).
+
+API `GET` / `PUT /api/v2/essl-device/settings` (data group `apiv2_essl_device_settings`, Admin only). A
+change writes an info line to the log with the old and new values.
 
 ## Database migration
 
@@ -141,6 +158,9 @@ those answer 403, since an `essl` punch must come from the device.
    `ohrm_attendance_source`. Created before the module, so no import runs without it.
 4. Setting `essl_device.oauth_client_ids` = the id of the client `essl-sync`, if the setting is
    missing. No such client: `[]` and a warning; no client may import until one is added.
+4b. Settings: `essl_device.day_start` = `00:00` and `essl_device.punch_out_from` = `18:00`, each only if
+   missing; the settings page (API permission, screen, Admin > Configuration menu item, lang strings),
+   each part only if missing.
 5. **Last**, module `essl_device`, added **off**, with a first row in the source status log. An
    admin switches it on (Admin > Configuration > Modules) when the PC's sync task is to run. Until it exists the import answers 403, so a sync during the deploy can't
    write an unsourced punch.
