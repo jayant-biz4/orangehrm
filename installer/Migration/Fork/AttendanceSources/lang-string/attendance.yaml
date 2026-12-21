@@ -33,3 +33,43 @@ langStrings:
   -
     value: 'Punch Out Time Should Not Be in the Future'
     unitId: punch_out_cannot_be_in_the_future
+  # Fork patch (eSSL device settings page)
+  -
+    value: 'eSSL Device Settings'
+    unitId: essl_settings
+  -
+    value: 'Work Day Starts At'
+    unitId: essl_day_start
+  -
+    value: 'Device Punch Outs Count From'
+    unitId: essl_punch_out_from
+  -
+    value: 'A device punch at or after this time is a punch out. Earlier punches only show the employee was in the office; records still open at the end of the day are closed from the last punch.'
+    unitId: essl_settings_hint
+  -
+    value: 'Time must be HH:MM'
+    unitId: essl_time_invalid
+  -
+    value: 'Allowed Sync Clients'
+    unitId: essl_sync_clients
+  -
+    value: 'No client may send punches. Add one with the orangehrm:essl-device:clients command.'
+    unitId: essl_no_sync_clients
+  -
+    value: 'Last Sync'
+    unitId: essl_last_sync
+  -
+    value: 'No sync received yet'
+    unitId: essl_never_synced
+  -
+    value: 'No punches have arrived for over an hour. Check the sync PC at the office.'
+    unitId: essl_sync_stale
+  -
+    value: 'eSSL Device Module Status'
+    unitId: essl_module_state
+  -
+    value: 'Switched on'
+    unitId: essl_module_on
+  -
+    value: 'Switched off'
+    unitId: essl_module_off

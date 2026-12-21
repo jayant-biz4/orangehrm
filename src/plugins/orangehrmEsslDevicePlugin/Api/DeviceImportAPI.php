@@ -38,13 +38,15 @@ use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\EsslDevice\Service\DeviceImportService;
+use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 
 /**
  * Fork patch (eSSL device), see docs/fork-essl-device.md.
  *
  * POST raw punches from the attendance device:
- * {"timezone": "Asia/Kolkata", "dayStartsAt": "08:00",
+ * {"timezone": "Asia/Kolkata",
  *  "punches": [{"empCode": "1123", "timestamp": "2026-12-07T11:46:00"}]}
+ * `dayStartsAt` (HH:MM) is optional and ignored: the work day starts at the `essl_device.day_start` setting.
  * Re-sending punches is safe: each day's record is rebuilt from every punch seen so far.
  * "presenceOnly": true (default false) writes device presence only and leaves every attendance record alone:
  * the back-fill of presence for past days.
@@ -68,10 +70,16 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
 
     private ?DeviceImportService $deviceImportService = null;
     private ?AttendanceSourceService $attendanceSourceService = null;
+    private ?EsslDeviceSettingsService $esslDeviceSettingsService = null;
 
     public function getDeviceImportService(): DeviceImportService
     {
         return $this->deviceImportService ??= new DeviceImportService();
+    }
+
+    public function getEsslDeviceSettingsService(): EsslDeviceSettingsService
+    {
+        return $this->esslDeviceSettingsService ??= new EsslDeviceSettingsService();
     }
 
     public function getAttendanceSourceService(): AttendanceSourceService
@@ -87,16 +95,11 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
         $timezone = new DateTimeZone(
             $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_TIMEZONE)
         );
-        $dayStartsAt = $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_DAY_STARTS_AT);
         $punches = $this->getRequestParams()->getArray(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_PUNCHES);
         $presenceOnly = $this->getRequestParams()->getBoolean(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_PRESENCE_ONLY);
         $origin = $this->getPunchOrigin();
-        if ($dayStartsAt !== $this->getAttendanceSourceService()->getDayStart(DeviceImportService::SOURCE_KEY)) {
-            throw $this->getInvalidParamException(
-                self::PARAMETER_DAY_STARTS_AT,
-                'The work day of eSSL punches starts at ' . $this->getAttendanceSourceService()->getDayStart(DeviceImportService::SOURCE_KEY)
-            );
-        }
+        // The server's setting decides: `dayStartsAt` from an old client config is accepted and ignored
+        $dayStartsAt = $this->getEsslDeviceSettingsService()->getDayStart();
 
         $connection = $this->getEntityManager()->getConnection();
         $locked = $connection->fetchOne('SELECT GET_LOCK(?, ?)', [self::LOCK_NAME, $this->getLockTimeoutSeconds()]);
@@ -107,6 +110,7 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
             $this->beginTransaction();
             try {
                 $result = $this->getDeviceImportService()->import($punches, $timezone, $dayStartsAt, $origin, $presenceOnly);
+                $this->getEsslDeviceSettingsService()->recordImport(new DateTime('now', new DateTimeZone('UTC')));
                 $this->commitTransaction();
             } catch (Exception $e) {
                 $this->rollBackTransaction();
@@ -148,9 +152,11 @@ class DeviceImportAPI extends Endpoint implements CollectionEndpoint
     {
         return new ParamRuleCollection(
             new ParamRule(self::PARAMETER_TIMEZONE, new Rule(Rules::TIMEZONE_NAME)),
-            new ParamRule(
-                self::PARAMETER_DAY_STARTS_AT,
-                new Rule(Rules::REGEX, ['/^([01][0-9]|2[0-3]):[0-5][0-9]$/'])
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_DAY_STARTS_AT,
+                    new Rule(Rules::REGEX, [EsslDeviceSettingsService::TIME_PATTERN])
+                )
             ),
             new ParamRule(
                 self::PARAMETER_PUNCHES,

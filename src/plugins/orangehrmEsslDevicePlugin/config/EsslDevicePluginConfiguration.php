@@ -20,6 +20,7 @@ use OrangeHRM\Attendance\Source\AttendanceSourceDefinition;
 use OrangeHRM\Attendance\Source\AttendanceSourceProviderInterface;
 use OrangeHRM\EsslDevice\Command\EsslDeviceClientsCommand;
 use OrangeHRM\EsslDevice\Command\EsslDeviceSchemaCommand;
+use OrangeHRM\EsslDevice\Service\EsslDeviceSettingsService;
 use OrangeHRM\Framework\Console\Console;
 use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
@@ -35,7 +36,6 @@ class EsslDevicePluginConfiguration implements
 {
     public const SOURCE_KEY = 'essl';
     public const MODULE_NAME = 'essl_device';
-    public const DAY_START = '08:00';
     public const CONFIG_CLIENT_IDS = 'essl_device.oauth_client_ids';
 
     /**
@@ -59,8 +59,14 @@ class EsslDevicePluginConfiguration implements
      */
     public function getAttendanceSourceDefinitions(): array
     {
+        // The day start is a setting (Admin > Configuration > eSSL Device), read when the definitions are built
         return [
-            new AttendanceSourceDefinition(self::SOURCE_KEY, self::MODULE_NAME, self::DAY_START, self::CONFIG_CLIENT_IDS),
+            new AttendanceSourceDefinition(
+                self::SOURCE_KEY,
+                self::MODULE_NAME,
+                (new EsslDeviceSettingsService())->getDayStart(),
+                self::CONFIG_CLIENT_IDS
+            ),
         ];
     }
 }

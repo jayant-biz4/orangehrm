@@ -36,6 +36,8 @@ import claimPages from '@/orangehrmClaimPlugin';
 import freeTrialPages from '@/orangehrmFreeTrialPlugin';
 // Fork patch (WFO)
 import wfoPages from '@/orangehrmWfoPlugin';
+// Fork patch (eSSL device)
+import esslDevicePages from '@/orangehrmEsslDevicePlugin';
 
 export default {
   ...freeTrialPages,
@@ -59,4 +61,6 @@ export default {
   ...claimPages,
   // Fork patch (WFO)
   ...wfoPages,
+  // Fork patch (eSSL device)
+  ...esslDevicePages,
 };

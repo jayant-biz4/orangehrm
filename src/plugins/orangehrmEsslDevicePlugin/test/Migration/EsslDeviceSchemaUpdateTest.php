@@ -37,11 +37,20 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         TestDataService::populate(
             Config::get(Config::PLUGINS_DIR) . '/orangehrmEsslDevicePlugin/test/fixtures/EsslDeviceSchema.yaml'
         );
+        // Other suites' fixtures truncate the core rows the step builds on (roles, modules, screens, menu items, data groups)
+        $coreFixtures = Config::get(Config::TEST_DIR) . '/phpunit/fixtures/';
+        TestDataService::populate($coreFixtures . 'MenuItem.yaml', true);
+        TestDataService::populate($coreFixtures . 'DataGroupPermission.yaml', true);
+        if ($this->getConnection()->fetchOne("SELECT id FROM ohrm_user_role WHERE name = 'Admin'") === false) {
+            $this->getConnection()->insert('ohrm_user_role', ['name' => 'Admin', 'display_name' => 'Admin', 'is_assignable' => 1, 'is_predefined' => 1]);
+        }
+        // Left over from an earlier run whose data groups were just truncated
+        $this->getConnection()->executeStatement('DELETE FROM ohrm_api_permission WHERE api_name LIKE ?', ['OrangeHRM\\\\EsslDevice\\\\%']);
         $connection = $this->getConnection();
         $connection->executeStatement("DELETE FROM ohrm_attendance_source WHERE source_key = 'essl'");
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
         $connection->executeStatement("DELETE FROM ohrm_attendance_source_status_log WHERE source_key = 'essl'");
-        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name LIKE 'essl_device.%'");
         $connection->executeStatement("DELETE FROM ohrm_oauth2_client WHERE client_id = 'essl-sync' OR name = 'essl-sync'");
         // Other suites' fixtures may empty ohrm_module; the API permission belongs to the attendance module
         if ($connection->fetchOne("SELECT id FROM ohrm_module WHERE name = 'attendance'") === false) {
@@ -64,8 +73,13 @@ class EsslDeviceSchemaUpdateTest extends TestCase
         $connection->executeStatement('DELETE FROM ohrm_attendance_record_source');
         $connection->executeStatement("DELETE FROM ohrm_attendance_source WHERE source_key = 'essl'");
         $connection->executeStatement("DELETE FROM ohrm_module WHERE name = 'essl_device'");
-        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'essl_device.oauth_client_ids'");
+        $connection->executeStatement("DELETE FROM hs_hr_config WHERE name LIKE 'essl_device.%'");
         $connection->executeStatement("DELETE FROM ohrm_oauth2_client WHERE client_id = 'essl-sync' OR name = 'essl-sync'");
+        // The settings page the step adds: leftover rows would collide with ids other suites reuse
+        $connection->executeStatement("DELETE FROM ohrm_menu_item WHERE menu_title = 'eSSL Device' AND level = 3");
+        $connection->executeStatement("DELETE FROM ohrm_screen WHERE action_url = 'viewEsslDeviceSettings'");
+        $connection->executeStatement("DELETE FROM ohrm_api_permission WHERE api_name LIKE 'OrangeHRM\\\\\\\\EsslDevice\\\\\\\\%'");
+        $connection->executeStatement("DELETE FROM ohrm_data_group WHERE name = 'apiv2_essl_device_settings'");
     }
 
     private function getConnection()
@@ -302,6 +316,86 @@ class EsslDeviceSchemaUpdateTest extends TestCase
              JOIN ohrm_data_group dataGroup ON dataGroup.id = permission.data_group_id
              JOIN ohrm_user_role role ON role.id = permission.user_role_id
              WHERE dataGroup.name = 'apiv2_attendance_device_import' AND role.name = 'Admin'"
+        ));
+    }
+
+    private function getConfig(string $name)
+    {
+        return $this->getConnection()->fetchOne('SELECT value FROM hs_hr_config WHERE name = ?', [$name]);
+    }
+
+    public function testSettingsSeededWithDefaults(): void
+    {
+        (new SchemaUpdate($this->getConnection()))->apply();
+
+        $this->assertSame('00:00', $this->getConfig('essl_device.day_start'));
+        $this->assertSame('18:00', $this->getConfig('essl_device.punch_out_from'));
+        $this->assertFalse($this->getConfig('essl_device.last_import_at'));
+    }
+
+    public function testSettingsAlreadyThereAreKept(): void
+    {
+        $this->getConnection()->insert('hs_hr_config', ['name' => 'essl_device.day_start', 'value' => '06:00']);
+        (new SchemaUpdate($this->getConnection()))->apply();
+        (new SchemaUpdate($this->getConnection()))->apply();
+
+        $this->assertSame('06:00', $this->getConfig('essl_device.day_start'));
+        $this->assertSame('18:00', $this->getConfig('essl_device.punch_out_from'));
+        $this->assertEquals(1, $this->getConnection()->fetchOne("SELECT COUNT(*) FROM hs_hr_config WHERE name = 'essl_device.punch_out_from'"));
+    }
+
+    public function testSettingsPageIsAdminOnlyAndInTheConfigurationMenuOnce(): void
+    {
+        $connection = $this->getConnection();
+        (new SchemaUpdate($connection))->apply();
+        (new SchemaUpdate($connection))->apply();
+
+        $this->assertEquals(1, $connection->fetchOne(
+            "SELECT COUNT(*) FROM ohrm_screen screen JOIN ohrm_module module ON module.id = screen.module_id
+             WHERE module.name = 'admin' AND screen.action_url = 'viewEsslDeviceSettings'"
+        ));
+        $this->assertEquals(['Admin'], $connection->fetchFirstColumn(
+            "SELECT role.name FROM ohrm_user_role_screen permission
+             JOIN ohrm_screen screen ON screen.id = permission.screen_id
+             JOIN ohrm_user_role role ON role.id = permission.user_role_id
+             WHERE screen.action_url = 'viewEsslDeviceSettings' AND permission.can_read = 1"
+        ));
+        $this->assertEquals(1, $connection->fetchOne(
+            "SELECT COUNT(*) FROM ohrm_menu_item item
+             JOIN ohrm_menu_item configuration ON configuration.id = item.parent_id
+             JOIN ohrm_menu_item admin ON admin.id = configuration.parent_id
+             JOIN ohrm_screen screen ON screen.id = item.screen_id
+             WHERE item.menu_title = 'eSSL Device' AND configuration.menu_title = 'Configuration'
+                 AND admin.menu_title = 'Admin' AND admin.level = 1 AND screen.action_url = 'viewEsslDeviceSettings'"
+        ));
+    }
+
+    public function testSettingsApiPermissionIsAdminOnly(): void
+    {
+        $connection = $this->getConnection();
+        (new SchemaUpdate($connection))->apply();
+        (new SchemaUpdate($connection))->apply();
+
+        $this->assertEquals(1, $connection->fetchOne(
+            'SELECT COUNT(*) FROM ohrm_api_permission WHERE api_name = ?',
+            ['OrangeHRM\\EsslDevice\\Api\\EsslDeviceSettingsAPI']
+        ));
+        $rows = $connection->fetchAllAssociative(
+            "SELECT role.name AS role, permission.can_read AS r, permission.can_update AS u, permission.can_create AS c, permission.can_delete AS d
+             FROM ohrm_user_role_data_group permission
+             JOIN ohrm_data_group dataGroup ON dataGroup.id = permission.data_group_id
+             JOIN ohrm_user_role role ON role.id = permission.user_role_id
+             WHERE dataGroup.name = 'apiv2_essl_device_settings'"
+        );
+        $this->assertEquals([['role' => 'Admin', 'r' => 1, 'u' => 1, 'c' => 0, 'd' => 0]], $rows);
+    }
+
+    public function testSettingsLangStringsExist(): void
+    {
+        (new SchemaUpdate($this->getConnection()))->apply();
+
+        $this->assertEquals(1, $this->getConnection()->fetchOne(
+            "SELECT COUNT(*) FROM ohrm_i18n_lang_string WHERE unit_id = 'essl_day_start'"
         ));
     }
 }

@@ -1,0 +1,5 @@
+'eSSL Device Settings':
+  module: admin
+  url: viewEsslDeviceSettings
+  permissions:
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
