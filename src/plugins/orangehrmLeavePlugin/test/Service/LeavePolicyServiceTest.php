@@ -51,6 +51,7 @@ class LeavePolicyServiceTest extends KernelTestCase
     private const CASUAL = 11;
     private const OPTIONAL = 2;
     private const BIRTHDAY = 9;
+    private const MARRIAGE_ANNIVERSARY = 10;
     private const WORK_ANNIVERSARY = 14;
 
     /** @var string[] full-day holidays (Y-m-d) */
@@ -63,9 +64,12 @@ class LeavePolicyServiceTest extends KernelTestCase
     private ?LeavePolicyDao $dao = null;
     /** Leave period start (m-d); prod uses 01-02 */
     private string $periodStart = '01-02';
+    /** @var int[] leave type ids not found in the database */
+    private array $missingLeaveTypeIds = [];
 
     protected function setUp(): void
     {
+        $this->missingLeaveTypeIds = [];
         $this->holidays = [];
         $this->existing = [];
         $this->optionalDates = [];
@@ -89,10 +93,16 @@ class LeavePolicyServiceTest extends KernelTestCase
         $workScheduleService->method('getWorkSchedule')->willReturn($workSchedule);
 
         $leaveTypeDao = $this->getMockBuilder(LeaveTypeDao::class)->onlyMethods(['getLeaveTypeById'])->getMock();
-        $leaveTypeDao->method('getLeaveTypeById')->willReturnCallback(static function (int $id) {
+        $leaveTypeDao->method('getLeaveTypeById')->willReturnCallback(function (int $id) {
+            if (in_array($id, $this->missingLeaveTypeIds, true)) {
+                return null;
+            }
             $leaveType = new LeaveType();
             $leaveType->setId($id);
-            $leaveType->setName($id === self::BIRTHDAY ? 'Birthday Leave' : 'Work Anniversary Leave');
+            $leaveType->setName([
+                self::BIRTHDAY => 'Birthday Leave',
+                self::MARRIAGE_ANNIVERSARY => 'Marriage Anniversary Leave',
+            ][$id] ?? 'Work Anniversary Leave');
             return $leaveType;
         });
         $leaveTypeService = $this->getMockBuilder(LeaveTypeService::class)->onlyMethods(['getLeaveTypeDao'])->getMock();
@@ -144,7 +154,7 @@ class LeavePolicyServiceTest extends KernelTestCase
             LeavePolicyService::KEY_CASUAL_MAX_CONSECUTIVE_DAYS => 2,
             LeavePolicyService::KEY_OPTIONAL_LEAVE_TYPE_ID => self::OPTIONAL,
             LeavePolicyService::KEY_BIRTHDAY_LEAVE_TYPE_ID => self::BIRTHDAY,
-            LeavePolicyService::KEY_MARRIAGE_ANNIVERSARY_LEAVE_TYPE_ID => null,
+            LeavePolicyService::KEY_MARRIAGE_ANNIVERSARY_LEAVE_TYPE_ID => self::MARRIAGE_ANNIVERSARY,
             LeavePolicyService::KEY_WORK_ANNIVERSARY_LEAVE_TYPE_ID => self::WORK_ANNIVERSARY,
             LeavePolicyService::KEY_WORK_ANNIVERSARY_MILESTONE_YEARS => '5,10,15',
         ];
@@ -296,6 +306,27 @@ class LeavePolicyServiceTest extends KernelTestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testCasualHalfDaysCountHalfTowardMonthlyLimit(): void
+    {
+        // Four half days in the month add up to the limit of 2
+        $this->existing('2026-12-01', 0.5);
+        $this->existing('2026-12-03', 0.5);
+        $this->existing('2026-12-15', 0.5);
+        $this->validate(self::CASUAL, '2026-12-17', null, 0.5);
+        $this->addToAssertionCount(1);
+    }
+
+    public function testCasualHalfDayOverMonthlyLimit(): void
+    {
+        $this->existing('2026-12-01', 0.5);
+        $this->existing('2026-12-03', 0.5);
+        $this->existing('2026-12-15', 0.5);
+        $this->existing('2026-12-17', 0.5);
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Casual leave is limited to 2 days per month');
+        $this->validate(self::CASUAL, '2026-12-22', null, 0.5);
+    }
+
     public function testCasualMonthlyLimitCountsByLeaveDateMonth(): void
     {
         $this->existing('2026-11-02');
@@ -404,6 +435,66 @@ class LeavePolicyServiceTest extends KernelTestCase
         $this->expectException(LeaveAllocationServiceException::class);
         $this->expectExceptionMessage('Birthday Leave: no date of birth on record');
         $this->validate(self::BIRTHDAY, '2026-12-07');
+    }
+
+    public function testMarriageAnniversaryOnTheDay(): void
+    {
+        $this->employee->setMarriageAnniversary(new DateTime('2015-12-08'));
+        $this->validate(self::MARRIAGE_ANNIVERSARY, '2026-12-08');
+        $this->addToAssertionCount(1);
+    }
+
+    public function testMarriageAnniversaryOnWeekendMovesToMonday(): void
+    {
+        // 2026-12-05 is a Saturday: Friday before and Monday after
+        $this->employee->setMarriageAnniversary(new DateTime('2015-12-05'));
+        $this->validate(self::MARRIAGE_ANNIVERSARY, '2026-12-07');
+        $this->validate(self::MARRIAGE_ANNIVERSARY, '2026-12-04');
+        $this->addToAssertionCount(1);
+    }
+
+    public function testMarriageAnniversaryOnOtherDay(): void
+    {
+        // The birthday is not used for this leave type
+        $this->employee->setBirthday(new DateTime('1990-12-09'));
+        $this->employee->setMarriageAnniversary(new DateTime('2015-12-08'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Marriage Anniversary Leave can only be taken on 2026-12-08');
+        $this->validate(self::MARRIAGE_ANNIVERSARY, '2026-12-09');
+    }
+
+    public function testMarriageAnniversaryNotInWeddingYear(): void
+    {
+        $this->employee->setMarriageAnniversary(new DateTime('2026-12-08'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Marriage Anniversary Leave can only be taken on 2027-12-08');
+        $this->validate(self::MARRIAGE_ANNIVERSARY, '2026-12-08');
+    }
+
+    public function testMarriageAnniversaryMissing(): void
+    {
+        $this->employee->setBirthday(new DateTime('1990-12-08'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('Marriage Anniversary Leave: no marriage anniversary on record');
+        $this->validate(self::MARRIAGE_ANNIVERSARY, '2026-12-08');
+    }
+
+    public function testConfiguredLeaveTypeMissingStillChecksWithGenericName(): void
+    {
+        // A setting pointing to a leave type id that does not exist must not be a PHP error
+        $this->missingLeaveTypeIds = [self::BIRTHDAY];
+        $this->employee->setBirthday(new DateTime('1990-12-08'));
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('This leave can only be taken on 2026-12-08');
+        $this->validate(self::BIRTHDAY, '2026-12-07');
+    }
+
+    public function testConfiguredWorkAnniversaryLeaveTypeMissing(): void
+    {
+        $this->missingLeaveTypeIds = [self::WORK_ANNIVERSARY];
+        $this->expectException(LeaveAllocationServiceException::class);
+        $this->expectExceptionMessage('This leave: no joined date on record');
+        $this->validate(self::WORK_ANNIVERSARY, '2026-12-07');
     }
 
     public function testWorkAnniversaryAnyDayInMilestoneYear(): void

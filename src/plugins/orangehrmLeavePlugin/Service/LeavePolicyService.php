@@ -175,7 +175,7 @@ class LeavePolicyService
         if (empty($milestones)) {
             return;
         }
-        $leaveTypeName = $this->getLeaveTypeService()->getLeaveTypeDao()->getLeaveTypeById($leaveTypeId)->getName();
+        $leaveTypeName = $this->getLeaveTypeName($leaveTypeId);
         $employee = $this->getEmployeeService()->getEmployeeByEmpNumber($empNumber);
         $joinedDate = $employee === null ? null : $employee->getJoinedDate();
         if ($joinedDate === null) {
@@ -207,6 +207,16 @@ class LeavePolicyService
                 $to->format('Y-m-d')
             );
         }
+    }
+
+    /**
+     * @param int $leaveTypeId
+     * @return string generic name when the configured id is not a leave type (the rule still applies)
+     */
+    private function getLeaveTypeName(int $leaveTypeId): string
+    {
+        $leaveType = $this->getLeaveTypeService()->getLeaveTypeDao()->getLeaveTypeById($leaveTypeId);
+        return $leaveType === null ? 'This leave' : $leaveType->getName();
     }
 
     /**
@@ -387,7 +397,7 @@ class LeavePolicyService
      */
     private function validateDatedLeave(int $empNumber, int $leaveTypeId, string $kind, array $leaveDays): void
     {
-        $leaveTypeName = $this->getLeaveTypeService()->getLeaveTypeDao()->getLeaveTypeById($leaveTypeId)->getName();
+        $leaveTypeName = $this->getLeaveTypeName($leaveTypeId);
         $employee = $this->getEmployeeService()->getEmployeeByEmpNumber($empNumber);
         $sourceDate = $employee === null ? null : $this->getSourceDate($employee, $kind);
         if ($sourceDate === null) {
