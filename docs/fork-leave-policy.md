@@ -266,8 +266,12 @@ leave lang strings: they belong to the release that has been live since 7 Dec an
 3. As www-data: `php bin/console orangehrm:leave:leave-policy-schema` (adds data group
    `apiv2_leave_optional_holiday_picks` and the new lang strings; every other piece is already there and
    is skipped), then `php bin/console cache:clear`.
-4. Check: an ESS user on Leave → Apply, type Optional Holiday, sees the tiles for the current period;
-   an Admin on Assign Leave sees them after picking an employee.
+   Run steps 2 and 3 back to back, outside working hours: until step 3 runs the picker cannot load
+   (403) and shows raw `leave.optional_holiday_*` keys.
+4. Check in a private window (or hard-refresh): an ESS user on Leave → Apply, type Optional Holiday,
+   sees the tiles for the current period; an Admin on Assign Leave sees them after picking an employee.
+   Browsers cache `/core/i18n/messages` for the session idle time (default 30 minutes), so users who had
+   a page open just before the deploy may see the raw keys until then or until they reload hard.
 
 Rollback: check out the previous tag and `cache:clear`. The extra data group and lang strings are
 harmless and can stay.
