@@ -20,6 +20,7 @@ Entities :
           - {field: "otherId" }
           - {field: "drivingLicenseNo", getter: 'getDrivingLicenseNo' }
           - {field: "drivingLicenseExpiredDate" ,class: 'FormatWithDate'}
+          - {field: "marriageAnniversary" ,class: 'FormatWithDate'}
           - {field: "militaryService" }
           - {field: "empStatus" , getter: ['getEmpStatus','getName'] }
           - {field: "jobTitle" ,class: 'FormatWithJobTitle' , getter: ['getJobTitle','getId']}

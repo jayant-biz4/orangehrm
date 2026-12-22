@@ -28,6 +28,7 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Traits\Service\ConfigServiceTrait;
+use OrangeHRM\Core\Traits\UserRoleManagerTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Pim\Api\Model\EmployeePersonalDetailModel;
 use OrangeHRM\Pim\Traits\Service\EmployeeServiceTrait;
@@ -36,6 +37,7 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
 {
     use EmployeeServiceTrait;
     use ConfigServiceTrait;
+    use UserRoleManagerTrait;
 
     public const PARAMETER_EMP_NUMBER = 'empNumber';
     public const PARAMETER_FIRST_NAME = 'firstName';
@@ -48,6 +50,8 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
     public const PARAMETER_GENDER = 'gender';
     public const PARAMETER_MARTIAL_STATUS = 'maritalStatus';
     public const PARAMETER_BIRTHDAY = 'birthday';
+    // Fork patch (leave policy), see docs/fork-leave-policy.md
+    public const PARAMETER_MARRIAGE_ANNIVERSARY = 'marriageAnniversary';
     public const PARAMETER_NATIONALITY_ID = 'nationalityId';
 
     // Deprecated Fields
@@ -144,6 +148,13 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
      *             @OA\Property(property="gender", type="integer"),
      *             @OA\Property(property="maritalStatus", type="string", maxLength=OrangeHRM\Pim\Api\EmployeePersonalDetailAPI::PARAM_RULE_MARTIAL_STATUS_MAX_LENGTH),
      *             @OA\Property(property="birthday", type="string", format="date"),
+     *             @OA\Property(
+     *                 property="marriageAnniversary",
+     *                 type="string",
+     *                 format="date",
+     *                 nullable=true,
+     *                 description="Absent = unchanged"
+     *             ),
      *             @OA\Property(property="nationalityId", type="integer"),
      *             @OA\Property(property="nickname", type="string", maxLength=OrangeHRM\Pim\Api\EmployeePersonalDetailAPI::PARAM_RULE_NICKNAME_MAX_LENGTH),
      *             @OA\Property(property="smoker", type="boolean"),
@@ -202,12 +213,32 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
         $employee->setGender(
             $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_GENDER)
         );
+        // Fork patch (leave policy): birthday and marriage anniversary decide when dated leave can be
+        // taken, so only users allowed to edit sensitive personal details may change them (the UI
+        // already disables birthday for them). Anniversary only when sent, so older clients keep it.
+        $canEditSensitive = $this->getUserRoleManager()->getDataGroupPermissions(
+            'personal_sensitive_information',
+            [],
+            [],
+            $this->getUserRoleManagerHelper()->isSelfByEmpNumber($empNumber)
+        )->canUpdate();
+        if ($canEditSensitive
+            && $this->getRequestParams()->has(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_MARRIAGE_ANNIVERSARY)) {
+            $employee->setMarriageAnniversary(
+                $this->getRequestParams()->getDateTimeOrNull(
+                    RequestParams::PARAM_TYPE_BODY,
+                    self::PARAMETER_MARRIAGE_ANNIVERSARY
+                )
+            );
+        }
         $employee->setMaritalStatus(
             $this->getRequestParams()->getString(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_MARTIAL_STATUS)
         );
-        $employee->setBirthday(
-            $this->getRequestParams()->getDateTimeOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_BIRTHDAY)
-        );
+        if ($canEditSensitive) {
+            $employee->setBirthday(
+                $this->getRequestParams()->getDateTimeOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_BIRTHDAY)
+            );
+        }
         $employee->getDecorator()->setNationality(
             $this->getRequestParams()->getIntOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_NATIONALITY_ID)
         );
@@ -311,6 +342,12 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(
                     self::PARAMETER_DRIVING_LICENSE_EXPIRED_DATE,
+                    new Rule(Rules::API_DATE),
+                )
+            ),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_MARRIAGE_ANNIVERSARY,
                     new Rule(Rules::API_DATE),
                 )
             ),

@@ -27,11 +27,10 @@ use OrangeHRM\Installer\Util\V1\LangStringHelper;
 use OrangeHRM\Installer\Util\V1\SchemaHelper;
 
 /**
- * Fork patch (leave policy): optional holidays table, optional holiday screens, menu, API permission
- * and lang strings. The leave policy rules (settings, marriage anniversary field) are not in this
- * release. Each piece is checked on its own, so it is safe to run again after a partial failure (MySQL
- * DDL is not transactional). Used by the installer migration and by
- * `bin/console orangehrm:leave:leave-policy-schema`.
+ * Fork patch (leave policy rules): optional holidays table, marriage anniversary field, rule settings,
+ * optional holiday screens, menu, API permission and lang strings. Each piece is checked on its own,
+ * so it is safe to run again after a partial failure (MySQL DDL is not transactional). Used by the
+ * installer migration and by `bin/console orangehrm:leave:leave-policy-schema`.
  * See docs/fork-leave-policy.md
  */
 class SchemaUpdate
@@ -39,9 +38,28 @@ class SchemaUpdate
     public const OPTIONAL_HOLIDAY_TABLE = 'ohrm_optional_holiday';
     public const OPTIONAL_HOLIDAY_INDEX = 'optional_holiday_location_id_date';
     public const OPTIONAL_HOLIDAY_FOREIGN_KEY = 'optional_holiday_location_id';
+    public const ANNIVERSARY_COLUMN = 'emp_marriage_anniversary';
+    public const ANNIVERSARY_COPIED_KEY = 'leave.policy.anniversary_copied_from_licence';
     public const API_DATA_GROUP = 'apiv2_leave_optional_holidays';
     public const LIST_SCREEN_URL = 'viewOptionalHolidays';
     public const MENU_TITLE = 'Optional Holidays';
+
+    /**
+     * Config key => leave type name it is seeded from (empty when no such leave type).
+     */
+    public const LEAVE_TYPE_KEYS = [
+        'leave.policy.casual_leave_type_id' => 'Casual Leave',
+        'leave.policy.optional_leave_type_id' => 'Optional Holiday',
+        'leave.policy.birthday_leave_type_id' => 'Birthday Leave',
+        'leave.policy.marriage_anniversary_leave_type_id' => 'Marriage Anniversary Leave',
+        'leave.policy.work_anniversary_leave_type_id' => 'Work Anniversary Leave',
+    ];
+
+    public const VALUE_KEYS = [
+        'leave.policy.casual_max_days_per_month' => '2',
+        'leave.policy.casual_max_consecutive_days' => '2',
+        'leave.policy.work_anniversary_milestone_years' => '5,10,15',
+    ];
 
     private Connection $connection;
     private SchemaHelper $schemaHelper;
@@ -57,7 +75,10 @@ class SchemaUpdate
     public function apply(): void
     {
         $this->createOptionalHolidayTable();
+        $this->addMarriageAnniversary();
+        $this->seedConfig();
         (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, 'leave');
+        (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, 'pim');
         $this->seedPermissions();
         $this->seedMenu();
     }
@@ -91,6 +112,59 @@ class SchemaUpdate
                 ['onDelete' => 'CASCADE']
             )
         );
+    }
+
+    /**
+     * Adds the column, then once (guarded by a config row) moves the anniversary dates that were kept
+     * in the driving licence expiry field of married employees.
+     */
+    private function addMarriageAnniversary(): void
+    {
+        if (!$this->schemaHelper->columnExists('hs_hr_employee', self::ANNIVERSARY_COLUMN)) {
+            $this->schemaHelper->addColumn(
+                'hs_hr_employee',
+                self::ANNIVERSARY_COLUMN,
+                Types::DATE_MUTABLE,
+                ['Notnull' => false, 'Default' => null]
+            );
+        }
+        if ($this->getConfigValue(self::ANNIVERSARY_COPIED_KEY) !== null) {
+            return;
+        }
+        $this->connection->transactional(function (Connection $connection) {
+            $connection->executeStatement(
+                'UPDATE hs_hr_employee SET emp_marriage_anniversary = emp_dri_lice_exp_date, emp_dri_lice_exp_date = NULL
+                 WHERE emp_marital_status = :married AND emp_dri_lice_exp_date IS NOT NULL
+                 AND emp_marriage_anniversary IS NULL',
+                ['married' => 'Married']
+            );
+            $this->insertConfig(self::ANNIVERSARY_COPIED_KEY, date('Y-m-d'));
+        });
+    }
+
+    private function seedConfig(): void
+    {
+        foreach (self::LEAVE_TYPE_KEYS as $key => $leaveTypeName) {
+            if ($this->getConfigValue($key) !== null) {
+                continue;
+            }
+            $id = $this->connection->createQueryBuilder()
+                ->select('leaveType.id')
+                ->from('ohrm_leave_type', 'leaveType')
+                ->where('leaveType.name = :name')
+                ->setParameter('name', $leaveTypeName)
+                ->andWhere('leaveType.deleted = 0')
+                ->orderBy('leaveType.id')
+                ->setMaxResults(1)
+                ->executeQuery()
+                ->fetchOne();
+            $this->insertConfig($key, $id === false ? '' : (string)$id);
+        }
+        foreach (self::VALUE_KEYS as $key => $value) {
+            if ($this->getConfigValue($key) === null) {
+                $this->insertConfig($key, $value);
+            }
+        }
     }
 
     private function seedPermissions(): void
@@ -184,5 +258,27 @@ class SchemaUpdate
             ->setParameter('name', $name)
             ->executeQuery()
             ->fetchOne() !== false;
+    }
+
+    private function getConfigValue(string $key): ?string
+    {
+        $value = $this->connection->createQueryBuilder()
+            ->select('config.value')
+            ->from('hs_hr_config', 'config')
+            ->where('config.name = :name')
+            ->setParameter('name', $key)
+            ->executeQuery()
+            ->fetchOne();
+        return $value === false ? null : (string)$value;
+    }
+
+    private function insertConfig(string $key, string $value): void
+    {
+        $this->connection->createQueryBuilder()
+            ->insert('hs_hr_config')
+            ->values(['name' => ':name', 'value' => ':value'])
+            ->setParameter('name', $key)
+            ->setParameter('value', $value)
+            ->executeStatement();
     }
 }

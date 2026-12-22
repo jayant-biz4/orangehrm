@@ -84,7 +84,7 @@ class AppSetupUtility
             // Fork patch, see docs/fork-location-holidays.md
             \OrangeHRM\Installer\Migration\Fork\LocationHolidays\Migration::class,
             \OrangeHRM\Installer\Migration\Fork\Webhooks\Migration::class,
-            // Fork patch, see docs/fork-leave-policy.md (optional holidays)
+            // Fork patch, see docs/fork-leave-policy.md
             \OrangeHRM\Installer\Migration\Fork\LeavePolicy\Migration::class,
             // Fork patch, see docs/fork-job-title-subunits.md
             \OrangeHRM\Installer\Migration\Fork\JobTitleSubunits\Migration::class,

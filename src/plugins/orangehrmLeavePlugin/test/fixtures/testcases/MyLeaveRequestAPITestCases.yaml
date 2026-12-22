@@ -54,6 +54,7 @@ Create:
     now:
       datetime: '2021-09-15'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -127,6 +128,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -202,6 +204,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -277,6 +280,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -352,6 +356,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -446,6 +451,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -471,6 +477,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -496,6 +503,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -533,6 +541,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -606,6 +615,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -680,6 +690,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -767,6 +778,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -843,6 +855,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -921,6 +934,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -1010,6 +1024,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -1099,6 +1114,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
@@ -1192,6 +1208,7 @@ Create:
     now:
       datetime: '2021-09-15 10:15:00'
     services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
       leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
       leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
       leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
