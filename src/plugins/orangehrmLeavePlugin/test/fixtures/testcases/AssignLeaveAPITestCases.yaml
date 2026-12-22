@@ -1047,3 +1047,223 @@ Create:
     exception:
       class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
       message: 'Cannot Assign Leave Beyond 2022-12-31'
+
+  'leave policy - casual leave within the rules is assigned':
+    userId: 1
+    now:
+      datetime: '2021-09-21'
+    services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
+      leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
+      leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
+      leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      leave.leave_request_service: \OrangeHRM\Leave\Service\LeaveRequestService
+      leave.holiday_service: \OrangeHRM\Leave\Service\HolidayService
+      leave.work_week_service: \OrangeHRM\Leave\Service\WorkWeekService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      leave.leave_entitlement_service: \OrangeHRM\Leave\Service\LeaveEntitlementService
+      leave.leave_period_service: \OrangeHRM\Leave\Service\LeavePeriodService
+      core.normalizer_service: \OrangeHRM\Core\Service\NormalizerService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    hooks:
+      preAssertValidTestCase: [ '\OrangeHRM\Tests\Leave\Api\EmployeeLeaveRequestAPITest', 'enableCasualLeaveRulesPreHook' ]
+    body:
+      empNumber: 3
+      leaveTypeId: 6
+      fromDate: '2021-10-11'
+      toDate: '2021-10-11'
+      duration:
+        type: 'full_day'
+    query:
+      model: 'detailed'
+    data:
+      id: 1
+      leaveType:
+        id: 6
+        name: 'Medical'
+        deleted: false
+      dates:
+        fromDate: '2021-10-11'
+        toDate: null
+        durationType:
+          id: 0
+          type: 'full_day'
+        startTime: null
+        endTime: null
+      noOfDays: 1.0
+      leaveBalances:
+        - period:
+            startDate: '2021-01-01'
+            endDate: '2021-12-31'
+          balance:
+            entitled: 7.0
+            used: 1.0
+            scheduled: 1.0
+            pending: 0.0
+            taken: 0.0
+            balance: 6.0
+            asAtDate: '2021-10-11'
+            endDate: '2021-12-31'
+      multiPeriod: false
+      leaveBreakdown:
+        - id: 2
+          name: 'Scheduled'
+          lengthDays: 1.0
+      allowedActions:
+        - action: 'CANCEL'
+          name: 'Cancel'
+      hasMultipleStatus: false
+      employee:
+        empNumber: 3
+        lastName: 'Duval'
+        firstName: 'Alice'
+        middleName: ''
+        employeeId: '0003'
+        terminationId: null
+      lastComment: null
+    meta:
+      empNumber: 3
+
+  'leave policy - casual leave on both sides of a holiday is refused':
+    userId: 1
+    now:
+      datetime: '2021-09-21'
+    services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
+      leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
+      leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
+      leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      leave.leave_request_service: \OrangeHRM\Leave\Service\LeaveRequestService
+      leave.holiday_service: \OrangeHRM\Leave\Service\HolidayService
+      leave.work_week_service: \OrangeHRM\Leave\Service\WorkWeekService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      leave.leave_period_service: \OrangeHRM\Leave\Service\LeavePeriodService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    hooks:
+      preAssertValidTestCase: [ '\OrangeHRM\Tests\Leave\Api\EmployeeLeaveRequestAPITest', 'enableCasualLeaveRulesPreHook' ]
+    body:
+      empNumber: 3
+      leaveTypeId: 6
+      fromDate: '2021-09-13'
+      toDate: '2021-09-15'
+      duration:
+        type: 'full_day'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Please use EL if you want long duration leaves. Casual leaves are meant to be used for urgent work etc.'
+
+  'leave policy - marriage anniversary leave on the anniversary is assigned':
+    userId: 1
+    now:
+      datetime: '2021-09-21'
+    services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
+      leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
+      leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
+      leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      leave.leave_request_service: \OrangeHRM\Leave\Service\LeaveRequestService
+      leave.holiday_service: \OrangeHRM\Leave\Service\HolidayService
+      leave.work_week_service: \OrangeHRM\Leave\Service\WorkWeekService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      leave.leave_entitlement_service: \OrangeHRM\Leave\Service\LeaveEntitlementService
+      leave.leave_period_service: \OrangeHRM\Leave\Service\LeavePeriodService
+      core.normalizer_service: \OrangeHRM\Core\Service\NormalizerService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    hooks:
+      preAssertValidTestCase: [ '\OrangeHRM\Tests\Leave\Api\EmployeeLeaveRequestAPITest', 'enableMarriageAnniversaryRulePreHook' ]
+    body:
+      empNumber: 3
+      leaveTypeId: 6
+      fromDate: '2021-10-11'
+      toDate: '2021-10-11'
+      duration:
+        type: 'full_day'
+    query:
+      model: 'detailed'
+    data:
+      id: 1
+      leaveType:
+        id: 6
+        name: 'Medical'
+        deleted: false
+      dates:
+        fromDate: '2021-10-11'
+        toDate: null
+        durationType:
+          id: 0
+          type: 'full_day'
+        startTime: null
+        endTime: null
+      noOfDays: 1.0
+      leaveBalances:
+        - period:
+            startDate: '2021-01-01'
+            endDate: '2021-12-31'
+          balance:
+            entitled: 7.0
+            used: 1.0
+            scheduled: 1.0
+            pending: 0.0
+            taken: 0.0
+            balance: 6.0
+            asAtDate: '2021-10-11'
+            endDate: '2021-12-31'
+      multiPeriod: false
+      leaveBreakdown:
+        - id: 2
+          name: 'Scheduled'
+          lengthDays: 1.0
+      allowedActions:
+        - action: 'CANCEL'
+          name: 'Cancel'
+      hasMultipleStatus: false
+      employee:
+        empNumber: 3
+        lastName: 'Duval'
+        firstName: 'Alice'
+        middleName: ''
+        employeeId: '0003'
+        terminationId: null
+      lastComment: null
+    meta:
+      empNumber: 3
+
+  'leave policy - marriage anniversary leave on another day is refused':
+    userId: 1
+    now:
+      datetime: '2021-09-21'
+    services:
+      leave.leave_policy_service: \OrangeHRM\Leave\Service\LeavePolicyService
+      leave.leave_type_service: \OrangeHRM\Leave\Service\LeaveTypeService
+      leave.work_schedule_service: \OrangeHRM\Leave\Service\WorkScheduleService
+      leave.leave_config_service: \OrangeHRM\Leave\Service\LeaveConfigurationService
+      pim.employee_service: \OrangeHRM\Pim\Service\EmployeeService
+      core.config_service: \OrangeHRM\Core\Service\ConfigService
+      leave.leave_request_service: \OrangeHRM\Leave\Service\LeaveRequestService
+      leave.holiday_service: \OrangeHRM\Leave\Service\HolidayService
+      leave.work_week_service: \OrangeHRM\Leave\Service\WorkWeekService
+      admin.user_service: \OrangeHRM\Admin\Service\UserService
+      leave.leave_period_service: \OrangeHRM\Leave\Service\LeavePeriodService
+    factories:
+      core.authorization.user_role_manager: [ '\OrangeHRM\Core\Authorization\Manager\UserRoleManagerFactory', 'getNewUserRoleManager' ]
+    hooks:
+      preAssertValidTestCase: [ '\OrangeHRM\Tests\Leave\Api\EmployeeLeaveRequestAPITest', 'enableMarriageAnniversaryRulePreHook' ]
+    body:
+      empNumber: 3
+      leaveTypeId: 6
+      fromDate: '2021-10-12'
+      toDate: '2021-10-12'
+      duration:
+        type: 'full_day'
+    exception:
+      class: '\OrangeHRM\Core\Api\V2\Exception\BadRequestException'
+      message: 'Medical can only be taken on 2021-10-11'

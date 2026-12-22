@@ -20,7 +20,9 @@
 namespace OrangeHRM\Tests\Leave\Api;
 
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Leave\Service\LeavePolicyService;
 use OrangeHRM\Leave\Api\EmployeeLeaveRequestAPI;
+use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Tests\Util\EndpointIntegrationTestCase;
 use OrangeHRM\Tests\Util\Integration\TestCaseParams;
 
@@ -118,5 +120,34 @@ class EmployeeLeaveRequestAPITest extends EndpointIntegrationTestCase
     public function dataProviderForTestGetAll(): array
     {
         return $this->getTestCases('EmployeeLeaveRequestAPITestCases.yaml', 'GetAll');
+    }
+
+    /**
+     * Fork patch (leave policy rules): Medical (6) is the casual leave type
+     */
+    public static function enableCasualLeaveRulesPreHook(): void
+    {
+        $connection = Doctrine::getEntityManager()->getConnection();
+        foreach ([
+            LeavePolicyService::KEY_CASUAL_LEAVE_TYPE_ID => '6',
+            LeavePolicyService::KEY_CASUAL_MAX_DAYS_PER_MONTH => '2',
+            LeavePolicyService::KEY_CASUAL_MAX_CONSECUTIVE_DAYS => '2',
+        ] as $name => $value) {
+            $connection->insert('hs_hr_config', ['name' => $name, 'value' => $value]);
+        }
+    }
+
+    /**
+     * Fork patch (leave policy rules): Medical (6) is the marriage anniversary leave type; employee 3
+     * married on a Monday in 2015 (2021-10-11 is a Monday too)
+     */
+    public static function enableMarriageAnniversaryRulePreHook(): void
+    {
+        $connection = Doctrine::getEntityManager()->getConnection();
+        $connection->insert(
+            'hs_hr_config',
+            ['name' => LeavePolicyService::KEY_MARRIAGE_ANNIVERSARY_LEAVE_TYPE_ID, 'value' => '6']
+        );
+        $connection->update('hs_hr_employee', ['emp_marriage_anniversary' => '2015-10-11'], ['emp_number' => 3]);
     }
 }

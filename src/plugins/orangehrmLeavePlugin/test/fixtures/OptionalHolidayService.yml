@@ -1,0 +1,19 @@
+Country:
+  - { cou_code: 'LK', name: 'SRI LANKA', cou_name: 'Sri Lanka', iso3: 'LKA', numcode: 144 }
+
+Location:
+  - { id: 1, name: 'Colombo', country_code: 'LK' }
+  - { id: 2, name: 'Kandy', country_code: 'LK' }
+
+Employee:
+  - { emp_number: 1, employee_id: '0001', emp_lastname: 'Colombo', emp_firstname: 'Employee', emp_middle_name: '' }
+  - { emp_number: 2, employee_id: '0002', emp_lastname: 'Nowhere', emp_firstname: 'Employee', emp_middle_name: '' }
+
+EmpLocations:
+  - { emp_number: 1, location_id: 1 }
+
+OptionalHoliday:
+  - { id: 1, name: 'Org-wide', date: '2026-12-21', location_id: null }
+  - { id: 2, name: 'Colombo only', date: '2026-12-22', location_id: 1 }
+  - { id: 3, name: 'Kandy only', date: '2026-12-23', location_id: 2 }
+  - { id: 4, name: 'Org-wide, out of range', date: '2027-01-05', location_id: null }
