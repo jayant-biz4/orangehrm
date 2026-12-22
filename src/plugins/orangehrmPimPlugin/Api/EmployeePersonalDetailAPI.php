@@ -28,6 +28,7 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Traits\Service\ConfigServiceTrait;
+use OrangeHRM\Core\Traits\Service\DateTimeHelperTrait;
 use OrangeHRM\Core\Traits\UserRoleManagerTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Pim\Api\Model\EmployeePersonalDetailModel;
@@ -38,6 +39,7 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
     use EmployeeServiceTrait;
     use ConfigServiceTrait;
     use UserRoleManagerTrait;
+    use DateTimeHelperTrait;
 
     public const PARAMETER_EMP_NUMBER = 'empNumber';
     public const PARAMETER_FIRST_NAME = 'firstName';
@@ -281,6 +283,26 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
     }
 
     /**
+     * Fork patch (leave policy): not in the future. The stored date is accepted as it is, so a future
+     * date left by the one-off licence-date move does not block saving the other fields (the form
+     * always sends it back, also for users who cannot change it).
+     *
+     * @param mixed $date
+     * @return bool
+     */
+    private function isMarriageAnniversaryAllowed($date): bool
+    {
+        if (!is_string($date) || $date <= $this->getDateTimeHelper()->getNow()->format('Y-m-d')) {
+            return true;
+        }
+        $employee = $this->getEmployeeService()->getEmployeeByEmpNumber(
+            $this->getRequestParams()->getInt(RequestParams::PARAM_TYPE_ATTRIBUTE, self::PARAMETER_EMP_NUMBER)
+        );
+        $stored = $employee === null ? null : $employee->getMarriageAnniversary();
+        return $stored !== null && $stored->format('Y-m-d') === $date;
+    }
+
+    /**
      * @inheritDoc
      */
     public function getValidationRuleForUpdate(): ParamRuleCollection
@@ -349,6 +371,8 @@ class EmployeePersonalDetailAPI extends Endpoint implements ResourceEndpoint
                 new ParamRule(
                     self::PARAMETER_MARRIAGE_ANNIVERSARY,
                     new Rule(Rules::API_DATE),
+                    // Fork patch (leave policy)
+                    new Rule(Rules::CALLBACK, [fn ($date) => $this->isMarriageAnniversaryAllowed($date)]),
                 )
             ),
             $this->getValidationDecorator()->notRequiredParamRule(
