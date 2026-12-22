@@ -192,6 +192,9 @@ step skips all of those. This release adds the rules, the marriage anniversary f
    After step 5 the licence field is empty for married employees, so the old job would credit no one.
    The same branch stops the year-start carry-over from carrying expired work anniversary leave.
 10. **Lapse:** on hold, nothing to do (the command is not registered).
+11. **Later, once a rollback is no longer wanted** (for example after a month): the backup table holds
+    employee numbers and dates that the GDPR purge does not cover, so drop it:
+    `DROP TABLE ohrm_fork_anniversary_licence_backup;`
 
 ## Rollback (this release only)
 
