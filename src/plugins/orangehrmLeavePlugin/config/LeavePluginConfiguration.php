@@ -24,7 +24,6 @@ use OrangeHRM\Framework\Console\ConsoleConfigurationInterface;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Framework\PluginConfigurationInterface;
 use OrangeHRM\Framework\Services;
-use OrangeHRM\Leave\Command\LapseDatedLeaveCommand;
 use OrangeHRM\Leave\Command\LeavePolicySchemaCommand;
 use OrangeHRM\Leave\Command\LocationHolidaysSchemaCommand;
 use OrangeHRM\Leave\Service\HolidayService;
@@ -107,6 +106,6 @@ class LeavePluginConfiguration implements PluginConfigurationInterface, ConsoleC
         $console->add(new LocationHolidaysSchemaCommand());
         // Fork patch (leave policy)
         $console->add(new LeavePolicySchemaCommand());
-        $console->add(new LapseDatedLeaveCommand());
+        // LapseDatedLeaveCommand is on hold (it reduces balances): register it here when enabled
     }
 }
