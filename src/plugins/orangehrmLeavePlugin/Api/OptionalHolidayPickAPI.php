@@ -113,6 +113,10 @@ class OptionalHolidayPickAPI extends Endpoint implements CollectionEndpoint
         $query = RequestParams::PARAM_TYPE_QUERY;
         $empNumber = $this->getRequestParams()->getIntOrNull($query, CommonParams::PARAMETER_EMP_NUMBER)
             ?? $this->getAuthUser()->getEmpNumber();
+        if ($empNumber === null) {
+            // Logged-in user without an employee record
+            throw $this->getForbiddenException();
+        }
         if ($empNumber !== $this->getAuthUser()->getEmpNumber()
             && !$this->getUserRoleManager()->isEntityAccessible(Employee::class, $empNumber)) {
             throw $this->getForbiddenException();
@@ -149,18 +153,23 @@ class OptionalHolidayPickAPI extends Endpoint implements CollectionEndpoint
      */
     public function getValidationRuleForGetAll(): ParamRuleCollection
     {
-        $fromDateRules = [new Rule(Rules::API_DATE)];
-        if ($this->getRequestParams()->has(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_TO_DATE)) {
-            $fromDateRules[] = new Rule(
-                Rules::LESS_THAN_OR_EQUAL,
-                [$this->getRequestParams()->getDateTimeOrNull(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_TO_DATE)]
-            );
-        }
         return new ParamRuleCollection(
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(CommonParams::PARAMETER_EMP_NUMBER, new Rule(Rules::POSITIVE))
             ),
-            new ParamRule(self::PARAMETER_FROM_DATE, ...$fromDateRules),
+            new ParamRule(
+                self::PARAMETER_FROM_DATE,
+                new Rule(Rules::API_DATE),
+                new Rule(
+                    Rules::LESS_THAN_OR_EQUAL,
+                    [
+                        fn () => $this->getRequestParams()->getDateTimeOrNull(
+                            RequestParams::PARAM_TYPE_QUERY,
+                            self::PARAMETER_TO_DATE
+                        )
+                    ]
+                )
+            ),
             new ParamRule(self::PARAMETER_TO_DATE, new Rule(Rules::API_DATE)),
         );
     }

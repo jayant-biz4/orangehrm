@@ -42,7 +42,7 @@ class OptionalHolidayPickAPITest extends EndpointTestCase
 {
     private const PICKS = [['id' => 1, 'date' => '2027-07-16', 'name' => 'Holiday', 'status' => 'available']];
 
-    private function registerServices(?int $optionalTypeId, bool $accessible, int $loggedInEmpNumber = 1): void
+    private function registerServices(?int $optionalTypeId, bool $accessible, ?int $loggedInEmpNumber = 1): void
     {
         $authUser = $this->getMockBuilder(User::class)
             ->onlyMethods(['getEmpNumber'])
@@ -143,9 +143,34 @@ class OptionalHolidayPickAPITest extends EndpointTestCase
         );
     }
 
-    public function testCreateAndDeleteNotImplemented(): void
+    public function testValidationInvalidToDate(): void
+    {
+        $this->registerServices(5, false);
+        $query = ['fromDate' => '2027-01-01', 'toDate' => 'abc'];
+        $this->assertInvalidParamException(
+            fn () => $this->validate($query, $this->getApi($query)->getValidationRuleForGetAll()),
+            ['fromDate', 'toDate']
+        );
+    }
+
+    public function testGetAllUserWithoutEmployeeRecordIsForbidden(): void
+    {
+        $this->registerServices(5, false, null);
+        $api = $this->getApi(['fromDate' => '2027-01-01', 'toDate' => '2027-12-31']);
+
+        $this->expectForbiddenException();
+        $api->getAll();
+    }
+
+    public function testCreateNotImplemented(): void
     {
         $this->expectNotImplementedException();
         $this->getApi([])->create();
+    }
+
+    public function testDeleteNotImplemented(): void
+    {
+        $this->expectNotImplementedException();
+        $this->getApi([])->delete();
     }
 }
