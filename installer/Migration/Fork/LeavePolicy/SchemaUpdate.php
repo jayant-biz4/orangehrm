@@ -40,6 +40,10 @@ class SchemaUpdate
     public const OPTIONAL_HOLIDAY_FOREIGN_KEY = 'optional_holiday_location_id';
     public const ANNIVERSARY_COLUMN = 'emp_marriage_anniversary';
     public const ANNIVERSARY_COPIED_KEY = 'leave.policy.anniversary_copied_from_licence';
+    /** Rows moved by the one-off move, for the rollback */
+    public const ANNIVERSARY_BACKUP_TABLE = 'ohrm_fork_anniversary_licence_backup';
+    private const ANNIVERSARY_MOVE_CONDITION = 'emp_marital_status = :married AND emp_dri_lice_exp_date IS NOT NULL
+                 AND emp_marriage_anniversary IS NULL';
     public const API_DATA_GROUP = 'apiv2_leave_optional_holidays';
     public const LIST_SCREEN_URL = 'viewOptionalHolidays';
     public const MENU_TITLE = 'Optional Holidays';
@@ -116,9 +120,10 @@ class SchemaUpdate
 
     /**
      * Adds the column, then once (guarded by a config row) moves the anniversary dates that were kept
-     * in the driving licence expiry field of married employees.
+     * in the driving licence expiry field of married employees. The moved rows are copied to
+     * self::ANNIVERSARY_BACKUP_TABLE first, in the same transaction.
      */
-    private function addMarriageAnniversary(): void
+    public function addMarriageAnniversary(): void
     {
         if (!$this->schemaHelper->columnExists('hs_hr_employee', self::ANNIVERSARY_COLUMN)) {
             $this->schemaHelper->addColumn(
@@ -131,11 +136,26 @@ class SchemaUpdate
         if ($this->getConfigValue(self::ANNIVERSARY_COPIED_KEY) !== null) {
             return;
         }
+        // Before the transaction: MySQL DDL commits implicitly
+        if (!$this->schemaHelper->tableExists([self::ANNIVERSARY_BACKUP_TABLE])) {
+            $this->schemaHelper->createTable(self::ANNIVERSARY_BACKUP_TABLE)
+                ->addColumn('id', Types::INTEGER, ['Autoincrement' => true, 'Unsigned' => true])
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('emp_dri_lice_exp_date', Types::DATE_MUTABLE)
+                ->addColumn('moved_on', Types::DATE_MUTABLE)
+                ->setPrimaryKey(['id'])
+                ->create();
+        }
         $this->connection->transactional(function (Connection $connection) {
             $connection->executeStatement(
+                'INSERT INTO ' . self::ANNIVERSARY_BACKUP_TABLE . ' (emp_number, emp_dri_lice_exp_date, moved_on)
+                 SELECT emp_number, emp_dri_lice_exp_date, :movedOn FROM hs_hr_employee
+                 WHERE ' . self::ANNIVERSARY_MOVE_CONDITION,
+                ['married' => 'Married', 'movedOn' => date('Y-m-d')]
+            );
+            $connection->executeStatement(
                 'UPDATE hs_hr_employee SET emp_marriage_anniversary = emp_dri_lice_exp_date, emp_dri_lice_exp_date = NULL
-                 WHERE emp_marital_status = :married AND emp_dri_lice_exp_date IS NOT NULL
-                 AND emp_marriage_anniversary IS NULL',
+                 WHERE ' . self::ANNIVERSARY_MOVE_CONDITION,
                 ['married' => 'Married']
             );
             $this->insertConfig(self::ANNIVERSARY_COPIED_KEY, date('Y-m-d'));
