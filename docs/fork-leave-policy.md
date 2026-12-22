@@ -160,15 +160,19 @@ step skips all of those. This release adds the rules, the marriage anniversary f
    ALTER TABLE hs_hr_employee ADD COLUMN emp_marriage_anniversary DATE NULL;
    ```
    The new code maps this column, so it must exist before the new code is deployed.
-4. **Deploy the code.** The compiled frontend (`web/dist`) is committed, so no frontend build is
-   needed.
+4. **Deploy the code, then at once regenerate proxies and clear the cache:**
+   `php bin/console orm:generate-proxies`, then `php bin/console cache:clear`. The Doctrine metadata
+   cache has no expiry, so until it is cleared the new code does not see the marriage anniversary
+   field: edits to it are dropped and, once step 5 has seeded the settings, every Marriage
+   Anniversary leave request is refused. The compiled frontend (`web/dist`) is committed, so no
+   frontend build is needed.
 5. **Run the schema step:** `php bin/console orangehrm:leave:leave-policy-schema`. The instance is
    already at 5.9.1, so the upgrader will not run it. It skips the ALTER (the column exists) and the
    optional-holiday pieces, creates the backup table, backs up and moves the licence dates, seeds the
    `leave.policy.*` settings and adds the pim lang string. It is safe to run any number of times. It
    needs a database user that can CREATE and ALTER. (Upgrading from 5.9 or earlier: the upgrader runs
    it as the last step of `'5.9.1'`.)
-6. **Proxies and cache:** `php bin/console orm:generate-proxies`, then `php bin/console cache:clear`.
+6. **Proxies and cache again:** `php bin/console orm:generate-proxies`, then `php bin/console cache:clear`.
 7. **Check the seeded settings.** Seeding matches leave types by exact name; an empty value silently
    turns that rule off:
    ```sql
@@ -179,7 +183,7 @@ step skips all of those. This release adds the rules, the marriage anniversary f
    `casual_max_days_per_month` 2, `casual_max_consecutive_days` 2,
    `work_anniversary_milestone_years` `5,10,15`, plus `anniversary_copied_from_licence` with today's
    date. Fix a wrong id with an `UPDATE` (see Settings). Also check the move:
-   `SELECT COUNT(*) FROM ohrm_fork_anniversary_licence_backup;` (82 on 2026-12-02).
+   `SELECT COUNT(*) FROM ohrm_fork_anniversary_licence_backup;` (82 on 2026-12-22: 56 active, 26 terminated).
 8. **The Optional Holiday rule is live immediately.** HR must have the optional holidays entered for
    the rest of this year and for next year; otherwise every Optional Holiday request is refused. If
    they are not complete, blank the setting (see Settings) until they are.
