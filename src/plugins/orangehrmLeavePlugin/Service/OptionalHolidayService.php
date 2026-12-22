@@ -20,9 +20,11 @@
 namespace OrangeHRM\Leave\Service;
 
 use DateTime;
+use OrangeHRM\Entity\Leave;
 use OrangeHRM\Entity\OptionalHoliday;
 use OrangeHRM\Leave\Dao\OptionalHolidayDao;
 use OrangeHRM\Leave\Traits\Service\HolidayServiceTrait;
+use OrangeHRM\Leave\Traits\Service\LeavePolicyServiceTrait;
 
 /**
  * Fork patch (leave policy): declared optional holidays. They never count as holidays in leave
@@ -32,6 +34,7 @@ use OrangeHRM\Leave\Traits\Service\HolidayServiceTrait;
 class OptionalHolidayService
 {
     use HolidayServiceTrait;
+    use LeavePolicyServiceTrait;
 
     public const SERVICE_ID = 'leave.optional_holiday_service';
     public const VALIDATION_CLASH = 'optionalHolidayClash';
@@ -84,5 +87,40 @@ class OptionalHolidayService
             $toDate,
             $this->getHolidayService()->getEmployeeLocationId($empNumber)
         );
+    }
+
+    /**
+     * Effective optional holidays of the employee in the range with a status for the picker.
+     *
+     * @param int $empNumber
+     * @param DateTime $from
+     * @param DateTime $to
+     * @param DateTime $today
+     * @return array<array{id: int, date: string, name: string, status: string}>
+     */
+    public function getOptionalHolidayPicks(int $empNumber, DateTime $from, DateTime $to, DateTime $today): array
+    {
+        $holidays = $this->getOptionalHolidayDao()->getEffectiveOptionalHolidays(
+            $from,
+            $to,
+            $this->getHolidayService()->getEmployeeLocationId($empNumber)
+        );
+        $leaveTypeId = $this->getLeavePolicyService()->getIntSetting(LeavePolicyService::KEY_OPTIONAL_LEAVE_TYPE_ID);
+        $leaveStatuses = $leaveTypeId === null
+            ? []
+            : $this->getLeavePolicyService()->getLeavePolicyDao()
+                ->getOptionalLeaveStatusByDate($empNumber, $leaveTypeId, $from, $to);
+        $todayDate = $today->format('Y-m-d');
+
+        return array_map(static function (array $holiday) use ($leaveStatuses, $todayDate): array {
+            $date = $holiday['date']->format('Y-m-d');
+            $status = match ($leaveStatuses[$date] ?? null) {
+                Leave::LEAVE_STATUS_LEAVE_PENDING_APPROVAL => 'pending',
+                Leave::LEAVE_STATUS_LEAVE_APPROVED => 'scheduled',
+                Leave::LEAVE_STATUS_LEAVE_TAKEN => 'taken',
+                default => $date < $todayDate ? 'past' : 'available',
+            };
+            return ['id' => (int)$holiday['id'], 'date' => $date, 'name' => $holiday['name'], 'status' => $status];
+        }, $holidays);
     }
 }

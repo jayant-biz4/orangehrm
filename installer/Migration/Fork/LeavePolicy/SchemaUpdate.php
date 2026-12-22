@@ -45,6 +45,7 @@ class SchemaUpdate
     private const ANNIVERSARY_MOVE_CONDITION = 'emp_marital_status = :married AND emp_dri_lice_exp_date IS NOT NULL
                  AND emp_marriage_anniversary IS NULL';
     public const API_DATA_GROUP = 'apiv2_leave_optional_holidays';
+    public const PICKS_API_DATA_GROUP = 'apiv2_leave_optional_holiday_picks';
     public const LIST_SCREEN_URL = 'viewOptionalHolidays';
     public const MENU_TITLE = 'Optional Holidays';
 
@@ -191,6 +192,9 @@ class SchemaUpdate
     {
         if (!$this->dataGroupExists(self::API_DATA_GROUP)) {
             $this->dataGroupHelper->insertApiPermissions(__DIR__ . '/permission/api.yaml');
+        }
+        if (!$this->dataGroupExists(self::PICKS_API_DATA_GROUP)) {
+            $this->dataGroupHelper->insertApiPermissions(__DIR__ . '/permission/api-picks.yaml');
         }
         $moduleId = $this->dataGroupHelper->getModuleIdByName('leave');
         if ($this->findScreenId($moduleId, self::LIST_SCREEN_URL) === false) {
