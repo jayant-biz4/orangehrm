@@ -49,7 +49,20 @@
     </div>
 
     <div
-      v-if="isLoaded && tiles.length === 0"
+      v-if="loadState === 'loading'"
+      class="orangehrm-optional-holiday-loading"
+    >
+      <oxd-loading-spinner />
+    </div>
+    <div
+      v-else-if="loadState === 'failed'"
+      class="orangehrm-optional-holiday-error"
+      role="alert"
+    >
+      {{ $t('leave.optional_holiday_load_failed') }}
+    </div>
+    <div
+      v-else-if="tiles.length === 0"
       class="orangehrm-optional-holiday-empty"
     >
       {{ $t('leave.no_optional_holidays_in_period') }}
@@ -88,6 +101,7 @@
 </template>
 
 <script>
+import {OxdSpinner} from '@ohrm/oxd';
 import {APIService} from '@/core/util/services/api.service';
 import {formatDate, parseDate} from '@/core/util/helper/datefns';
 import useLocale from '@/core/util/composable/useLocale';
@@ -108,6 +122,7 @@ export default {
 
   components: {
     'leave-period-dropdown': LeavePeriodDropdown,
+    'oxd-loading-spinner': OxdSpinner,
   },
 
   props: {
@@ -138,7 +153,7 @@ export default {
       period: null,
       holidays: [],
       balance: null,
-      isLoaded: false,
+      loadState: 'loading',
       requestId: 0,
     };
   },
@@ -210,7 +225,12 @@ export default {
             startDate: current.startDate,
             endDate: current.endDate,
           };
+        } else {
+          this.loadState = 'loaded';
         }
+      })
+      .catch(() => {
+        this.loadState = 'failed';
       });
   },
 
@@ -228,7 +248,10 @@ export default {
         toDate: this.period.endDate,
       };
       if (this.empNumber) params.empNumber = this.empNumber;
-      this.isLoaded = false;
+      // Drop the old list so no tile of it can be picked while the new one loads
+      this.holidays = [];
+      this.balance = null;
+      this.loadState = 'loading';
       this.http
         .request({
           method: 'GET',
@@ -240,7 +263,11 @@ export default {
           const {data, meta} = response.data;
           this.holidays = data;
           this.balance = meta?.balance ?? null;
-          this.isLoaded = true;
+          this.loadState = 'loaded';
+        })
+        .catch(() => {
+          if (requestId !== this.requestId) return;
+          this.loadState = 'failed';
         });
     },
     onPick(tile) {
@@ -298,6 +325,21 @@ export default {
   font-size: 14px;
   color: #6b4a00;
   margin-bottom: 16px;
+}
+
+.orangehrm-optional-holiday-loading {
+  display: flex;
+  justify-content: center;
+  padding: 32px;
+}
+
+.orangehrm-optional-holiday-error {
+  border: 1px solid #f2b8b5;
+  background: #fdecea;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #8a1c14;
 }
 
 .orangehrm-optional-holiday-empty {
@@ -378,7 +420,7 @@ export default {
   }
   &.--pending {
     background: #e3ecfb;
-    border: 1px solid #8fb0e6;
+    border: 1px solid #4f7bc8;
     color: #1f4b87;
     cursor: default;
   }
@@ -394,6 +436,11 @@ export default {
     color: #5f6673;
     cursor: not-allowed;
   }
+}
+
+.orangehrm-optional-holiday-tile:focus-visible {
+  outline: 2px solid #e8650a;
+  outline-offset: 2px;
 }
 
 .orangehrm-optional-holiday-tile.--selected {

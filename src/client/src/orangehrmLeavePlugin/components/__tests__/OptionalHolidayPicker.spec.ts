@@ -28,6 +28,9 @@ jest.mock('@/core/util/services/api.service', () => ({
     }
   },
 }));
+jest.mock('@ohrm/oxd', () => ({OxdSpinner: {render: () => null}}), {
+  virtual: true,
+});
 jest.mock('@/core/util/composable/useLocale', () => () => ({locale: null}));
 jest.mock('@/orangehrmLeavePlugin/components/LeavePeriodDropdown', () => ({
   name: 'LeavePeriodDropdown',
@@ -211,5 +214,44 @@ describe('orangehrmLeavePlugin/components/OptionalHolidayPicker.vue', () => {
       params: {fromDate: '2028-01-01', toDate: '2028-12-31', empNumber: 8},
     });
     expect(wrapper.emitted('update:modelValue')).toEqual([[null], [null]]);
+  });
+  it('shows a loading state and no tiles while a new list loads', async () => {
+    const wrapper = await mountPicker({empNumber: 7});
+    let resolvePicks: (value: unknown) => void = () => undefined;
+    mockRequest.mockImplementation(
+      () => new Promise((resolve) => (resolvePicks = resolve)),
+    );
+    await wrapper.setProps({empNumber: 8});
+    expect(tiles(wrapper)).toHaveLength(0);
+    expect(wrapper.find('.orangehrm-optional-holiday-loading').exists()).toBe(
+      true,
+    );
+    expect(wrapper.find('.orangehrm-optional-holiday-empty').exists()).toBe(
+      false,
+    );
+
+    resolvePicks({data: {data: holidays, meta: {balance: 2}}});
+    await flushPromises();
+    expect(tiles(wrapper)).toHaveLength(5);
+    expect(wrapper.find('.orangehrm-optional-holiday-loading').exists()).toBe(
+      false,
+    );
+  });
+
+  it('shows an error and no tiles when the list fails to load', async () => {
+    const wrapper = await mountPicker({empNumber: 7});
+    mockRequest.mockImplementation(() => Promise.reject(new Error('500')));
+    await wrapper.setProps({empNumber: 8});
+    await flushPromises();
+    expect(tiles(wrapper)).toHaveLength(0);
+    expect(wrapper.find('.orangehrm-optional-holiday-error').text()).toBe(
+      'leave.optional_holiday_load_failed',
+    );
+    expect(wrapper.find('.orangehrm-optional-holiday-empty').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find('.orangehrm-optional-holiday-banner').exists()).toBe(
+      false,
+    );
   });
 });

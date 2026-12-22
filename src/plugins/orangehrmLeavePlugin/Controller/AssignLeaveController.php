@@ -23,6 +23,7 @@ use OrangeHRM\Core\Controller\AbstractVueController;
 use OrangeHRM\Core\Vue\Component;
 use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+// Fork patch (optional holiday tiles)
 use OrangeHRM\Leave\Service\LeavePolicyService;
 use OrangeHRM\Leave\Traits\Service\LeavePolicyServiceTrait;
 

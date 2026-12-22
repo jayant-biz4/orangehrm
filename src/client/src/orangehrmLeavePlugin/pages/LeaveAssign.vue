@@ -78,6 +78,12 @@
             />
           </oxd-form-row>
         </template>
+        <!-- Fork patch (optional holiday tiles) -->
+        <oxd-form-row v-else-if="isOptionalHoliday">
+          <oxd-text tag="p">
+            {{ $t('leave.optional_holiday_select_employee') }}
+          </oxd-text>
+        </oxd-form-row>
 
         <!-- Fork patch (optional holiday tiles) -->
         <oxd-form-row v-if="!isOptionalHoliday">

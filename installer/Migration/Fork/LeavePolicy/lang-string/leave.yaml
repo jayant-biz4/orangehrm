@@ -38,3 +38,9 @@ langStrings:
   -
     value: 'Full Day (optional holidays are full day only)'
     unitId: optional_holiday_full_day_only
+  -
+    value: 'Could not load the optional holidays. Reload the page to try again.'
+    unitId: optional_holiday_load_failed
+  -
+    value: 'Select an employee to see their optional holidays'
+    unitId: optional_holiday_select_employee
