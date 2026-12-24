@@ -285,20 +285,23 @@ the others still run; the script then exits 1. Log lines start with the location
   `-ListEmployees` read the first location with an eTimeTrackLite database, or `-Location <name>`.
 - `-BackfillPresenceFrom yyyy-MM-dd` back-fills every source (presence only, from that date).
 
-### eSSL devices read directly (`zk`, not yet confirmed on a real device)
+### eSSL devices read directly (`zk`)
 
 A location's `zk` list (`name`, `ip`, `port` 4370, `days` 7) reads each eSSL/ZKTeco device's attendance log
 over TCP itself, so punches no longer wait for eTimeTrackLite's downloads. Only read commands are sent:
 connect, read sizes, read the attendance log (prepare / read / free buffer), exit; nothing that writes,
-clears the log or changes settings. Comm Key must be 0. Device user numbers are mapped to employee codes
+clears the log or changes settings. The device asks for its Comm Key even when it is 0: set `commKey` on the
+device entry when it is not 0. Device user numbers are mapped to employee codes
 with the location's eTimeTrackLite Employees table, as before. Each run re-sends the last `days` days.
 `"readPunches": false` under `etimetracklite` stops reading punches from the `.mdb` (its Employees table is
 still used) once the direct read is trusted.
 
-Tested on 24 Dec against a simulated device (40- and 16-byte records, whole and chunked reads). The Pune
-devices did not answer from outside the office network: 192.168.1.202 accepted TCP 4370 but sent nothing
-back (its telnet port did answer), 192.168.1.201 did not accept TCP 4370. To be confirmed with `-NoSend`
-on the office PC.
+Confirmed on 24 Dec on Pune's 192.168.1.202 (40-byte records, Comm Key 0) and against a simulated device
+(40- and 16-byte records, whole and chunked reads, with and without a Comm Key). 192.168.1.201 was off the
+network at the time.
+
+`tools/essl-sync/zk-test.ps1 -Ip <device ip> [-CommKey n] [-Days 2] [-Show 20]` tries one device on its own:
+it reads the log, prints the count and the latest punches, and sends nothing to OrangeHRM.
 
 ### Semac door controllers (Indore)
 
