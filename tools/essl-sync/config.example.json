@@ -4,5 +4,14 @@
   "clientSecret": "CHANGE_ME",
   "dbPath": "C:\\Program Files (x86)\\eSSL\\eTimeTrackLite\\eTimeTrackLite1.mdb",
   "timezone": "Asia/Kolkata",
-  "overlapHours": 24
+  "overlapHours": 24,
+  "semacDevices": [
+    {
+      "name": "Indore",
+      "url": "http://192.168.11.224",
+      "user": "CHANGE_ME",
+      "password": "CHANGE_ME",
+      "ignoreUserIds": []
+    }
+  ]
 }

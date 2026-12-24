@@ -236,7 +236,7 @@ Adding an office location later:
 
 | File | Purpose |
 |---|---|
-| `essl-sync.ps1` | Reads punches from the `.mdb` and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing. |
+| `essl-sync.ps1` | Reads punches from the `.mdb` (and from any Semac devices in `semacDevices`) and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing; `-NoSend` runs everything but the posting. |
 | `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `overlapHours` (24). The work day start is the server's setting; an old `config.json` that still has `dayStartsAt` keeps working (the script no longer sends it). |
 | `install-task.ps1` | Registers the scheduled task: every day, every 15 minutes, 08:00 to 23:15, as SYSTEM, in 32-bit PowerShell. Re-running it updates an existing task. |
 
@@ -263,6 +263,30 @@ Adding an office location later:
   deleted entries it keeps: they are ignored, so they no longer make a device number look shared by
   two employees (which sent that person's punches under the device number, to be skipped as unknown).
 - Log: `essl-sync.log` next to the script.
+
+### Semac door controllers (Indore)
+
+The same script also reads Semac (Chiyu "BF" series) door controllers through their built-in web server,
+listed in `config.json` under `semacDevices` (`name`, `url`, `user`, `password`, optional
+`ignoreUserIds`). The office PC must reach each device's address (Indore: `http://192.168.11.224`).
+
+- Each run, after the eSSL part, it exports yesterday and today from the device's Access Log page (all
+  users, text export) with two GETs and basic auth:
+  `if.cgi?redirect=UserLog.htm&failure=fail.htm&type=search_user_log&type=0&sel=1&u_id=&even=0 (x5)`
+  `&year=<yy>&mon=<mm>&day=<dd>` (from, then to) `&card=0 (x8)&fun_t=1&e_t=0` answers 302 with a file
+  name (`MMDDYY.txt`), then that file is downloaded:
+  `No.,User id,User name,Card No,Date,Time,IN/OUT,Door` (`MM/dd/yyyy`, `HH:mm:ss`). Nothing on the
+  device is changed; the export file is the device's own.
+- `User id` is the OrangeHRM Employee Id (checked 24 Dec: 23 of 25 ids are Indore employees; `1` and
+  `2` are not). The device's IN/OUT is ignored: the rules above work out punch in and out. The punches
+  count as source `essl`, sent with the same OAuth client.
+- No watermark: re-sending is harmless (R4), so every run sends the two days again. A device that
+  fails is logged (`FAILED (<name>): ...`) and doesn't stop the eSSL part or other devices; the script then
+  exits 1.
+- `-BackfillPresenceFrom yyyy-MM-dd` back-fills the devices too (presence only, from that date).
+- `-NoSend` reads and logs both parts and sends nothing (and leaves `state.json` alone): use it to check a
+  new device from the PC.
+- Use the device account with the fewest rights that can still export the Access Log.
 
 Setup on the PC:
 

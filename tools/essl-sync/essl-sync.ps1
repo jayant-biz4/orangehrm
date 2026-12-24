@@ -29,7 +29,9 @@ param(
     [switch]$ListEmployees,
     # yyyy-MM-dd: send the punches downloaded from that date to now as device presence only (no attendance
     # record is touched), without reading or writing state.json
-    [string]$BackfillPresenceFrom
+    [string]$BackfillPresenceFrom,
+    # Read and log as usual, send nothing to OrangeHRM and leave state.json alone
+    [switch]$NoSend
 )
 
 $ErrorActionPreference = 'Stop'
@@ -322,11 +324,79 @@ function Send-Punches([string]$token, $punches, [bool]$presenceOnly = $false) {
     }
 }
 
-try {
-    # Windows PowerShell 5.1 may default to TLS 1.0, which cloud hosts refuse
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $runStart = Get-Date
+# One GET to a Semac (Chiyu) door controller with basic auth. Redirects are not followed: the export answers
+# 302 with the file name, and a followed redirect may drop the Authorization header.
+function Invoke-SemacGet($device, [string]$path) {
+    $request = [System.Net.HttpWebRequest]::Create(($device.url.TrimEnd('/') + '/' + $path))
+    $request.AllowAutoRedirect = $false
+    $request.Timeout = 60000
+    $pair = [System.Text.Encoding]::ASCII.GetBytes(('{0}:{1}' -f $device.user, $device.password))
+    $request.Headers['Authorization'] = 'Basic ' + [Convert]::ToBase64String($pair)
+    $response = $request.GetResponse()
+    try {
+        $reader = New-Object System.IO.StreamReader($response.GetResponseStream(), [System.Text.Encoding]::UTF8)
+        return [pscustomobject]@{
+            Status   = [int]$response.StatusCode
+            Location = $response.Headers['Location']
+            Body     = $reader.ReadToEnd()
+        }
+    } finally {
+        $response.Close()
+    }
+}
 
+# Punches made from $from to $to (dates, both included) as exported by the device's Access Log page
+# (all users, all events, text export): "No.,User id,User name,Card No,Date,Time,IN/OUT,Door".
+# The device's IN/OUT is ignored: OrangeHRM works out punch in and out from the times.
+function Read-SemacPunches($device, [datetime]$from, [datetime]$to) {
+    $query = 'redirect=UserLog.htm&failure=fail.htm&type=search_user_log&type=0&sel=1&u_id='
+    $query += '&even=0' * 5
+    foreach ($day in @($from, $to)) {
+        $query += '&year={0}&mon={1:00}&day={2:00}' -f ($day.Year - 2000), $day.Month, $day.Day
+    }
+    $query += '&card=0' * 8
+    $query += '&fun_t=1&e_t=0'
+    $export = Invoke-SemacGet $device ('if.cgi?' + $query)
+    if ($export.Status -ne 302 -or -not $export.Location -or $export.Location -notmatch '\.txt$') {
+        throw ('{0}: export did not answer with a file (HTTP {1}, Location "{2}")' -f $device.name, $export.Status, $export.Location)
+    }
+    $file = Invoke-SemacGet $device ($export.Location.TrimStart('/'))
+    if ($file.Status -ne 200) {
+        throw ('{0}: could not download {1} (HTTP {2})' -f $device.name, $export.Location, $file.Status)
+    }
+    $ignore = @{}
+    foreach ($id in @($device.ignoreUserIds)) {
+        if ($id) { $ignore[[string]$id] = $true }
+    }
+    $punches = New-Object System.Collections.Generic.List[object]
+    $rows = 0
+    foreach ($row in ($file.Body | ConvertFrom-Csv)) {
+        $rows++
+        $empCode = ([string]$row.'User id').Trim()
+        if ($ignore.ContainsKey($empCode)) {
+            continue
+        }
+        $time = [datetime]::MinValue
+        $parsed = [datetime]::TryParseExact(('{0} {1}' -f $row.Date, $row.Time).Trim(), 'MM/dd/yyyy HH:mm:ss',
+            $Invariant, [System.Globalization.DateTimeStyles]::None, [ref]$time)
+        if ($empCode -eq '' -or $empCode.Length -gt 50 -or -not $parsed) {
+            $script:skippedRows++
+            continue
+        }
+        $punches.Add([ordered]@{
+            empCode   = $empCode
+            timestamp = $time.ToString("yyyy-MM-dd'T'HH:mm:ss", $Invariant)
+        })
+    }
+    Write-Log ('{0}: {1} rows exported for {2:yyyy-MM-dd} to {3:yyyy-MM-dd}, {4} punches to send' -f $device.name, $rows, $from, $to, $punches.Count) | Out-Host
+    return ,$punches
+}
+
+$failed = $false
+# Windows PowerShell 5.1 may default to TLS 1.0, which cloud hosts refuse
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$runStart = Get-Date
+try {
     $connection = Open-Database
     try {
         if ($Inspect) {
@@ -359,15 +429,18 @@ try {
     if ($skippedRows -gt 0) {
         Write-Log ('Left out {0} rows with a blank or over-long UserId, or no LogDate' -f $skippedRows)
     }
-    if ($punches.Count -gt 0) {
-        Send-Punches (Get-AccessToken) $punches ([bool]$BackfillPresenceFrom)
+    if ($NoSend) {
+        Write-Log 'NoSend: nothing sent to OrangeHRM; state.json left as it was'
+    } else {
+        if ($punches.Count -gt 0) {
+            Send-Punches (Get-AccessToken) $punches ([bool]$BackfillPresenceFrom)
+        }
+        if ($BackfillPresenceFrom) {
+            Write-Log 'Presence back-fill done; state.json left as it was'
+        } else {
+            @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
+        }
     }
-    if ($BackfillPresenceFrom) {
-        Write-Log 'Presence back-fill done; state.json left as it was'
-        exit 0
-    }
-    @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
-    exit 0
 } catch {
     $body = Get-ErrorBody $_
     if ($body) {
@@ -375,5 +448,39 @@ try {
     } else {
         Write-Log "FAILED: $_"
     }
+    $failed = $true
+}
+
+# Semac door controllers (e.g. Indore), config "semacDevices": each run re-sends yesterday and today, and
+# OrangeHRM ignores punches it already has, so no watermark is kept. A device that fails doesn't stop the
+# others or the eSSL sync above.
+foreach ($device in @($config.semacDevices)) {
+    if (-not $device) {
+        continue
+    }
+    try {
+        if ($BackfillPresenceFrom) {
+            $from = [datetime]::ParseExact($BackfillPresenceFrom, 'yyyy-MM-dd', $Invariant)
+        } else {
+            $from = $runStart.Date.AddDays(-1)
+        }
+        $punches = Read-SemacPunches $device $from $runStart.Date
+        if ($NoSend) {
+            Write-Log ('{0}: NoSend, first punches: {1}' -f $device.name, (($punches | Select-Object -First 3) | ConvertTo-Json -Compress))
+        } elseif ($punches.Count -gt 0) {
+            Send-Punches (Get-AccessToken) $punches ([bool]$BackfillPresenceFrom)
+        }
+    } catch {
+        $body = Get-ErrorBody $_
+        if ($body) {
+            Write-Log "FAILED ($($device.name)): $_ Response: $body"
+        } else {
+            Write-Log "FAILED ($($device.name)): $_"
+        }
+        $failed = $true
+    }
+}
+if ($failed) {
     exit 1
 }
+exit 0
