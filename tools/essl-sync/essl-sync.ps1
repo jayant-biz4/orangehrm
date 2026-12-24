@@ -86,8 +86,12 @@ function Open-SecretKey([bool]$writable) {
 function Set-Secret([string]$name) {
     Add-Type -AssemblyName System.Security
     $secure = Read-Host -AsSecureString "Value for secret '$name'"
-    $plain = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR(
-        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {
+        $plain = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    } finally {
+        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
     if (-not $plain) {
         throw 'Empty value: nothing stored'
     }
@@ -158,7 +162,10 @@ function Resolve-Secret($section, [string]$field) {
 # one location, "Pune", with an eTimeTrackLite database.
 function Read-Config([string]$path) {
     $raw = Get-Content $path -Raw | ConvertFrom-Json
-    if ($raw.locations) {
+    if ($null -ne $raw.PSObject.Properties['locations']) {
+        if (@($raw.locations).Count -eq 0) {
+            throw 'config.json: "locations" is empty'
+        }
         return $raw
     }
     return [pscustomobject]@{
@@ -470,6 +477,7 @@ function Invoke-SemacGet($device, [string]$password, [string]$path) {
     $request = [System.Net.HttpWebRequest]::Create(($device.url.TrimEnd('/') + '/' + $path))
     $request.AllowAutoRedirect = $false
     $request.Timeout = 60000
+    $request.ReadWriteTimeout = 60000
     $pair = [System.Text.Encoding]::ASCII.GetBytes(('{0}:{1}' -f $device.user, $password))
     $request.Headers['Authorization'] = 'Basic ' + [Convert]::ToBase64String($pair)
     $response = $request.GetResponse()
@@ -507,14 +515,14 @@ function Read-SemacPunches($device, [string]$label, [datetime]$from, [datetime]$
     }
     $ignore = @{}
     foreach ($id in @($device.ignoreUserIds)) {
-        if ($id) { $ignore[[string]$id] = $true }
+        if ($id) { $ignore[(Get-CodeKey ([string]$id))] = $true }
     }
     $punches = New-Object System.Collections.Generic.List[object]
     $rows = 0
     foreach ($row in ($file.Body | ConvertFrom-Csv)) {
         $rows++
         $empCode = ([string]$row.'User id').Trim()
-        if ($ignore.ContainsKey($empCode)) {
+        if ($ignore.ContainsKey((Get-CodeKey $empCode))) {
             continue
         }
         $time = [datetime]::MinValue
@@ -612,18 +620,28 @@ function Sync-Etimetracklite($loc) {
         Write-Log "${label}: presence back-fill done; state left as it was"
     } else {
         @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
+        # The old single state.json is only read once: retire it so no other location falls back to it
+        if (Test-Path $legacyStatePath) {
+            Move-Item -Path $legacyStatePath -Destination "$legacyStatePath.migrated" -Force
+            Write-Log "${label}: state.json moved to state.json.migrated; the watermark is now in $(Split-Path $statePath -Leaf)"
+        }
     }
 }
 
-# Semac door controllers: each run re-sends yesterday and today; OrangeHRM ignores punches it already has, so no
-# watermark is kept
+# Semac door controllers: each run re-sends the last `days` days (default 7, today included); OrangeHRM ignores
+# punches it already has, so no watermark is kept
 function Sync-Semac($loc, $device) {
     $label = "$($loc.name) $($device.name)"
     $script:skippedRows = 0
     if ($backfillFrom) {
         $from = $backfillFrom
     } else {
-        $from = $runStart.Date.AddDays(-1)
+        # Re-sending is harmless, so a few days are sent each time: a PC or device down for a day or two loses nothing
+        $days = 7
+        if ($device.days) {
+            $days = [int]$device.days
+        }
+        $from = $runStart.Date.AddDays(-($days - 1))
     }
     $punches = Read-SemacPunches $device $label $from $runStart.Date
     if ($skippedRows -gt 0) {

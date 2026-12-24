@@ -45,7 +45,7 @@ changes nothing and a single punch gives first = last. Records and R1-R7 are unc
 and ambiguous codes write nothing; a purged employee's rows go with them (`ON DELETE CASCADE`, and the
 GDPR purge strategy).
 
-**Back-fill.** There is none in code. After deploy, set the PC's `state.json` to the first day wanted
+**Back-fill.** There is none in code. After deploy, set the PC's `state-<location>.json` (formerly `state.json`) to the first day wanted
 (for example `2026-12-09`); the next sync re-sends from there and the import fills the table.
 
 ### Documented behaviours
@@ -236,7 +236,7 @@ Adding an office location later:
 
 | File | Purpose |
 |---|---|
-| `essl-sync.ps1` | Reads punches from the `.mdb` (and from any Semac devices in `semacDevices`) and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing; `-NoSend` runs everything but the posting. |
+| `essl-sync.ps1` | Reads punches from the `.mdb` (and from any Semac devices listed under a location's `semac`) and posts them in batches of 500. `-Inspect` prints the tables and sample rows and sends nothing; `-NoSend` runs everything but the posting. |
 | `config.example.json` | Copy to `config.json`: OrangeHRM base URL, OAuth client, `.mdb` path, timezone, `overlapHours` (24). The work day start is the server's setting; an old `config.json` that still has `dayStartsAt` keeps working (the script no longer sends it). |
 | `install-task.ps1` | Registers the scheduled task: every day, every 15 minutes, 08:00 to 23:15, as SYSTEM, in 32-bit PowerShell. Re-running it updates an existing task. |
 
@@ -247,13 +247,13 @@ Adding an office location later:
 - Punches are picked by `DownloadDate`, not `LogDate`: eTimeTrackLite does not always download at
   once (a punch at 21:27 was seen downloaded at 12:52 the next day), and a late download would
   otherwise fall behind the sync window. A punch downloaded more than a month after it was made is
-  missed: load it by putting an earlier `lastSyncedAt` in `state.json`.
-- Each run sends punches downloaded from (last successful sync - `overlapHours`) up to now. `state.json` keeps
+  missed: load it by putting an earlier `lastSyncedAt` in `state-<location>.json`.
+- Each run sends punches downloaded from (last successful sync - `overlapHours`) up to now. `state-<location>.json` keeps
   the last successful sync and only moves after OrangeHRM accepts every batch, so a failed run
   (internet down, database locked) is caught up by the next one. Punches made after 23:15 go with
   the next morning's 08:00 run. The last run (23:15) comes before WFO's nightly evaluation at 23:30, and
   weekends run too, so weekend punches show the same day. The first run starts at midnight today; put an earlier
-  `lastSyncedAt` in `state.json` to load older days.
+  `lastSyncedAt` in `state-<location>.json` to load older days.
 - It opens the database in shared mode, for under a second. It asks for read-only (`Mode=Read|Share Deny None`) and falls back to the default shared mode when the Jet driver rejects that; it only ever runs SELECTs.
   Access allows many connections at once through its `.ldb` lock file. The account must be able to
   create that file in the database folder; SYSTEM can.
@@ -279,8 +279,8 @@ the others still run; the script then exits 1. Log lines start with the location
   `passwordSecret`. A plain `clientSecret` / `password` (older configs) still works, with a warning in the log.
   Off Windows (testing only) a secret is read from `$env:ESSL_SYNC_SECRET_DIR/<name>`.
 - **The old flat `config.json` still works**: it is read as one location, `Pune`, with an eTimeTrackLite
-  database. The eTimeTrackLite watermark moves from `state.json` to `state-<location>.json`; the first run
-  reads the old file.
+  database. The eTimeTrackLite watermark moves from `state.json` to `state-<location>.json`: the first run
+  reads the old file, writes the new one and renames the old one to `state.json.migrated`.
 - `-NoSend` reads and logs every source and sends nothing (watermarks untouched). `-Inspect` and
   `-ListEmployees` read the first location with an eTimeTrackLite database, or `-Location <name>`.
 - `-BackfillPresenceFrom yyyy-MM-dd` back-fills every source (presence only, from that date).
@@ -301,10 +301,29 @@ address (Indore: `http://192.168.11.224`).
 - `User id` is the OrangeHRM Employee Id (checked 24 Dec: 23 of 25 ids are Indore employees; `1` and
   `2` are not). The device's IN/OUT is ignored: the rules above work out punch in and out. The punches
   count as source `essl`, sent with the same OAuth client.
-- No watermark: re-sending is harmless (R4), so every run sends the two days again.
+- No watermark: re-sending is harmless (R4), so every run sends the last `days` days again (per device,
+  default 7, today included): a PC or device down for a few days loses nothing.
 - Device account: the device has Administrator, Operator and User web logons. The User logon
   (`Biz4Sol-Semac01`) can query and export the Access Log but opens none of the settings pages (checked
   24 Dec); use it.
+
+Upgrading a PC that runs the older script (flat `config.json`, plain `clientSecret`, `state.json`):
+
+1. Lock the folder first: anyone who can edit the script or `config.json` can make SYSTEM send the
+   secrets elsewhere. Elevated: `icacls C:\essl-sync /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"`,
+   then `icacls C:\essl-sync` and check only those two remain.
+2. Copy the new `essl-sync.ps1` over the old one. It still reads the old `config.json` (as location
+   `Pune`), so the scheduled task keeps working from here on.
+3. Elevated, in that folder: `.\essl-sync.ps1 -SetSecret orangehrm-client` (the value now in `clientSecret`)
+   and `.\essl-sync.ps1 -SetSecret indore-semac` (the Indore device's User logon password).
+4. Rewrite `config.json` in the location layout of `config.example.json`, with `clientSecretSecret` and
+   `passwordSecret` and no plain secrets. Keep a copy of the old file outside the folder until step 6 passes,
+   then delete it.
+5. Elevated, in 32-bit PowerShell: `.\essl-sync.ps1 -NoSend`; confirm both `Pune eTimeTrackLite: read ...` and
+   `Indore Door: ... rows exported`. Then let the next scheduled run (as SYSTEM) go and check `essl-sync.log`
+   for `sent` lines and no `FAILED`.
+6. `state.json` becomes `state.json.migrated` after the first successful Pune run; `state-Pune.json` holds the
+   watermark from then on.
 
 Setup on the PC:
 
