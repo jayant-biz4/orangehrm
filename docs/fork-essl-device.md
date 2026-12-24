@@ -264,14 +264,35 @@ Adding an office location later:
   two employees (which sent that person's punches under the device number, to be skipped as unknown).
 - Log: `essl-sync.log` next to the script.
 
+### Locations and secrets
+
+`config.json` is organised by location (see `config.example.json`): an `orangehrm` section (`baseUrl`,
+`clientId`, `clientSecretSecret`, `timezone`) and a `locations` list, each with a `name`, an optional
+`timezone`, and its sources: `etimetracklite` (`dbPath`, `overlapHours`) and/or `semac` (a list of
+devices). Every source runs on its own: one that fails is logged (`FAILED (<location> <source>): ...`) and
+the others still run; the script then exits 1. Log lines start with the location and source.
+
+- **Secrets are not in `config.json`.** `.\essl-sync.ps1 -SetSecret <name>` (elevated, as Administrator)
+  prompts for the value and stores it in `HKLM\SOFTWARE\OrangeHRM\EsslSync` (64-bit registry view, so
+  32-bit and 64-bit PowerShell see the same key), encrypted with DPAPI for this machine and with the key
+  readable by SYSTEM and Administrators only. `config.json` names the secret: `clientSecretSecret`,
+  `passwordSecret`. A plain `clientSecret` / `password` (older configs) still works, with a warning in the log.
+  Off Windows (testing only) a secret is read from `$env:ESSL_SYNC_SECRET_DIR/<name>`.
+- **The old flat `config.json` still works**: it is read as one location, `Pune`, with an eTimeTrackLite
+  database. The eTimeTrackLite watermark moves from `state.json` to `state-<location>.json`; the first run
+  reads the old file.
+- `-NoSend` reads and logs every source and sends nothing (watermarks untouched). `-Inspect` and
+  `-ListEmployees` read the first location with an eTimeTrackLite database, or `-Location <name>`.
+- `-BackfillPresenceFrom yyyy-MM-dd` back-fills every source (presence only, from that date).
+
 ### Semac door controllers (Indore)
 
-The same script also reads Semac (Chiyu "BF" series) door controllers through their built-in web server,
-listed in `config.json` under `semacDevices` (`name`, `url`, `user`, `password`, optional
-`ignoreUserIds`). The office PC must reach each device's address (Indore: `http://192.168.11.224`).
+Semac (Chiyu "BF" series) door controllers are read through their built-in web server (`semac` devices:
+`name`, `url`, `user`, `passwordSecret`, optional `ignoreUserIds`). The office PC must reach each device's
+address (Indore: `http://192.168.11.224`).
 
-- Each run, after the eSSL part, it exports yesterday and today from the device's Access Log page (all
-  users, text export) with two GETs and basic auth:
+- Each run exports yesterday and today from the device's Access Log page (all users, text export) with two
+  GETs and basic auth:
   `if.cgi?redirect=UserLog.htm&failure=fail.htm&type=search_user_log&type=0&sel=1&u_id=&even=0 (x5)`
   `&year=<yy>&mon=<mm>&day=<dd>` (from, then to) `&card=0 (x8)&fun_t=1&e_t=0` answers 302 with a file
   name (`MMDDYY.txt`), then that file is downloaded:
@@ -280,21 +301,20 @@ listed in `config.json` under `semacDevices` (`name`, `url`, `user`, `password`,
 - `User id` is the OrangeHRM Employee Id (checked 24 Dec: 23 of 25 ids are Indore employees; `1` and
   `2` are not). The device's IN/OUT is ignored: the rules above work out punch in and out. The punches
   count as source `essl`, sent with the same OAuth client.
-- No watermark: re-sending is harmless (R4), so every run sends the two days again. A device that
-  fails is logged (`FAILED (<name>): ...`) and doesn't stop the eSSL part or other devices; the script then
-  exits 1.
-- `-BackfillPresenceFrom yyyy-MM-dd` back-fills the devices too (presence only, from that date).
-- `-NoSend` reads and logs both parts and sends nothing (and leaves `state.json` alone): use it to check a
-  new device from the PC.
-- Use the device account with the fewest rights that can still export the Access Log.
+- No watermark: re-sending is harmless (R4), so every run sends the two days again.
+- Device account: the device has Administrator, Operator and User web logons. The User logon
+  (`Biz4Sol-Semac01`) can query and export the Access Log but opens none of the settings pages (checked
+  24 Dec); use it.
 
 Setup on the PC:
 
 1. Copy the folder to `C:\essl-sync`, copy `config.example.json` to `config.json` and fill it in.
-   `baseUrl` is the address up to and including `/index.php` if your URLs contain it.
+   `baseUrl` is the address up to and including `/index.php` if your URLs contain it. Store the secrets it
+   names, in an elevated PowerShell: `.\essl-sync.ps1 -SetSecret orangehrm-client`, `.\essl-sync.ps1 -SetSecret indore-semac`.
 2. In 32-bit PowerShell (`C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe`):
    `cd C:\essl-sync; .\essl-sync.ps1 -Inspect`.
-3. Restrict the secret: `icacls C:\essl-sync\config.json /inheritance:r /grant:r "SYSTEM:R" "Administrators:F"`.
+3. Restrict the folder: `icacls C:\essl-sync /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"`
+   (the log and the eTimeTrackLite exports hold employee data).
 4. As Administrator: `.\install-task.ps1`.
 
 ## Notes and hardening (not addressed in code)

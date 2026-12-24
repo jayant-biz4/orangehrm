@@ -1,17 +1,27 @@
 <#
 .SYNOPSIS
-    Sends eTimeTrackLite punch logs to OrangeHRM.
+    Sends attendance punches from the office devices to OrangeHRM, location by location.
 .DESCRIPTION
-    Reads punches from the eTimeTrackLite MS Access database (read-only) and POSTs them to the
-    OrangeHRM device-import endpoint. Punches are picked by when eTimeTrackLite downloaded them from
-    the device (DownloadDate), not when they were made, so a punch downloaded hours or days late is
-    still sent. Each run re-sends an overlap window (overlapHours); OrangeHRM ignores punches it
-    already has. The sync watermark (state.json) only advances after OrangeHRM accepts every batch.
+    config.json lists locations; each has one or more sources:
+    - etimetracklite: reads punches from the eTimeTrackLite MS Access database (read-only). Punches are picked by
+      when eTimeTrackLite downloaded them from the device (DownloadDate), not when they were made, so a punch
+      downloaded hours or days late is still sent. Each run re-sends an overlap window (overlapHours). The
+      watermark (state-<location>.json) only advances after OrangeHRM accepts every batch.
+    - semac: Semac (Chiyu) door controllers, read through their web server; each run sends yesterday and today.
+    All punches go to OrangeHRM's device-import endpoint, which ignores punches it already has. A source that
+    fails is logged and doesn't stop the others.
+
+    Secrets (OrangeHRM client secret, device passwords) are not in config.json: store each once with
+    -SetSecret <name> (as Administrator) and name it in config.json (clientSecretSecret, passwordSecret).
 
     Run with 32-bit PowerShell: the Access drivers eTimeTrackLite installs are 32-bit.
 .PARAMETER Inspect
     Print the database tables, plus the newest rows of the DeviceLogs table and of Employees,
     then exit. Sends nothing to OrangeHRM.
+.PARAMETER NoSend
+    Read and log every source as usual, send nothing to OrangeHRM and leave the watermarks alone.
+.PARAMETER SetSecret
+    Prompt for a secret's value and store it, encrypted for this machine, in the registry under that name.
 .PARAMETER ListEmployees
     Write employees.csv (eTimeTrackLite's employee codes, device codes and names) and
     device-users.csv (each device UserId punching in the last two months) next to the script,
@@ -27,6 +37,11 @@ param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'),
     [switch]$Inspect,
     [switch]$ListEmployees,
+    # -Inspect / -ListEmployees: the location whose eTimeTrackLite database to read (default: the first that has one)
+    [string]$Location,
+    # Store a secret (OrangeHRM client secret, device password) under this name, then exit: prompts for the value,
+    # keeps it encrypted for this machine in the registry. Run as Administrator.
+    [string]$SetSecret,
     # yyyy-MM-dd: send the punches downloaded from that date to now as device presence only (no attendance
     # record is touched), without reading or writing state.json
     [string]$BackfillPresenceFrom,
@@ -40,9 +55,11 @@ $skippedRows = 0
 $mappedRows = 0
 $unmappedCodes = @{}
 $Invariant = [System.Globalization.CultureInfo]::InvariantCulture
-$config = Get-Content $ConfigPath -Raw | ConvertFrom-Json
-$statePath = Join-Path $PSScriptRoot 'state.json'
+$legacyStatePath = Join-Path $PSScriptRoot 'state.json'
 $logPath = Join-Path $PSScriptRoot 'essl-sync.log'
+$SecretKeyPath = 'SOFTWARE\OrangeHRM\EsslSync'
+$SecretEntropy = [System.Text.Encoding]::UTF8.GetBytes('OrangeHRM essl-sync')
+$accessToken = $null
 
 function Write-Log([string]$message) {
     $line = '{0} {1}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $Invariant), $message
@@ -50,7 +67,126 @@ function Write-Log([string]$message) {
     Write-Output $line
 }
 
-function Open-Database {
+# Secrets live outside config.json: in HKLM\SOFTWARE\OrangeHRM\EsslSync (64-bit view, whichever PowerShell
+# reads it), each value encrypted with DPAPI for this machine, the key readable by SYSTEM and Administrators only.
+# A copied config.json, or a registry export taken to another machine, gives nothing away.
+# Off Windows (testing only) a secret is read from the file <ESSL_SYNC_SECRET_DIR>/<name>.
+function Open-SecretKey([bool]$writable) {
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,
+        [Microsoft.Win32.RegistryView]::Registry64)
+    if ($writable) {
+        # Full control on the handle: setting the key's ACL needs WRITE_DAC, which a plain writable handle lacks
+        $base.CreateSubKey($SecretKeyPath).Close()
+        return $base.OpenSubKey($SecretKeyPath, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree,
+            [System.Security.AccessControl.RegistryRights]::FullControl)
+    }
+    return $base.OpenSubKey($SecretKeyPath)
+}
+
+function Set-Secret([string]$name) {
+    Add-Type -AssemblyName System.Security
+    $secure = Read-Host -AsSecureString "Value for secret '$name'"
+    $plain = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR(
+        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    if (-not $plain) {
+        throw 'Empty value: nothing stored'
+    }
+    $protected = [System.Security.Cryptography.ProtectedData]::Protect(
+        [System.Text.Encoding]::UTF8.GetBytes($plain), $SecretEntropy,
+        [System.Security.Cryptography.DataProtectionScope]::LocalMachine)
+    $plain = $null
+    $key = Open-SecretKey $true
+    try {
+        $acl = New-Object System.Security.AccessControl.RegistrySecurity
+        $acl.SetAccessRuleProtection($true, $false)
+        foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') {
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.RegistryAccessRule(
+                (New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl',
+                'ContainerInherit', 'None', 'Allow')))
+        }
+        $key.SetAccessControl($acl)
+        $key.SetValue($name, [Convert]::ToBase64String($protected))
+    } finally {
+        $key.Close()
+    }
+    "Stored secret '$name' (readable by SYSTEM and Administrators on this machine only)"
+}
+
+function Get-Secret([string]$name) {
+    if ($env:OS -ne 'Windows_NT') {
+        $path = Join-Path $env:ESSL_SYNC_SECRET_DIR $name
+        return (Get-Content -Path $path -Raw).Trim()
+    }
+    Add-Type -AssemblyName System.Security
+    $key = Open-SecretKey $false
+    $value = $null
+    if ($key) {
+        try {
+            $value = $key.GetValue($name)
+        } finally {
+            $key.Close()
+        }
+    }
+    if (-not $value) {
+        throw "Secret '$name' not found: store it with .\essl-sync.ps1 -SetSecret $name (as Administrator)"
+    }
+    $bytes = [System.Security.Cryptography.ProtectedData]::Unprotect(
+        [Convert]::FromBase64String($value), $SecretEntropy,
+        [System.Security.Cryptography.DataProtectionScope]::LocalMachine)
+    return [System.Text.Encoding]::UTF8.GetString($bytes)
+}
+
+# A secret given in config.json: by name (<field>Secret, preferred) or, from older configs, as plain text
+function Resolve-Secret($section, [string]$field) {
+    $nameField = $field + 'Secret'
+    if ($section.$nameField) {
+        return Get-Secret $section.$nameField
+    }
+    if ($section.$field) {
+        Write-Log "Warning: '$field' is plain text in config.json; store it with -SetSecret and use '$nameField'" | Out-Host
+        return $section.$field
+    }
+    throw "config.json: '$nameField' missing"
+}
+
+# config.json, location by location:
+#   { "orangehrm": { "baseUrl", "clientId", "clientSecretSecret", "timezone" },
+#     "locations": [ { "name": "Pune", "timezone" (optional),
+#                      "etimetracklite": { "dbPath", "overlapHours" },
+#                      "semac": [ { "name", "url", "user", "passwordSecret", "ignoreUserIds" } ] } ] }
+# The older flat file (baseUrl, clientId, clientSecret, dbPath, timezone, overlapHours) still works: it is read as
+# one location, "Pune", with an eTimeTrackLite database.
+function Read-Config([string]$path) {
+    $raw = Get-Content $path -Raw | ConvertFrom-Json
+    if ($raw.locations) {
+        return $raw
+    }
+    return [pscustomobject]@{
+        orangehrm = [pscustomobject]@{
+            baseUrl = $raw.baseUrl; clientId = $raw.clientId
+            clientSecret = $raw.clientSecret; clientSecretSecret = $raw.clientSecretSecret; timezone = $raw.timezone
+        }
+        locations = @([pscustomobject]@{
+            name = 'Pune'
+            etimetracklite = [pscustomobject]@{ dbPath = $raw.dbPath; overlapHours = $raw.overlapHours }
+        })
+    }
+}
+
+function Get-LocationTimezone($location) {
+    if ($location.timezone) {
+        return $location.timezone
+    }
+    return $config.orangehrm.timezone
+}
+
+# eTimeTrackLite watermark, one file per location. The first run after the move to locations picks up the old
+# state.json.
+function Get-StatePath($location) {
+    return Join-Path $PSScriptRoot ('state-{0}.json' -f ($location.name -replace '[^A-Za-z0-9_-]', '_'))
+}
+
+function Open-Database([string]$dbPath) {
     $errors = @()
     foreach ($provider in 'Microsoft.ACE.OLEDB.12.0', 'Microsoft.Jet.OLEDB.4.0') {
         # Shared modes only: eTimeTrackLite keeps reading and writing while this connection is open.
@@ -58,7 +194,7 @@ function Open-Database {
         # The script only runs SELECTs either way.
         foreach ($mode in 'Mode=Read|Share Deny None;', 'Mode=Share Deny None;', '') {
             $connection = New-Object System.Data.OleDb.OleDbConnection(
-                "Provider=$provider;Data Source=$($config.dbPath);$mode"
+                "Provider=$provider;Data Source=$dbPath;$mode"
             )
             try {
                 $connection.Open()
@@ -68,7 +204,7 @@ function Open-Database {
             }
         }
     }
-    throw "Cannot open $($config.dbPath) (are you in 32-bit PowerShell?) $($errors -join ' | ')"
+    throw "Cannot open $dbPath (are you in 32-bit PowerShell?) $($errors -join ' | ')"
 }
 
 function Get-TableNames($connection) {
@@ -295,42 +431,46 @@ function Get-ErrorBody($errorRecord) {
     return ''
 }
 
+# One token per run, fetched when the first punches are to be sent
 function Get-AccessToken {
-    $response = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/oauth2/token" -Body @{
-        grant_type    = 'client_credentials'
-        client_id     = $config.clientId
-        client_secret = $config.clientSecret
+    if (-not $script:accessToken) {
+        $response = Invoke-RestMethod -Method Post -Uri "$($config.orangehrm.baseUrl)/oauth2/token" -Body @{
+            grant_type    = 'client_credentials'
+            client_id     = $config.orangehrm.clientId
+            client_secret = (Resolve-Secret $config.orangehrm 'clientSecret')
+        }
+        $script:accessToken = $response.access_token
     }
-    return $response.access_token
+    return $script:accessToken
 }
 
-function New-ImportBody($batch, [bool]$presenceOnly) {
-    $body = @{ timezone = $config.timezone; punches = $batch }
+function New-ImportBody($batch, [string]$timezone, [bool]$presenceOnly) {
+    $body = @{ timezone = $timezone; punches = $batch }
     if ($presenceOnly) {
         $body.presenceOnly = $true
     }
     return ($body | ConvertTo-Json -Depth 4 -Compress)
 }
 
-function Send-Punches([string]$token, $punches, [bool]$presenceOnly = $false) {
-    $headers = @{ Authorization = "Bearer $token" }
+function Send-Punches($punches, [string]$timezone, [bool]$presenceOnly, [string]$label) {
+    $headers = @{ Authorization = "Bearer $(Get-AccessToken)" }
     for ($i = 0; $i -lt $punches.Count; $i += $BatchSize) {
         $batch = $punches.GetRange($i, [Math]::Min($BatchSize, $punches.Count - $i))
-        $body = New-ImportBody $batch $presenceOnly
-        $result = Invoke-RestMethod -Method Post -Uri "$($config.baseUrl)/api/v2/attendance/device-import" `
+        $body = New-ImportBody $batch $timezone $presenceOnly
+        $result = Invoke-RestMethod -Method Post -Uri "$($config.orangehrm.baseUrl)/api/v2/attendance/device-import" `
             -Headers $headers -ContentType 'application/json; charset=utf-8' `
             -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
-        Write-Log ('Sent {0} punches: {1}' -f $batch.Count, ($result | ConvertTo-Json -Depth 5 -Compress))
+        Write-Log ('{0}: sent {1} punches: {2}' -f $label, $batch.Count, ($result | ConvertTo-Json -Depth 5 -Compress))
     }
 }
 
 # One GET to a Semac (Chiyu) door controller with basic auth. Redirects are not followed: the export answers
 # 302 with the file name, and a followed redirect may drop the Authorization header.
-function Invoke-SemacGet($device, [string]$path) {
+function Invoke-SemacGet($device, [string]$password, [string]$path) {
     $request = [System.Net.HttpWebRequest]::Create(($device.url.TrimEnd('/') + '/' + $path))
     $request.AllowAutoRedirect = $false
     $request.Timeout = 60000
-    $pair = [System.Text.Encoding]::ASCII.GetBytes(('{0}:{1}' -f $device.user, $device.password))
+    $pair = [System.Text.Encoding]::ASCII.GetBytes(('{0}:{1}' -f $device.user, $password))
     $request.Headers['Authorization'] = 'Basic ' + [Convert]::ToBase64String($pair)
     $response = $request.GetResponse()
     try {
@@ -348,7 +488,8 @@ function Invoke-SemacGet($device, [string]$path) {
 # Punches made from $from to $to (dates, both included) as exported by the device's Access Log page
 # (all users, all events, text export): "No.,User id,User name,Card No,Date,Time,IN/OUT,Door".
 # The device's IN/OUT is ignored: OrangeHRM works out punch in and out from the times.
-function Read-SemacPunches($device, [datetime]$from, [datetime]$to) {
+function Read-SemacPunches($device, [string]$label, [datetime]$from, [datetime]$to) {
+    $password = Resolve-Secret $device 'password'
     $query = 'redirect=UserLog.htm&failure=fail.htm&type=search_user_log&type=0&sel=1&u_id='
     $query += '&even=0' * 5
     foreach ($day in @($from, $to)) {
@@ -356,13 +497,13 @@ function Read-SemacPunches($device, [datetime]$from, [datetime]$to) {
     }
     $query += '&card=0' * 8
     $query += '&fun_t=1&e_t=0'
-    $export = Invoke-SemacGet $device ('if.cgi?' + $query)
+    $export = Invoke-SemacGet $device $password ('if.cgi?' + $query)
     if ($export.Status -ne 302 -or -not $export.Location -or $export.Location -notmatch '\.txt$') {
-        throw ('{0}: export did not answer with a file (HTTP {1}, Location "{2}")' -f $device.name, $export.Status, $export.Location)
+        throw ('export did not answer with a file (HTTP {0}, Location "{1}")' -f $export.Status, $export.Location)
     }
-    $file = Invoke-SemacGet $device ($export.Location.TrimStart('/'))
+    $file = Invoke-SemacGet $device $password ($export.Location.TrimStart('/'))
     if ($file.Status -ne 200) {
-        throw ('{0}: could not download {1} (HTTP {2})' -f $device.name, $export.Location, $file.Status)
+        throw ('could not download {0} (HTTP {1})' -f $export.Location, $file.Status)
     }
     $ignore = @{}
     foreach ($id in @($device.ignoreUserIds)) {
@@ -388,96 +529,140 @@ function Read-SemacPunches($device, [datetime]$from, [datetime]$to) {
             timestamp = $time.ToString("yyyy-MM-dd'T'HH:mm:ss", $Invariant)
         })
     }
-    Write-Log ('{0}: {1} rows exported for {2:yyyy-MM-dd} to {3:yyyy-MM-dd}, {4} punches to send' -f $device.name, $rows, $from, $to, $punches.Count) | Out-Host
+    Write-Log ('{0}: {1} rows exported for {2:yyyy-MM-dd} to {3:yyyy-MM-dd}, {4} punches to send' -f $label, $rows, $from, $to, $punches.Count) | Out-Host
     return ,$punches
 }
 
+if ($SetSecret) {
+    Set-Secret $SetSecret
+    exit 0
+}
+
+$config = Read-Config $ConfigPath
 $failed = $false
 # Windows PowerShell 5.1 may default to TLS 1.0, which cloud hosts refuse
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $runStart = Get-Date
-try {
-    $connection = Open-Database
+$backfillFrom = $null
+if ($BackfillPresenceFrom) {
+    $backfillFrom = [datetime]::ParseExact($BackfillPresenceFrom, 'yyyy-MM-dd', $Invariant)
+}
+
+if ($Inspect -or $ListEmployees) {
+    $loc = @($config.locations | Where-Object {
+        $_.etimetracklite -and (-not $Location -or $_.name -eq $Location)
+    })[0]
+    if (-not $loc) {
+        throw 'No location with an eTimeTrackLite database in config.json'
+    }
+    $connection = Open-Database $loc.etimetracklite.dbPath
     try {
         if ($Inspect) {
             Show-Inspection $connection
-            exit 0
-        }
-        if ($ListEmployees) {
+        } else {
             Export-Employees $connection
-            exit 0
         }
-        if ($BackfillPresenceFrom) {
-            $from = [datetime]::ParseExact($BackfillPresenceFrom, 'yyyy-MM-dd', $Invariant)
-        } elseif (Test-Path $statePath) {
+    } finally {
+        $connection.Close()
+    }
+    exit 0
+}
+
+# eTimeTrackLite: punches downloaded since the location's last successful sync, less an overlap window
+function Sync-Etimetracklite($loc) {
+    $source = $loc.etimetracklite
+    $label = "$($loc.name) eTimeTrackLite"
+    $statePath = Get-StatePath $loc
+    $script:skippedRows = 0
+    $script:mappedRows = 0
+    $script:unmappedCodes = @{}
+    if ($backfillFrom) {
+        $from = $backfillFrom
+    } else {
+        if (Test-Path $statePath) {
             $lastSync = [datetime]::Parse((Get-Content $statePath -Raw | ConvertFrom-Json).lastSyncedAt, $Invariant)
+        } elseif (Test-Path $legacyStatePath) {
+            $lastSync = [datetime]::Parse((Get-Content $legacyStatePath -Raw | ConvertFrom-Json).lastSyncedAt, $Invariant)
         } else {
             $lastSync = $runStart.Date
         }
-        if (-not $BackfillPresenceFrom) {
-            $from = $lastSync.AddHours(-[double]$config.overlapHours)
-        }
+        $from = $lastSync.AddHours(-[double]$source.overlapHours)
+    }
+    $connection = Open-Database $source.dbPath
+    try {
         $punches = Read-Punches $connection $from $runStart (Get-EmployeeCodeMap $connection)
     } finally {
         $connection.Close()
     }
-
-    Write-Log ('Read {0} punches downloaded from {1:yyyy-MM-dd HH:mm} to {2:yyyy-MM-dd HH:mm}' -f $punches.Count, $from, $runStart)
+    Write-Log ('{0}: read {1} punches downloaded from {2:yyyy-MM-dd HH:mm} to {3:yyyy-MM-dd HH:mm}' -f $label, $punches.Count, $from, $runStart)
     if ($punches.Count -gt 0) {
-        Write-Log ('{0} punches sent with their employee code; device numbers not in eTimeTrackLite''s employee list, sent as is: {1}' -f $mappedRows, ((@($unmappedCodes.Keys) | Sort-Object) -join ', '))
+        Write-Log ('{0}: {1} punches sent with their employee code; device numbers not in eTimeTrackLite''s employee list, sent as is: {2}' -f $label, $mappedRows, ((@($unmappedCodes.Keys) | Sort-Object) -join ', '))
     }
     if ($skippedRows -gt 0) {
-        Write-Log ('Left out {0} rows with a blank or over-long UserId, or no LogDate' -f $skippedRows)
+        Write-Log ('{0}: left out {1} rows with a blank or over-long UserId, or no LogDate' -f $label, $skippedRows)
     }
     if ($NoSend) {
-        Write-Log 'NoSend: nothing sent to OrangeHRM; state.json left as it was'
-    } else {
-        if ($punches.Count -gt 0) {
-            Send-Punches (Get-AccessToken) $punches ([bool]$BackfillPresenceFrom)
-        }
-        if ($BackfillPresenceFrom) {
-            Write-Log 'Presence back-fill done; state.json left as it was'
-        } else {
-            @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
-        }
+        Write-Log "${label}: NoSend, nothing sent; state left as it was"
+        return
     }
-} catch {
-    $body = Get-ErrorBody $_
-    if ($body) {
-        Write-Log "FAILED: $_ Response: $body"
-    } else {
-        Write-Log "FAILED: $_"
+    if ($punches.Count -gt 0) {
+        Send-Punches $punches (Get-LocationTimezone $loc) ([bool]$backfillFrom) $label
     }
-    $failed = $true
+    if ($backfillFrom) {
+        Write-Log "${label}: presence back-fill done; state left as it was"
+    } else {
+        @{ lastSyncedAt = $runStart.ToString('o') } | ConvertTo-Json | Set-Content -Path $statePath
+    }
 }
 
-# Semac door controllers (e.g. Indore), config "semacDevices": each run re-sends yesterday and today, and
-# OrangeHRM ignores punches it already has, so no watermark is kept. A device that fails doesn't stop the
-# others or the eSSL sync above.
-foreach ($device in @($config.semacDevices)) {
-    if (-not $device) {
-        continue
+# Semac door controllers: each run re-sends yesterday and today; OrangeHRM ignores punches it already has, so no
+# watermark is kept
+function Sync-Semac($loc, $device) {
+    $label = "$($loc.name) $($device.name)"
+    $script:skippedRows = 0
+    if ($backfillFrom) {
+        $from = $backfillFrom
+    } else {
+        $from = $runStart.Date.AddDays(-1)
     }
-    try {
-        if ($BackfillPresenceFrom) {
-            $from = [datetime]::ParseExact($BackfillPresenceFrom, 'yyyy-MM-dd', $Invariant)
-        } else {
-            $from = $runStart.Date.AddDays(-1)
+    $punches = Read-SemacPunches $device $label $from $runStart.Date
+    if ($skippedRows -gt 0) {
+        Write-Log ('{0}: left out {1} rows with a blank or over-long User id, or an unreadable date' -f $label, $skippedRows)
+    }
+    if ($NoSend) {
+        Write-Log ('{0}: NoSend, first punches: {1}' -f $label, (($punches | Select-Object -First 3) | ConvertTo-Json -Compress))
+    } elseif ($punches.Count -gt 0) {
+        Send-Punches $punches (Get-LocationTimezone $loc) ([bool]$backfillFrom) $label
+    }
+}
+
+# Every source on its own: one that fails is logged and doesn't stop the others; the run then exits 1
+foreach ($loc in @($config.locations)) {
+    $jobs = @()
+    if ($loc.etimetracklite) {
+        $jobs += [pscustomobject]@{ Name = 'eTimeTrackLite'; Device = $null }
+    }
+    foreach ($device in @($loc.semac)) {
+        if ($device) {
+            $jobs += [pscustomobject]@{ Name = $device.name; Device = $device }
         }
-        $punches = Read-SemacPunches $device $from $runStart.Date
-        if ($NoSend) {
-            Write-Log ('{0}: NoSend, first punches: {1}' -f $device.name, (($punches | Select-Object -First 3) | ConvertTo-Json -Compress))
-        } elseif ($punches.Count -gt 0) {
-            Send-Punches (Get-AccessToken) $punches ([bool]$BackfillPresenceFrom)
+    }
+    foreach ($job in $jobs) {
+        try {
+            if ($job.Device) {
+                Sync-Semac $loc $job.Device
+            } else {
+                Sync-Etimetracklite $loc
+            }
+        } catch {
+            $body = Get-ErrorBody $_
+            $message = "FAILED ($($loc.name) $($job.Name)): $_"
+            if ($body) {
+                $message += " Response: $body"
+            }
+            Write-Log $message
+            $failed = $true
         }
-    } catch {
-        $body = Get-ErrorBody $_
-        if ($body) {
-            Write-Log "FAILED ($($device.name)): $_ Response: $body"
-        } else {
-            Write-Log "FAILED ($($device.name)): $_"
-        }
-        $failed = $true
     }
 }
 if ($failed) {

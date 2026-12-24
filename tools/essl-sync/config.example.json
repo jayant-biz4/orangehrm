@@ -1,17 +1,29 @@
 {
-  "baseUrl": "https://hrm.example.com/web/index.php",
-  "clientId": "essl-sync",
-  "clientSecret": "CHANGE_ME",
-  "dbPath": "C:\\Program Files (x86)\\eSSL\\eTimeTrackLite\\eTimeTrackLite1.mdb",
-  "timezone": "Asia/Kolkata",
-  "overlapHours": 24,
-  "semacDevices": [
+  "orangehrm": {
+    "baseUrl": "https://hrm.example.com/web/index.php",
+    "clientId": "essl-sync",
+    "clientSecretSecret": "orangehrm-client",
+    "timezone": "Asia/Kolkata"
+  },
+  "locations": [
+    {
+      "name": "Pune",
+      "etimetracklite": {
+        "dbPath": "C:\\Program Files (x86)\\eSSL\\eTimeTrackLite\\eTimeTrackLite1.mdb",
+        "overlapHours": 24
+      }
+    },
     {
       "name": "Indore",
-      "url": "http://192.168.11.224",
-      "user": "CHANGE_ME",
-      "password": "CHANGE_ME",
-      "ignoreUserIds": []
+      "semac": [
+        {
+          "name": "Door",
+          "url": "http://192.168.11.224",
+          "user": "Biz4Sol-Semac01",
+          "passwordSecret": "indore-semac",
+          "ignoreUserIds": ["1", "2"]
+        }
+      ]
     }
   ]
 }
