@@ -285,6 +285,21 @@ the others still run; the script then exits 1. Log lines start with the location
   `-ListEmployees` read the first location with an eTimeTrackLite database, or `-Location <name>`.
 - `-BackfillPresenceFrom yyyy-MM-dd` back-fills every source (presence only, from that date).
 
+### eSSL devices read directly (`zk`, not yet confirmed on a real device)
+
+A location's `zk` list (`name`, `ip`, `port` 4370, `days` 7) reads each eSSL/ZKTeco device's attendance log
+over TCP itself, so punches no longer wait for eTimeTrackLite's downloads. Only read commands are sent:
+connect, read sizes, read the attendance log (prepare / read / free buffer), exit; nothing that writes,
+clears the log or changes settings. Comm Key must be 0. Device user numbers are mapped to employee codes
+with the location's eTimeTrackLite Employees table, as before. Each run re-sends the last `days` days.
+`"readPunches": false` under `etimetracklite` stops reading punches from the `.mdb` (its Employees table is
+still used) once the direct read is trusted.
+
+Tested on 24 Dec against a simulated device (40- and 16-byte records, whole and chunked reads). The Pune
+devices did not answer from outside the office network: 192.168.1.202 accepted TCP 4370 but sent nothing
+back (its telnet port did answer), 192.168.1.201 did not accept TCP 4370. To be confirmed with `-NoSend`
+on the office PC.
+
 ### Semac door controllers (Indore)
 
 Semac (Chiyu "BF" series) door controllers are read through their built-in web server (`semac` devices:
