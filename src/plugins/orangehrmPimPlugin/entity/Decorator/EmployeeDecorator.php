@@ -76,6 +76,14 @@ class EmployeeDecorator
     /**
      * @return string|null
      */
+    public function getMarriageAnniversary(): ?string
+    {
+        return $this->getDateTimeHelper()->formatDate($this->getEmployee()->getMarriageAnniversary());
+    }
+
+    /**
+     * @return string|null
+     */
     public function getBirthday(): ?string
     {
         $date = $this->getEmployee()->getBirthday();

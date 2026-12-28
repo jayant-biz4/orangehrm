@@ -31,11 +31,13 @@ use OrangeHRM\Leave\Dto\LeaveParameterObject;
 use OrangeHRM\Leave\Event\LeaveApply;
 use OrangeHRM\Leave\Event\LeaveEvent;
 use OrangeHRM\Leave\Exception\LeaveAllocationServiceException;
+use OrangeHRM\Leave\Traits\Service\LeavePolicyServiceTrait;
 use OrangeHRM\Leave\Traits\Service\LeaveEntitlementServiceTrait;
 use OrangeHRM\Leave\Traits\Service\LeaveRequestServiceTrait;
 
 class LeaveApplicationService extends AbstractLeaveAllocationService
 {
+    use LeavePolicyServiceTrait;
     use LeaveEntitlementServiceTrait;
     use LeaveRequestServiceTrait;
     use AuthUserTrait;
@@ -64,6 +66,11 @@ class LeaveApplicationService extends AbstractLeaveAllocationService
         if ($this->isWorkShiftLengthExceeded($leaveAssignmentData)) {
             throw LeaveAllocationServiceException::workShiftLengthExceeded();
         }
+        // Fork patch (leave policy rules), see docs/fork-leave-policy.md
+        $this->getLeavePolicyService()->validate(
+            $leaveAssignmentData,
+            $this->createLeaveObjectListForAppliedRange($leaveAssignmentData)
+        );
 
         return $this->saveLeaveRequest($leaveAssignmentData);
     }

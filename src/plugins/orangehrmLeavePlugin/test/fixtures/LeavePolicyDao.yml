@@ -1,0 +1,25 @@
+Employee:
+  - { emp_number: 1, employee_id: '0001', emp_lastname: 'One', emp_firstname: 'Employee', emp_middle_name: '' }
+  - { emp_number: 2, employee_id: '0002', emp_lastname: 'Two', emp_firstname: 'Employee', emp_middle_name: '' }
+
+LeaveType:
+  - { id: 1, name: 'Casual Leave', deleted: 0, exclude_in_reports_if_no_entitlement: 0 }
+  - { id: 2, name: 'Medical', deleted: 0, exclude_in_reports_if_no_entitlement: 0 }
+
+LeaveRequest:
+  - { id: 1, leave_type_id: 1, date_applied: '2026-11-01', emp_number: 1 }
+  - { id: 2, leave_type_id: 2, date_applied: '2026-11-01', emp_number: 1 }
+  - { id: 3, leave_type_id: 1, date_applied: '2026-11-01', emp_number: 2 }
+
+# Statuses: -1 rejected, 0 cancelled, 1 pending, 2 scheduled, 3 taken, 4 weekend, 5 holiday
+Leave:
+  - { id: 1, date: '2026-12-01', length_hours: 8, length_days: 1, status: -1, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 2, date: '2026-12-02', length_hours: 8, length_days: 1, status: 0, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 3, date: '2026-12-03', length_hours: 4, length_days: 0.5, status: 1, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 1 }
+  - { id: 4, date: '2026-12-04', length_hours: 8, length_days: 1, status: 2, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 5, date: '2026-12-05', length_hours: 0, length_days: 0, status: 4, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 6, date: '2026-12-07', length_hours: 8, length_days: 1, status: 3, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 7, date: '2026-12-08', length_hours: 0, length_days: 0, status: 5, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 8, date: '2026-12-09', length_hours: 8, length_days: 1, status: 1, leave_request_id: 2, leave_type_id: 2, emp_number: 1, duration_type: 0 }
+  - { id: 9, date: '2026-12-10', length_hours: 8, length_days: 1, status: 1, leave_request_id: 3, leave_type_id: 1, emp_number: 2, duration_type: 0 }
+  - { id: 10, date: '2027-01-04', length_hours: 8, length_days: 1, status: 1, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }

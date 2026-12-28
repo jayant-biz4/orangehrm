@@ -20,7 +20,9 @@
 namespace OrangeHRM\Tests\Leave\Api;
 
 use OrangeHRM\Framework\Services;
+use OrangeHRM\Leave\Service\LeavePolicyService;
 use OrangeHRM\Leave\Api\MyLeaveRequestAPI;
+use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Tests\Util\EndpointIntegrationTestCase;
 use OrangeHRM\Tests\Util\Integration\TestCaseParams;
 
@@ -118,5 +120,20 @@ class MyLeaveRequestAPITest extends EndpointIntegrationTestCase
     public function dataProviderForTestGetOne(): array
     {
         return $this->getTestCases('MyLeaveRequestAPITestCases.yaml', 'GetOne');
+    }
+
+    /**
+     * Fork patch (leave policy rules): Medical (6) is the casual leave type
+     */
+    public static function enableCasualLeaveRulesPreHook(): void
+    {
+        $connection = Doctrine::getEntityManager()->getConnection();
+        foreach ([
+            LeavePolicyService::KEY_CASUAL_LEAVE_TYPE_ID => '6',
+            LeavePolicyService::KEY_CASUAL_MAX_DAYS_PER_MONTH => '2',
+            LeavePolicyService::KEY_CASUAL_MAX_CONSECUTIVE_DAYS => '2',
+        ] as $name => $value) {
+            $connection->insert('hs_hr_config', ['name' => $name, 'value' => $value]);
+        }
     }
 }

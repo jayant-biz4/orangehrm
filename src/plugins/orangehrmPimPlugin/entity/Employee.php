@@ -176,6 +176,15 @@ class Employee
     private ?DateTime $drivingLicenseExpiredDate = null;
 
     /**
+     * Fork patch (leave policy), see docs/fork-leave-policy.md
+     *
+     * @var DateTime|null
+     *
+     * @ORM\Column(name="emp_marriage_anniversary", type="date", nullable=true)
+     */
+    private ?DateTime $marriageAnniversary = null;
+
+    /**
      * @var string|null
      *
      * @ORM\Column(name="emp_military_service", type="string", length=100, nullable=true)
@@ -845,6 +854,22 @@ class Employee
     public function setDrivingLicenseExpiredDate(?DateTime $drivingLicenseExpiredDate): void
     {
         $this->drivingLicenseExpiredDate = $drivingLicenseExpiredDate;
+    }
+
+    /**
+     * @return DateTime|null
+     */
+    public function getMarriageAnniversary(): ?DateTime
+    {
+        return $this->marriageAnniversary;
+    }
+
+    /**
+     * @param DateTime|null $marriageAnniversary
+     */
+    public function setMarriageAnniversary(?DateTime $marriageAnniversary): void
+    {
+        $this->marriageAnniversary = $marriageAnniversary;
     }
 
     /**

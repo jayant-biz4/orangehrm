@@ -47,7 +47,7 @@ class LeavePolicySchemaCommand extends Command
     protected function configure(): void
     {
         $this->setDescription(
-            'Add the optional holidays table, screens, menu and lang strings if missing'
+            'Add the optional holidays table, marriage anniversary field, leave policy settings, screens, menu and lang strings if missing'
         );
     }
 

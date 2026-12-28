@@ -20,6 +20,7 @@ Entities:
           - { field: "otherId", class: 'FormatWithEmptyString' }
           - { field: "drivingLicenseNo", class: 'FormatWithEmptyString' }
           - { field: "drivingLicenseExpiredDate", class: 'FormatWithNull' }
+          - { field: "marriageAnniversary", class: 'FormatWithNull' }
           - { field: "militaryService", class: 'FormatWithEmptyString' }
           - { field: "empStatus", class: 'FormatWithNull' }
           - { field: "jobTitle", class: 'FormatWithNull' }
