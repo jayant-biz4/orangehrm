@@ -22,6 +22,10 @@ import HometownDetail from '../HometownDetail.vue';
 
 const mockGetAll = jest.fn();
 const mockUpdate = jest.fn();
+const mockCreate = jest.fn();
+const mockDeleteAll = jest.fn();
+const mockConfirm = jest.fn();
+const mockDeleteConfirm = jest.fn();
 
 jest.mock('@ohrm/oxd', () => ({
   OxdDialog: {template: '<div class="dialog"><slot /></div>'},
@@ -44,6 +48,12 @@ jest.mock('@/core/util/services/api.service', () => ({
     }
     update(id: number, data: object) {
       return mockUpdate(this.path, id, data);
+    }
+    create(data: object) {
+      return mockCreate(this.path, data);
+    }
+    deleteAll(data: object) {
+      return mockDeleteAll(this.path, data);
     }
   },
 }));
@@ -92,8 +102,32 @@ const mountDetail = async (props: object) => {
       ...props,
     },
     global: {
-      mocks: {$t, $toast: {updateSuccess: jest.fn()}},
+      mocks: {
+        $t,
+        $toast: {
+          updateSuccess: jest.fn(),
+          saveSuccess: jest.fn(),
+          deleteSuccess: jest.fn(),
+        },
+      },
       stubs: {
+        'confirmation-dialog': {
+          template: '<div />',
+          methods: {showDialog: () => mockConfirm()},
+        },
+        'delete-confirmation': {
+          template: '<div />',
+          methods: {showDialog: () => mockDeleteConfirm()},
+        },
+        'hometown-files': {
+          props: ['modelValue'],
+          emits: ['update:modelValue'],
+          template: '<div class="files-stub" />',
+        },
+        'oxd-icon-button': {
+          emits: ['click'],
+          template: '<button class="icon" @click="$emit(\'click\')" />',
+        },
         'oxd-text': {
           props: ['tag'],
           template: '<component :is="tag || \'div\'"><slot /></component>',
@@ -137,6 +171,14 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
     Object.assign(window, {appGlobal: {baseUrl: '', publicPath: ''}});
     mockGetAll.mockReset();
     mockUpdate.mockReset();
+    mockCreate.mockReset();
+    mockDeleteAll.mockReset();
+    mockConfirm.mockReset();
+    mockDeleteConfirm.mockReset();
+    mockConfirm.mockResolvedValue('ok');
+    mockDeleteConfirm.mockResolvedValue('ok');
+    mockCreate.mockResolvedValue({data: {data: {}}});
+    mockDeleteAll.mockResolvedValue({data: {data: []}});
     mockUpdate.mockResolvedValue({data: {data: {}}});
     mockGetAll.mockImplementation((path: string) => {
       if (path === '/api/v2/wfo/hometown-preview') {
@@ -151,7 +193,10 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
           },
         });
       }
-      if (path === '/api/v2/wfo/hometown-requests/1/attachments') {
+      if (
+        path === '/api/v2/wfo/hometown-requests/1/attachments' ||
+        path === '/api/v2/wfo/my/hometown-requests/1/attachments'
+      ) {
         return Promise.resolve({data: {data: [{id: 7, fileName: 'a.pdf'}]}});
       }
       return Promise.resolve({data: {data: []}});
@@ -301,6 +346,89 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
       1,
       {action: 'CANCEL', reason: null},
     );
+  });
+
+  test('HR Cancel asks first and does nothing when declined', async () => {
+    const wrapper = await mountDetail({
+      isHr: true,
+      request: request({status: 'APPROVED'}),
+    });
+    mockConfirm.mockResolvedValue('cancel');
+    await wrapper.find('.wfo-hometown-cancel').trigger('click');
+    await flushPromises();
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    mockConfirm.mockResolvedValue('ok');
+    await wrapper.find('.wfo-hometown-cancel').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+      {action: 'CANCEL', reason: null},
+    );
+  });
+
+  test.each([
+    ['the employee on a pending request', {mine: true}, true],
+    [
+      'the employee on an approved request',
+      {mine: true, request: request({status: 'APPROVED'})},
+      false,
+    ],
+    ['a viewer', {isViewer: true}, false],
+    ['a supervisor', {}, false],
+    ['HR on a pending request', {isHr: true}, true],
+    [
+      'HR on an approved request',
+      {isHr: true, request: request({status: 'APPROVED'})},
+      true,
+    ],
+    [
+      'HR on a cancelled request',
+      {isHr: true, request: request({status: 'CANCELLED'})},
+      false,
+    ],
+    ['HR on their own request', {isHr: true, authEmpNumber: 3}, false],
+  ])('document controls: %s', async (_, props, shown) => {
+    const wrapper = await mountDetail(props);
+    expect(wrapper.find('.wfo-delete-uploaded').exists()).toBe(shown);
+    expect(wrapper.find('.files-stub').exists()).toBe(shown);
+  });
+
+  test('removing a document asks, deletes and reloads the list', async () => {
+    const wrapper = await mountDetail({mine: true});
+    mockDeleteConfirm.mockResolvedValue('cancel');
+    await wrapper.find('.wfo-delete-uploaded').trigger('click');
+    await flushPromises();
+    expect(mockDeleteAll).not.toHaveBeenCalled();
+
+    mockDeleteConfirm.mockResolvedValue('ok');
+    mockGetAll.mockClear();
+    await wrapper.find('.wfo-delete-uploaded').trigger('click');
+    await flushPromises();
+    expect(mockDeleteAll).toHaveBeenCalledWith(
+      '/api/v2/wfo/my/hometown-requests/1/attachments',
+      {ids: [7]},
+    );
+    expect(mockGetAll).toHaveBeenCalledWith(
+      '/api/v2/wfo/my/hometown-requests/1/attachments',
+      undefined,
+    );
+  });
+
+  test('adding documents uploads them to the right API', async () => {
+    const wrapper = await mountDetail({isHr: true});
+    wrapper
+      .findComponent({name: 'WfoHometownDetail'})
+      .vm.$data.newFiles.push({name: 'b.pdf'});
+    await flushPromises();
+    await wrapper.find('.wfo-hometown-add-files').trigger('click');
+    await flushPromises();
+    expect(mockCreate).toHaveBeenCalledWith(
+      '/api/v2/wfo/hometown-requests/1/attachments',
+      {attachment: {name: 'b.pdf'}},
+    );
+    expect(wrapper.find('.wfo-hometown-add-files').exists()).toBe(false);
   });
 
   test('end early needs a date', async () => {

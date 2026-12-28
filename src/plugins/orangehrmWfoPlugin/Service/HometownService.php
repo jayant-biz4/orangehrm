@@ -220,7 +220,8 @@ class HometownService
             $request,
             $this->getAuthUser()->getEmpNumber(),
             $effects['cancelled'],
-            $effects['released']
+            $effects['released'],
+            $request->getDecisionComment()
         );
         return $request;
     }
@@ -303,7 +304,8 @@ class HometownService
             $request,
             $this->getAuthUser()->getEmpNumber(),
             $effects['cancelled'],
-            $effects['released']
+            $effects['released'],
+            $request->getDecisionComment()
         );
         return $request;
     }
@@ -345,7 +347,7 @@ class HometownService
             $this->writeHistory($request, WfoHistory::ACTION_UPDATE, $old);
         });
         $this->evaluateAfterWrite([$empNumber]);
-        $this->getWfoMailer()->queueHometownDecided($request, $this->getAuthUser()->getEmpNumber());
+        $this->getWfoMailer()->queueHometownDecided($request, $this->getAuthUser()->getEmpNumber(), [], [], $comment);
         return $request;
     }
 
@@ -393,7 +395,7 @@ class HometownService
             $this->evaluateAfterWrite([$empNumber]);
         }
         if ($byHr) {
-            $this->getWfoMailer()->queueHometownDecided($request, $this->getAuthUser()->getEmpNumber());
+            $this->getWfoMailer()->queueHometownDecided($request, $this->getAuthUser()->getEmpNumber(), [], [], $reason);
         }
         return $request;
     }

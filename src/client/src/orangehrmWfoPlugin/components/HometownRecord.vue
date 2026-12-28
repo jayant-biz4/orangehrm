@@ -254,7 +254,8 @@ export default {
       }
     },
     onClose() {
-      this.$emit('close');
+      // A period recorded but not fully uploaded stays: the list reloads
+      this.$emit(this.saved ? 'saved' : 'close');
     },
   },
 };

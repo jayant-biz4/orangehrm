@@ -144,6 +144,7 @@
       :is-hr="isHr"
       :is-viewer="isViewer"
       :auth-emp-number="authEmpNumber"
+      :max-file-size="maxFileSize"
       @close="selected = null"
       @saved="onSaved"
     />

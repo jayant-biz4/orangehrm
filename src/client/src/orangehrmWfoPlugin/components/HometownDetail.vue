@@ -90,7 +90,7 @@
         <oxd-text v-else-if="!attachments.length" class="wfo-attachments-none">
           {{ $t('wfo.none') }}
         </oxd-text>
-        <template v-for="file in attachments" :key="file.id">
+        <div v-for="file in attachments" :key="file.id" class="wfo-file">
           <a
             v-if="canOpenFiles"
             :href="attachmentUrl(file.id)"
@@ -103,6 +103,26 @@
           <oxd-text v-else class="wfo-attachment-name">
             {{ file.fileName }}
           </oxd-text>
+          <oxd-icon-button
+            v-if="canEditFiles"
+            name="trash"
+            class="wfo-delete-uploaded"
+            @click="onDeleteFile(file)"
+          />
+        </div>
+        <template v-if="canEditFiles">
+          <hometown-files
+            v-model="newFiles"
+            :max-file-size="maxFileSize"
+            :error="errors.attachment"
+          />
+          <oxd-button
+            v-if="newFiles.length"
+            class="wfo-hometown-add-files"
+            display-type="secondary"
+            :label="$t('general.add')"
+            @click="onAddFiles"
+          />
         </template>
       </div>
     </div>
@@ -211,6 +231,14 @@
         @click="onClose"
       />
     </oxd-form-actions>
+    <confirmation-dialog
+      ref="cancelDialog"
+      :title="$t('general.are_you_sure')"
+      :subtitle="$t('wfo.cancel_hometown_confirmation')"
+      :cancel-label="$t('general.no_cancel')"
+      :confirm-label="$t('wfo.yes_cancel_application')"
+    />
+    <delete-confirmation ref="deleteDialog" />
   </oxd-dialog>
 </template>
 
@@ -218,6 +246,10 @@
 import {OxdDialog} from '@ohrm/oxd';
 import {APIService} from '@/core/util/services/api.service';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
+import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
+import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
+import HometownFiles from '@/orangehrmWfoPlugin/components/HometownFiles';
+import {uploadHometownFiles} from '@/orangehrmWfoPlugin/util/hometown';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 import WfoHistoryPanel from '@/orangehrmWfoPlugin/components/WfoHistoryPanel';
 import {
@@ -241,6 +273,9 @@ export default {
   name: 'WfoHometownDetail',
   components: {
     'oxd-dialog': OxdDialog,
+    'confirmation-dialog': ConfirmationDialog,
+    'delete-confirmation': DeleteConfirmationDialog,
+    'hometown-files': HometownFiles,
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'wfo-history-panel': WfoHistoryPanel,
   },
@@ -267,6 +302,11 @@ export default {
       type: Boolean,
       default: false,
     },
+    // Bytes per document (wfo.attachment_max_mb); null: the API checks it
+    maxFileSize: {
+      type: Number,
+      default: null,
+    },
   },
   emits: ['close', 'saved'],
 
@@ -282,6 +322,7 @@ export default {
       isLoading: false,
       attachments: [],
       attachmentsFailed: false,
+      newFiles: [],
       approveFrom: this.request.fromDate,
       approveTo: this.request.toDate,
       consulted: (this.request.consulted ?? []).map((item) => ({
@@ -323,6 +364,18 @@ export default {
     },
     canEnd() {
       return this.canAct && this.request.status === 'APPROVED';
+    },
+    // The employee while pending; HR (not on their own request) while pending or approved
+    canEditFiles() {
+      if (this.mine) return this.request.status === 'PENDING';
+      return (
+        this.canAct && ['PENDING', 'APPROVED'].includes(this.request.status)
+      );
+    },
+    attachmentsPath() {
+      return `${this.mine ? MY_REQUESTS_PATH : REQUESTS_PATH}/${
+        this.request.id
+      }/attachments`;
     },
     canOpenFiles() {
       return this.mine || this.isHr || this.isViewer;
@@ -367,25 +420,56 @@ export default {
   },
 
   created() {
-    new APIService(
-      window.appGlobal.baseUrl,
-      `${this.mine ? MY_REQUESTS_PATH : REQUESTS_PATH}/${
-        this.request.id
-      }/attachments`,
-    )
-      .getAll()
-      .then(({data}) => {
-        this.attachments = data.data;
-      })
-      .catch(() => {
-        // The API service shows the error toast
-        this.attachments = [];
-        this.attachmentsFailed = true;
-      });
+    this.loadAttachments();
     this.loadPreview();
   },
 
   methods: {
+    loadAttachments() {
+      return new APIService(window.appGlobal.baseUrl, this.attachmentsPath)
+        .getAll()
+        .then(({data}) => {
+          this.attachments = data.data;
+          this.attachmentsFailed = false;
+        })
+        .catch(() => {
+          // The API service shows the error toast
+          this.attachments = [];
+          this.attachmentsFailed = true;
+        });
+    },
+    onDeleteFile(file) {
+      this.$refs.deleteDialog.showDialog().then((confirmation) => {
+        if (confirmation !== 'ok') return;
+        new APIService(window.appGlobal.baseUrl, this.attachmentsPath)
+          .deleteAll({ids: [file.id]})
+          .then(() => {
+            this.$toast.deleteSuccess();
+            return this.loadAttachments();
+          })
+          .catch(() => {
+            // The API service shows the error toast
+          });
+      });
+    },
+    async onAddFiles() {
+      this.isLoading = true;
+      this.errors = {};
+      try {
+        await uploadHometownFiles(this.attachmentsPath, this.newFiles);
+        this.$toast.saveSuccess();
+      } catch (error) {
+        // Other statuses are toasted by the API service
+        if (getErrorStatus(error) === 422) {
+          this.errors = {
+            attachment: getErrorMessage(error) ?? this.$t('general.invalid'),
+          };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+      await this.loadAttachments();
+    },
     loadPreview() {
       const fromDate = this.approveFrom;
       const toDate = this.approveTo;
@@ -448,7 +532,9 @@ export default {
         comment: this.comment.trim() || null,
       });
     },
-    onCancel() {
+    async onCancel() {
+      const confirmation = await this.$refs.cancelDialog.showDialog();
+      if (confirmation !== 'ok') return;
       this.save({action: 'CANCEL', reason: this.comment.trim() || null});
     },
     save(body) {

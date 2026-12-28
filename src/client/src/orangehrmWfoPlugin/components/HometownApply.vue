@@ -109,7 +109,7 @@
           type="button"
           display-type="ghost"
           :label="$t('general.cancel')"
-          @click="$emit('close')"
+          @click="onClose"
         />
         <oxd-button
           class="orangehrm-left-space wfo-hometown-submit"
@@ -202,6 +202,10 @@ export default {
   },
 
   methods: {
+    // A request created but not fully uploaded stays: the list reloads
+    onClose() {
+      this.$emit(this.saved ? 'saved' : 'close');
+    },
     loadPreview() {
       const {fromDate, toDate} = this.form;
       if (!fromDate || !toDate || toDate < fromDate) {

@@ -876,7 +876,7 @@ decision maker: there is no manager approval step.
 | Who | Sees | Can do |
 |---|---|---|
 | Employee | own requests (`/my` endpoints; the "consulted" list is never returned) | apply (setting `link`), cancel a pending request, cancel an approved one before it starts, add/remove documents while pending |
-| WFO HR | all | record a period (approved at once), approve (optionally shorter dates), reject (comment required), end an approved period early, cancel an approved period. No Cancel on a pending request: Reject is the HR path |
+| WFO HR | all | record a period (approved at once), approve (optionally shorter dates), reject (comment required), end an approved period early, cancel an approved period (asks to confirm). The screen offers Reject, not Cancel, on a pending request; the API itself accepts `CANCEL` from HR on a pending one |
 | WFO Viewer (incl. DMs, CXOs) | all, documents included | read only |
 | Supervisor | requests of employees who report **directly** to them (any reporting method), file names only | read only |
 
@@ -948,3 +948,11 @@ up an earlier miss. Pending requests never excuse days.
 
 The GDPR access export includes `WfoHometownRequest` rows (`gdpr_access_employee_strategy.yml`), and the purge
 strategy destroys them (`gdpr_purge_employee_strategy.yaml`).
+
+Documents can be added and removed from the request dialog: by the employee while the request is pending, by
+WFO HR (not on their own request) while it is pending or approved. Mails for end early and cancel carry only the
+comment given for that action, not the earlier approval comment.
+
+**Deploy:** code, then `orangehrm:wfo:schema` (creates the table, data groups, emails and lang strings), then
+`cache:clear`. The frontend build is committed. Menus refresh at the next login (supervisors get the new Requests
+menu item).

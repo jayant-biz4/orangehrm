@@ -76,6 +76,7 @@
       v-if="viewing"
       :request="viewing"
       mine
+      :max-file-size="maxFileSize"
       @close="viewing = null"
     />
   </section>
@@ -98,6 +99,13 @@ export default {
   components: {
     'confirmation-dialog': ConfirmationDialog,
     'hometown-detail': HometownDetail,
+  },
+  props: {
+    // Bytes per home-town document (wfo.attachment_max_mb)
+    maxFileSize: {
+      type: Number,
+      default: null,
+    },
   },
 
   setup() {

@@ -77,7 +77,7 @@
         @close="applying = false"
         @saved="onHometownSaved"
       />
-      <my-hometown-requests ref="hometownList" />
+      <my-hometown-requests ref="hometownList" :max-file-size="maxFileSize" />
     </template>
   </div>
 </template>

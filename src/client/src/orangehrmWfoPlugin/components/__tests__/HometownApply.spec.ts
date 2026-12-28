@@ -191,4 +191,32 @@ describe('orangehrmWfoPlugin/components/HometownApply.vue', () => {
     );
     expect(wrapper.emitted('saved')).toBeTruthy();
   });
+
+  test('closing after the request was created but an upload failed reloads the list', async () => {
+    mockCreate.mockImplementation((path: string) =>
+      path === '/api/v2/wfo/my/hometown-requests'
+        ? Promise.resolve({data: {data: {id: 5}}})
+        : Promise.reject(new Error('upload failed')),
+    );
+    const wrapper = await mountForm();
+    await setRange(wrapper, '2027-02-01', '2027-03-15');
+    field(wrapper, 'Home Town').vm.$emit('update:modelValue', 'Nagpur');
+    field(wrapper, 'Reason').vm.$emit('update:modelValue', 'Surgery');
+    wrapper.vm.files.push({name: 'a.pdf'});
+    await flushPromises();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.emitted('saved')).toBeFalsy();
+
+    await wrapper.findAll('button')[0].trigger('click');
+    expect(wrapper.emitted('saved')).toBeTruthy();
+    expect(wrapper.emitted('close')).toBeFalsy();
+  });
+
+  test('closing before anything was saved just closes', async () => {
+    const wrapper = await mountForm();
+    await wrapper.findAll('button')[0].trigger('click');
+    expect(wrapper.emitted('close')).toBeTruthy();
+    expect(wrapper.emitted('saved')).toBeFalsy();
+  });
 });

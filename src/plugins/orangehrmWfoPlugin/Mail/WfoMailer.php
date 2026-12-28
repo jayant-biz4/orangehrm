@@ -135,19 +135,21 @@ class WfoMailer
      * approval lists the exceptions it cancelled and the make-up dates it released (one email)
      * @param string[] $cancelledDates Y-m-d
      * @param string[] $releasedDates Y-m-d
+     * @param string|null $comment of this action only (the stored decision comment may be an older one)
      */
     public function queueHometownDecided(
         WfoHometownRequest $request,
         ?int $performerEmpNumber,
         array $cancelledDates = [],
-        array $releasedDates = []
+        array $releasedDates = [],
+        ?string $comment = null
     ): bool {
         return $this->queue(self::HOMETOWN_DECIDED, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
             $request->getEmployee(),
             $request->getFromDate(),
             $this->findEmployee($performerEmpNumber),
             $this->getHometownDetails($request) + [
-                'comment' => $request->getDecisionComment(),
+                'comment' => $comment,
                 'cancelledDates' => $cancelledDates,
                 'releasedDates' => $releasedDates,
             ]

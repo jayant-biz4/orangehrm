@@ -494,6 +494,35 @@ class HometownServiceTest extends KernelTestCase
         $this->assertSame(2, $this->historyCount(HometownService::HISTORY_ENTITY, $request->getId()));
     }
 
+    public function testEndEarlyAndCancelMailsDoNotRepeatTheApprovalComment(): void
+    {
+        $this->configureMail();
+        $pending = $this->apply('2027-01-11', '2027-01-15');
+        $this->actAs(self::HR);
+        $service = new HometownService();
+        $request = $service->decide(
+            $pending->getId(),
+            WfoHometownRequest::STATUS_APPROVED,
+            'Old approval note',
+            null,
+            null,
+            null
+        );
+        $this->clearQueue();
+
+        $service->endEarly($request->getId(), '2027-01-13', null);
+        $mails = WfoExceptionMailTest::queued($this);
+        $this->assertCount(1, $mails);
+        $this->assertStringNotContainsString('Old approval note', $mails[0]['body']);
+
+        $this->clearQueue();
+        $service->cancel($request->getId(), 'Wrong dates', true);
+        $mails = WfoExceptionMailTest::queued($this);
+        $this->assertCount(1, $mails);
+        $this->assertStringNotContainsString('Old approval note', $mails[0]['body']);
+        $this->assertStringContainsString('Wrong dates', $mails[0]['body']);
+    }
+
     public function testEmployeeCancelApprovedOnlyBeforeStart(): void
     {
         $pending = $this->apply('2027-01-25', '2027-01-29');
