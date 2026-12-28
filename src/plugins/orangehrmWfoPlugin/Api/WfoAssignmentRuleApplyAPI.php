@@ -49,7 +49,7 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *     path="/api/v2/wfo/assignment-rule-preview",
      *     tags={"WFO/Assignments"},
      *     summary="What applying the assignment rules from a date would change",
-     *     description="Compares each current employee's assignment in force on effectiveFrom with what the rules (then the default policy) give. Lists only the employees who would change, by name. Employees the rules give nothing are left as they are. Your own record, employees with an assignment after effectiveFrom, rules with an inactive policy and employees whose new assignment can't start on effectiveFrom (as for one assignment: the first day of a period; a first assignment also on the joined or go-live date; Exempt must not split the current policy's period) are skipped, with the reason. A policy is {id, name}; Exempt has a null id and name. currentPolicy is null without an assignment; rule is {id, sortOrder}, null for the default policy. 422 only for a missing or malformed effectiveFrom.",
+     *     description="Compares each current employee's assignment in force on effectiveFrom with what the rules (then the default policy) give. Lists only the employees who would change, by name. Employees the rules give nothing are left as they are. Your own record, employees with an assignment after effectiveFrom, rules with an inactive policy and employees whose new assignment can't start on its date (effectiveFrom, moved to the policy's first version when that is later; as for one assignment: the first day of a period; a first assignment also on the joined or go-live date; Exempt must not split the current policy's period) are skipped, with the reason. A policy is {id, name}; Exempt has a null id and name. currentPolicy is null without an assignment; rule is {id, sortOrder}, null for the default policy. 422 only for a missing or malformed effectiveFrom.",
      *     operationId="preview-wfo-assignment-rules",
      *     @OA\Parameter(name="effectiveFrom", in="query", required=true, @OA\Schema(type="string", format="date")),
      *     @OA\Response(
@@ -79,7 +79,8 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *                         @OA\Property(property="jobTitle", type="string", nullable=true),
      *                         @OA\Property(property="currentPolicy", type="object", nullable=true),
      *                         @OA\Property(property="newPolicy", type="object"),
-     *                         @OA\Property(property="rule", type="object", nullable=true)
+     *                         @OA\Property(property="rule", type="object", nullable=true),
+     *                         @OA\Property(property="effectiveFrom", type="string", format="date", description="When this employee's new assignment starts: effectiveFrom, or the policy's first version if later")
      *                     )
      *                 ),
      *                 @OA\Property(
@@ -93,7 +94,8 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
      *                         @OA\Property(property="jobTitle", type="string", nullable=true),
      *                         @OA\Property(property="currentPolicy", type="object", nullable=true),
      *                         @OA\Property(property="newPolicy", type="object", nullable=true),
-     *                         @OA\Property(property="rule", type="object", nullable=true)
+     *                         @OA\Property(property="rule", type="object", nullable=true),
+     *                         @OA\Property(property="effectiveFrom", type="string", format="date")
      *                     )
      *                 ),
      *                 @OA\Property(

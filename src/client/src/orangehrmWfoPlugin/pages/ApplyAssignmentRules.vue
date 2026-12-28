@@ -38,13 +38,28 @@
             </oxd-grid-item>
           </oxd-grid>
         </oxd-form-row>
+        <!-- All actions above the list, which can be long -->
         <oxd-form-actions>
           <required-text />
           <oxd-button
+            type="button"
+            display-type="ghost"
+            :label="$t('general.cancel')"
+            @click="onCancel"
+          />
+          <oxd-button
             class="orangehrm-left-space"
-            display-type="secondary"
+            :display-type="preview ? 'ghost' : 'secondary'"
             :label="$t('general.preview')"
             type="submit"
+          />
+          <oxd-button
+            v-if="preview && counts.changing > 0"
+            class="orangehrm-left-space"
+            display-type="secondary"
+            type="button"
+            :label="assignLabel"
+            @click="onAssign"
           />
         </oxd-form-actions>
       </oxd-form>
@@ -79,23 +94,6 @@
           {{ $t('wfo.apply_rules_note') }}
         </oxd-text>
       </template>
-      <oxd-divider />
-      <oxd-form-actions>
-        <oxd-button
-          type="button"
-          display-type="ghost"
-          :label="$t('general.cancel')"
-          @click="onCancel"
-        />
-        <oxd-button
-          v-if="preview && counts.changing > 0"
-          class="orangehrm-left-space"
-          display-type="secondary"
-          type="button"
-          :label="assignLabel"
-          @click="onAssign"
-        />
-      </oxd-form-actions>
     </div>
   </div>
 </template>
@@ -105,6 +103,7 @@ import {APIService} from '@/core/util/services/api.service';
 import {navigate} from '@/core/util/helper/navigation';
 import {required, validDateFormat} from '@/core/util/validation/rules';
 import useDateFormat from '@/core/util/composable/useDateFormat';
+import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 
 const BULK_ASSIGNMENTS_URL = '/wfo/viewBulkAssignments';
@@ -128,7 +127,8 @@ export default {
     );
     runHttp.setIgnorePath('/wfo/assignment-rule-runs');
     const {handleError} = useWfoError();
-    return {previewHttp, runHttp, userDateFormat, handleError};
+    const {formatApiDate} = useWfoDate();
+    return {previewHttp, runHttp, userDateFormat, handleError, formatApiDate};
   },
 
   data() {
@@ -156,6 +156,7 @@ export default {
         },
         {name: 'now', title: this.$t('wfo.now'), style: {flex: 1}},
         {name: 'willBe', title: this.$t('wfo.will_be'), style: {flex: 1}},
+        {name: 'starts', title: this.$t('wfo.starts'), style: {flex: 1}},
         {name: 'because', title: this.$t('wfo.because_of'), style: {flex: 1}},
       ],
       unchangedHeaders: [
@@ -216,6 +217,8 @@ export default {
           ? this.policyName(item.currentPolicy)
           : this.$t('wfo.reason_no_policy'),
         willBe: this.policyName(item.newPolicy),
+        // The chosen date, or the policy's first version when that is later
+        starts: item.effectiveFrom ? this.formatDate(item.effectiveFrom) : '',
         because: item.rule
           ? this.$t('wfo.rule_n', {n: item.rule.sortOrder})
           : this.$t('wfo.everyone_else'),
@@ -286,6 +289,9 @@ export default {
   },
 
   methods: {
+    formatDate(date) {
+      return this.formatApiDate(date);
+    },
     policyName(policy) {
       return policy.id === null ? this.$t('wfo.exempt') : policy.name;
     },

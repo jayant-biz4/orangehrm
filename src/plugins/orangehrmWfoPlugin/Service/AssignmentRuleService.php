@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use DateTime;
 use DateTimeInterface;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
@@ -211,7 +212,17 @@ class AssignmentRuleService
         $assignments = $dao->getCurrentAssignments();
         $default = $this->getPolicyService()->getDefaultPolicy();
         $ownEmpNumber = $this->getAuthUser()->getEmpNumber();
-        $checkEffectiveFrom = $this->getAssignmentService()->getEffectiveFromCheck($from);
+        // One check per start date: an employee starts on the policy's first version when that is later
+        $checks = [];
+        $firstVersions = [];
+        $firstVersionOf = function (int $policyId) use (&$firstVersions): ?string {
+            if (!array_key_exists($policyId, $firstVersions)) {
+                $versions = $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersions($policyId);
+                $first = end($versions);
+                $firstVersions[$policyId] = $first === false ? null : $first->getEffectiveFrom()->format('Y-m-d');
+            }
+            return $firstVersions[$policyId];
+        };
 
         $employees = [];
         $skipped = [];
@@ -240,19 +251,25 @@ class AssignmentRuleService
                         : ['id' => $current['policyId'], 'name' => $current['policyName']],
                     'newPolicy' => null,
                     'rule' => null,
+                    'effectiveFrom' => $date,
                 ];
                 continue;
             }
             $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
             $policyId = $policy === null ? null : $policy->getId();
+            $start = $date;
+            $firstVersion = $policyId === null ? null : $firstVersionOf($policyId);
+            if ($firstVersion !== null && $firstVersion > $start) {
+                $start = $firstVersion;
+            }
             $previous = null;
             $current = null;
             $later = null;
             foreach ($assignments[$empNumber] ?? [] as $assignment) {
-                if ($assignment['date'] < $date) {
+                if ($assignment['date'] < $start) {
                     $previous = $assignment;
                 }
-                if ($assignment['date'] <= $date) {
+                if ($assignment['date'] <= $start) {
                     $current = $assignment;
                 } elseif ($later === null) {
                     $later = $assignment;
@@ -264,6 +281,7 @@ class AssignmentRuleService
                     : ['id' => $current['policyId'], 'name' => $current['policyName']],
                 'newPolicy' => ['id' => $policyId, 'name' => $policy === null ? null : $policy->getName()],
                 'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
+                'effectiveFrom' => $start,
             ];
             if ($current !== null && $current['policyId'] === $policyId) {
                 $unchanged[] = $row;
@@ -279,7 +297,8 @@ class AssignmentRuleService
                 $reason = AssignmentService::INACTIVE_POLICY_MESSAGE;
             } else {
                 // The assignment starting on the date, if any, is replaced: the one before it is what's left
-                $reason = $checkEffectiveFrom(
+                $checks[$start] ??= $this->getAssignmentService()->getEffectiveFromCheck(new DateTime($start));
+                $reason = $checks[$start](
                     $policyId,
                     $previous === null ? null : $previous['policyId'],
                     $previous === null,
@@ -320,6 +339,7 @@ class AssignmentRuleService
             $choices[$employee['empNumber']] = [
                 'policyId' => $employee['newPolicy']['id'],
                 'ruleId' => $employee['rule'] === null ? null : $employee['rule']['id'],
+                'effectiveFrom' => new DateTime($employee['effectiveFrom']),
             ];
         }
         return $this->getAssignmentService()->assignByRules($choices, $from, $preview['skipped']);

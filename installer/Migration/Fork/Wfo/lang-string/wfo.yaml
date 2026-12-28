@@ -1143,3 +1143,21 @@ langStrings:
   -
     value: 'No rule matches (no default set)'
     unitId: rules_give_nothing
+  -
+    value: 'Starts'
+    unitId: starts
+  -
+    value: 'Apply the rules now?'
+    unitId: apply_rules_now_title
+  -
+    value: 'The rule is saved, but it changes nobody until the rules are applied. Preview and apply them now?'
+    unitId: apply_rules_now_question
+  -
+    value: 'Not now'
+    unitId: apply_rules_not_now
+  -
+    value: 'Yes, preview'
+    unitId: apply_rules_now
+  -
+    value: 'You can apply the rules later from Bulk Assignments > Apply rules.'
+    unitId: apply_rules_later

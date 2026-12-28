@@ -167,10 +167,20 @@
       @saved="onSaved"
     />
     <delete-confirmation ref="deleteDialog"></delete-confirmation>
+    <confirmation-dialog
+      ref="applyDialog"
+      :title="$t('wfo.apply_rules_now_title')"
+      :subtitle="$t('wfo.apply_rules_now_question')"
+      :cancel-label="$t('wfo.apply_rules_not_now')"
+      :confirm-label="$t('wfo.apply_rules_now')"
+      confirm-button-type="secondary"
+    ></confirmation-dialog>
   </div>
 </template>
 
 <script>
+import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
+import {navigate} from '@/core/util/helper/navigation';
 import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
 import {APIService} from '@/core/util/services/api.service';
 import AssignmentRuleDialog from '@/orangehrmWfoPlugin/components/AssignmentRuleDialog';
@@ -189,6 +199,7 @@ export default {
   components: {
     'assignment-rule-dialog': AssignmentRuleDialog,
     'delete-confirmation': DeleteConfirmationDialog,
+    'confirmation-dialog': ConfirmationDialog,
   },
   props: {
     // {id, label} of the active policies
@@ -423,9 +434,20 @@ export default {
     onClickEdit(index) {
       this.dialog = {rule: this.rules[index]};
     },
+    // A saved rule changes nobody until the rules are applied: offer to do it now
     onSaved() {
       this.dialog = null;
       this.loadRules();
+      this.$refs.applyDialog.showDialog().then((confirmation) => {
+        if (confirmation === 'ok') {
+          navigate('/wfo/applyAssignmentRules');
+        } else {
+          this.$toast.info({
+            title: this.$t('general.info'),
+            message: this.$t('wfo.apply_rules_later'),
+          });
+        }
+      });
     },
     onClickDelete(row) {
       this.$refs.deleteDialog.showDialog().then((confirmation) => {

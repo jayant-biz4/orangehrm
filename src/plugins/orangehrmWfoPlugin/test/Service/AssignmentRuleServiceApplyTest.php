@@ -82,8 +82,15 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
         $this->getEntityManager()->clear();
     }
 
-    private function row(int $empNumber, string $employeeId, string $name, ?array $current, array $new, ?array $rule): array
-    {
+    private function row(
+        int $empNumber,
+        string $employeeId,
+        string $name,
+        ?array $current,
+        array $new,
+        ?array $rule,
+        string $effectiveFrom = '2026-12-21'
+    ): array {
         return [
             'empNumber' => $empNumber,
             'employeeId' => $employeeId,
@@ -93,6 +100,7 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
             'currentPolicy' => $current,
             'newPolicy' => $new,
             'rule' => $rule,
+            'effectiveFrom' => $effectiveFrom,
         ];
     }
 
@@ -147,6 +155,46 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals(['id' => 2, 'name' => 'Managers'], $byEmp[3]['newPolicy']);
         $this->assertEquals(['id' => $named->getId(), 'sortOrder' => 1], $byEmp[3]['rule']);
         $this->assertEquals(['id' => 1, 'name' => 'Standard'], $byEmp[5]['newPolicy']);
+    }
+
+    /**
+     * A date before the policy's first version: each employee starts when the policy does, not skipped
+     */
+    public function testStartMovesToThePolicysFirstVersion(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('ohrm_wfo_policy', ['id' => 5, 'name' => 'Later', 'is_active' => 1, 'created_at' => '2026-12-01 00:00:00']);
+        $connection->insert('ohrm_wfo_policy_version', [
+            'policy_id' => 5,
+            'effective_from' => '2027-01-04',
+            'period' => 'W',
+            'schedule_type' => 'FIXED',
+            'required_days' => 2,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $service = new AssignmentRuleService();
+        $service->updateRule($this->engineeringRule->getId(), [
+            'policyId' => 5,
+            'subunitIds' => [3],
+            'includeChildren' => true,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
+            'jobTitleIds' => [],
+            'locationIds' => [],
+        ]);
+        $this->getEntityManager()->clear();
+
+        // 2027-01-01 is a Friday before the policy exists
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2027-01-01'));
+        $this->assertEquals([], $preview['skipped']);
+        $this->assertEquals([5, 3], array_column($preview['employees'], 'empNumber'));
+        $this->assertEquals(['2027-01-04', '2027-01-04'], array_column($preview['employees'], 'effectiveFrom'));
+
+        $result = (new AssignmentRuleService())->apply(new DateTime('2027-01-01'));
+        $this->assertEquals([], $result['skipped']);
+        $this->assertEquals(
+            ['2027-01-04', '2027-01-04'],
+            array_map(fn (WfoAssignment $a) => $a->getEffectiveFrom()->format('Y-m-d'), $result['assigned'])
+        );
     }
 
     public function testPreviewUsesTheDefaultAndSkipsTheOwnRecord(): void

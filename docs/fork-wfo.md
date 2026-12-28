@@ -587,6 +587,14 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   through `AssignmentService`, so validation, lock and history apply, and each employee is evaluated once at
   the end. The effective date is checked per employee: an employee is skipped, with the reason, when it is not a
   valid start for them, they already have a later assignment, the policy is inactive, or it is their own record.
+  **Start date per employee** (2026-12-28): when the chosen date is before the first version of the policy the
+  rules give, that employee's assignment starts on the policy's first version instead of being skipped ("no version
+  in force"). The preview's `effectiveFrom` per row (the "Starts" column) shows it; the run's date stays the chosen
+  one. Apply Rules re-evaluates every rule for every current employee each time; only those whose result differs
+  change. The page's Cancel / Preview / Assign buttons sit above the list.
+- **After a rule is saved** the list asks "Apply the rules now?": yes opens Apply rules (preview first); "Not now"
+  says they can be applied later from Bulk Assignments > Apply rules. A saved rule changes nobody until applied
+  (new hires excepted).
 - **Needs Setup** reason "Differs from assignment rules": the employee's policy in force (or next) is not what
   the rules give. Not given when the rules give nothing.
 - **Needs Setup "Rules give" column** (added 2026-12-28): what the rules give each listed employee today, e.g.
