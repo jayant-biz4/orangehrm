@@ -808,4 +808,9 @@ assignment rules and schedule uploads without being WFO HR and without the Admin
 Planner (and Viewer) rules; HR cannot. Admin lost its grants on `apiv2_wfo_assignment_rules` and its update on
 `apiv2_wfo_default_policy` (read kept for WFO Policies): `orangehrm:wfo:schema` revokes them on every run
 (`REVOKED_GRANTS`), since the seeding only ever adds flags. Apply Rules skips the caller's own record whatever
-their role. Deploy: code, `orangehrm:wfo:schema`, `cache:clear`; menus show at the next login.
+their role.
+
+**Known gap (accepted 2026-12-28, as for HR):** a Planner (or HR user) can write a rule that matches only
+themselves, for example sending themselves to Exempt. Their own Apply Rules run skips them, but the next run by
+another Planner or HR applies it. History records who wrote the rule and who ran it. A later change could flag
+rule-driven changes to the rule author's own record in the Apply Rules preview. Deploy: code, `orangehrm:wfo:schema`, `cache:clear`; menus show at the next login.
