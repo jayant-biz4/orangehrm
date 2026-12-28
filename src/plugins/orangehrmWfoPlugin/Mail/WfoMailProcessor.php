@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Mail;
 
+use DateTimeImmutable;
 use DateTimeInterface;
 use InvalidArgumentException;
 use OrangeHRM\Core\Mail\AbstractRecipient;
@@ -26,6 +27,7 @@ use OrangeHRM\Core\Mail\MailProcessor;
 use OrangeHRM\Core\Traits\Service\ConfigServiceTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\WfoException;
+use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Entity\WfoRoleRule;
 use OrangeHRM\Framework\Event\Event;
 use OrangeHRM\Wfo\Dao\WfoRoleRuleDao;
@@ -51,6 +53,8 @@ class WfoMailProcessor implements MailProcessor
 
     private const STATUS_LABELS = [
         WfoException::STATUS_PENDING => 'Pending',
+        // home-town requests (the other statuses are spelled as for exceptions)
+        WfoHometownRequest::STATUS_APPROVED => 'Approved',
         WfoException::STATUS_APPROVED_MAKEUP => 'Approved (make-up)',
         WfoException::STATUS_APPROVED_WAIVED => 'Approved (waived)',
         WfoException::STATUS_REJECTED => 'Rejected',
@@ -118,6 +122,11 @@ class WfoMailProcessor implements MailProcessor
             'raisedByHr' => (bool)$event->getDetail('raisedByHr'),
             'windowEnd' => $this->formatDate($event->getDetail('windowEnd')),
             'daysLeft' => $event->getDetail('daysLeft'),
+            'homeTown' => $event->getDetail('homeTown'),
+            'fromDate' => $this->formatDate($event->getDetail('fromDate')),
+            'toDate' => $this->formatDate($event->getDetail('toDate')),
+            'cancelledDates' => $this->formatDates($event->getDetail('cancelledDates') ?? []),
+            'releasedDates' => $this->formatDates($event->getDetail('releasedDates') ?? []),
             'link' => $this->getLink($recipientRole === self::RECIPIENT_HR ? self::REQUESTS_PATH : self::MY_WFO_PATH),
         ];
     }
@@ -131,6 +140,15 @@ class WfoMailProcessor implements MailProcessor
     private function formatDate(?DateTimeInterface $date): ?string
     {
         return $date?->format(self::DATE_FORMAT);
+    }
+
+    /**
+     * @param string[] $dates Y-m-d
+     * @return string[]
+     */
+    private function formatDates(array $dates): array
+    {
+        return array_map(fn (string $date) => (new DateTimeImmutable($date))->format(self::DATE_FORMAT), $dates);
     }
 
     private function assertEvent(Event $event): WfoMailEvent

@@ -36,6 +36,7 @@ use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoExceptionDao;
+use OrangeHRM\Wfo\Dao\WfoHometownDao;
 use OrangeHRM\Wfo\Dto\WfoExceptionSearchFilterParams;
 use OrangeHRM\Wfo\Evaluation\DayResult;
 use OrangeHRM\Wfo\Evaluation\EmployeeInputs;
@@ -56,6 +57,8 @@ use Throwable;
  * them, or before the employee was evaluated, from an in-memory evaluation of the employee (plan ruling A).
  * Each write is recorded (history entity `exception`) and, after it commits, evaluates the employee and queues
  * the emails (plan ruling 5): a new exception to WFO HR, an HR decision or cancel to the employee.
+ * No exception, and no make-up date, inside an approved home-town period (FR-8); a home-town approval cancels the
+ * exceptions it covers and releases the make-up dates inside it (cancelCovered(), releaseMakeup()).
  */
 class ExceptionService
 {
@@ -98,6 +101,8 @@ class ExceptionService
     public const TRANSITION_MESSAGE = 'The exception can not be changed in its current status';
     public const NOT_PENDING_MESSAGE = 'Only a pending exception can be changed.';
     public const RAISED_BY_HR_MESSAGE = 'This exception was raised by WFO HR and can\'t be changed.';
+    public const IN_HOMETOWN_MESSAGE = 'The date is inside an approved home-town period';
+    public const MAKEUP_IN_HOMETOWN_MESSAGE = 'The make-up date is inside an approved home-town period';
 
     private ?WfoExceptionDao $wfoExceptionDao = null;
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
@@ -107,6 +112,7 @@ class ExceptionService
     private ?WfoInputLoader $wfoInputLoader = null;
     private ?WfoEngine $wfoEngine = null;
     private ?WfoMailer $wfoMailer = null;
+    private ?WfoHometownDao $wfoHometownDao = null;
 
     /**
      * In-memory evaluations of this request, by "empNumber|asOf|today"
@@ -152,6 +158,11 @@ class ExceptionService
     public function getWfoMailer(): WfoMailer
     {
         return $this->wfoMailer ??= new WfoMailer();
+    }
+
+    public function getWfoHometownDao(): WfoHometownDao
+    {
+        return $this->wfoHometownDao ??= new WfoHometownDao();
     }
 
     /**
@@ -337,6 +348,9 @@ class ExceptionService
             if ($dao->hasActiveExceptionOn($empNumber, $date)) {
                 throw $this->invalidParam('date', self::ACTIVE_EXISTS_MESSAGE);
             }
+            if ($this->isInApprovedHometown($empNumber, $date->format('Y-m-d'))) {
+                throw $this->invalidParam('date', self::IN_HOMETOWN_MESSAGE);
+            }
             if ($makeupDate !== null) {
                 $this->validateMakeupDate($empNumber, $date, $makeupDate, null);
             }
@@ -478,6 +492,34 @@ class ExceptionService
     }
 
     /**
+     * A home-town approval covers the exception's date: cancelled with the system reason and recorded. Runs inside
+     * the caller's employee lock; the caller evaluates and sends one summary email (no email per exception)
+     */
+    public function cancelCovered(WfoException $exception, string $reason): void
+    {
+        $old = $this->getSnapshot($exception);
+        $exception->setStatus(WfoException::STATUS_CANCELLED);
+        $exception->setCancelReason($reason);
+        $this->touch($exception);
+        $this->getWfoExceptionDao()->saveException($exception);
+        $this->record($exception, WfoHistory::ACTION_UPDATE, $old);
+    }
+
+    /**
+     * A home-town approval covers the exception's make-up date: the date is released (the exception keeps its
+     * status, so any extra office day in its window can still make up the miss) and recorded. Runs inside the
+     * caller's employee lock, like cancelCovered()
+     */
+    public function releaseMakeup(WfoException $exception): void
+    {
+        $old = $this->getSnapshot($exception);
+        $exception->setMakeupDate(null);
+        $this->touch($exception);
+        $this->getWfoExceptionDao()->saveException($exception);
+        $this->record($exception, WfoHistory::ACTION_UPDATE, $old);
+    }
+
+    /**
      * The employee edits their own pending exception: category, reason and make-up date (the date can't change).
      * Validated as in apply(); a history row is written and the employee is evaluated. No email
      * @param string|null $makeupDate Y-m-d
@@ -564,6 +606,9 @@ class ExceptionService
             throw $this->invalidParam('makeupDate', self::MAKEUP_AFTER_MESSAGE);
         }
         $this->assertEarlierMakeupIsAhead($date, $makeupDate);
+        if ($this->isInApprovedHometown($empNumber, $makeup)) {
+            throw $this->invalidParam('makeupDate', self::MAKEUP_IN_HOMETOWN_MESSAGE);
+        }
         $inputDao = $this->getWfoInputLoader()->getWfoInputDao();
         $workWeek = $inputDao->getWorkWeek();
         if (($workWeek[EngineSupport::isoWeekday($makeup)] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY)
@@ -659,6 +704,16 @@ class ExceptionService
                 : $this->getWfoEngine()->evaluate($inputs, $asOf, $today)->days;
         }
         return $this->evaluated[$key][$date] ?? null;
+    }
+
+    private function isInApprovedHometown(int $empNumber, string $date): bool
+    {
+        foreach ($this->getWfoHometownDao()->getApprovedPeriodsOf([$empNumber])[$empNumber] ?? [] as $period) {
+            if ($date >= $period['from'] && $date <= $period['to']) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function getBackdateDays(): int

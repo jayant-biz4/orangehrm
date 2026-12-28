@@ -201,6 +201,46 @@ class WfoExceptionDao extends BaseDao
         ) !== false;
     }
 
+    /**
+     * The employee's active exceptions dated from..to, oldest first (a home-town approval cancels them)
+     * @return WfoException[]
+     */
+    public function getActiveExceptionsIn(int $empNumber, string $from, string $to): array
+    {
+        return $this->createQueryBuilder(WfoException::class, 'exception')
+            ->andWhere('exception.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('exception.date BETWEEN :from AND :to')
+            ->setParameter('from', $from)
+            ->setParameter('to', $to)
+            ->andWhere('exception.status IN (:statuses)')
+            ->setParameter('statuses', WfoException::ACTIVE_STATUSES)
+            ->addOrderBy('exception.date', 'ASC')
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * The employee's active exceptions dated outside from..to that name a make-up date inside it, by make-up date
+     * (a home-town approval releases those dates)
+     * @return WfoException[]
+     */
+    public function getActiveExceptionsWithMakeupIn(int $empNumber, string $from, string $to): array
+    {
+        return $this->createQueryBuilder(WfoException::class, 'exception')
+            ->andWhere('exception.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('exception.makeupDate BETWEEN :from AND :to')
+            ->andWhere('exception.date NOT BETWEEN :from AND :to')
+            ->setParameter('from', $from)
+            ->setParameter('to', $to)
+            ->andWhere('exception.status IN (:statuses)')
+            ->setParameter('statuses', WfoException::ACTIVE_STATUSES)
+            ->addOrderBy('exception.makeupDate', 'ASC')
+            ->getQuery()
+            ->execute();
+    }
+
     private function countActive(int $empNumber, string $field, DateTimeInterface $date, ?int $excludeId): int
     {
         $q = $this->createQueryBuilder(WfoException::class, 'exception')

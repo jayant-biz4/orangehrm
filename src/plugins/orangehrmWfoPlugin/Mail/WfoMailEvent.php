@@ -44,7 +44,12 @@ class WfoMailEvent extends Event
      *     makeupDate?: ?DateTimeInterface,
      *     raisedByHr?: bool,
      *     windowEnd?: DateTimeInterface,
-     *     daysLeft?: int
+     *     daysLeft?: int,
+     *     homeTown?: string,
+     *     fromDate?: DateTimeInterface,
+     *     toDate?: DateTimeInterface,
+     *     cancelledDates?: string[],
+     *     releasedDates?: string[]
      * } $details
      */
     public function __construct(Employee $employee, DateTimeInterface $date, ?Employee $performer, array $details)

@@ -555,4 +555,10 @@ final class Services
      * @see \OrangeHRM\Wfo\Service\WfoVisibilityService
      */
     public const WFO_VISIBILITY_SERVICE = 'orangehrm.wfo.visibility_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\HometownService
+     */
+    public const WFO_HOMETOWN_SERVICE = 'orangehrm.wfo.hometown_service';
 }

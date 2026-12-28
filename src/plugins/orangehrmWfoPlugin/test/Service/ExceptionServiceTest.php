@@ -26,6 +26,7 @@ use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Wfo\Dto\WfoExceptionSearchFilterParams;
@@ -53,7 +54,7 @@ class ExceptionServiceTest extends KernelTestCase
     {
         $connection = $this->getEntityManager()->getConnection();
         EvaluationServiceTest::populate($connection);
-        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class]);
+        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class, WfoHometownRequest::class]);
         CorrectionServiceTest::actAs($this, self::EMPLOYEE, self::NOW_UTC);
         (new EvaluationService())->evaluate([self::EMPLOYEE]);
     }
@@ -64,7 +65,7 @@ class ExceptionServiceTest extends KernelTestCase
         EvaluationServiceTest::cleanUp($connection);
         $connection->executeStatement("DELETE FROM ohrm_wfo_setting WHERE name = 'allow_makeup_before'");
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.exception_backdate_days'");
-        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class]);
+        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class, WfoHometownRequest::class]);
         $connection->executeStatement('DELETE FROM ohrm_user WHERE id = 60');
         if ($this->createdRoleId !== null) {
             $connection->delete('ohrm_user_role', ['id' => $this->createdRoleId]);
@@ -837,5 +838,39 @@ class ExceptionServiceTest extends KernelTestCase
             'SELECT COUNT(*) FROM ohrm_wfo_day_result WHERE emp_number = ?',
             [self::EMPLOYEE]
         ));
+    }
+
+    public function testExceptionRefusedInsideApprovedPeriod(): void
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $period = [
+            'emp_number' => self::EMPLOYEE,
+            'requested_from' => '2027-01-18',
+            'requested_to' => '2027-01-22',
+            'from_date' => '2027-01-18',
+            'to_date' => '2027-01-22',
+            'home_town' => 'Nagpur',
+            'reason' => 'Family',
+            'status' => WfoHometownRequest::STATUS_PENDING,
+            'source' => WfoHometownRequest::SOURCE_EMPLOYEE,
+            'created_at' => '2027-01-10 00:00:00',
+        ];
+        $connection->insert('ohrm_wfo_hometown_request', $period);
+        // a pending period refuses nothing
+        $pending = $this->apply('2027-01-19');
+        (new ExceptionService())->cancel($pending->getId(), null, false);
+
+        $connection->update('ohrm_wfo_hometown_request', ['status' => WfoHometownRequest::STATUS_APPROVED], ['emp_number' => self::EMPLOYEE]);
+        $this->assertInvalid(fn () => $this->apply('2027-01-19'), 'date', ExceptionService::IN_HOMETOWN_MESSAGE);
+        $this->actAs(self::HR);
+        $this->assertInvalid(fn () => $this->apply('2027-01-21', null, self::EMPLOYEE, true), 'date', ExceptionService::IN_HOMETOWN_MESSAGE);
+        $this->actAs(self::EMPLOYEE);
+        $this->assertInvalid(
+            fn () => $this->apply('2027-01-14', '2027-01-20'),
+            'makeupDate',
+            ExceptionService::MAKEUP_IN_HOMETOWN_MESSAGE
+        );
+        // outside it: fine
+        $this->assertSame('2027-01-25', $this->apply('2027-01-14', '2027-01-25')->getMakeupDate()->format('Y-m-d'));
     }
 }

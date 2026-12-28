@@ -25,6 +25,7 @@ use OrangeHRM\Core\Traits\LoggerTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\WfoException;
+use OrangeHRM\Entity\WfoHometownRequest;
 use Throwable;
 
 /**
@@ -41,6 +42,8 @@ class WfoMailer
     public const EXCEPTION_SUBMITTED = 'wfo.exception.submitted';
     public const EXCEPTION_DECIDED = 'wfo.exception.decided';
     public const MAKEUP_REMINDER = 'wfo.makeup.reminder';
+    public const HOMETOWN_SUBMITTED = 'wfo.hometown.submitted';
+    public const HOMETOWN_DECIDED = 'wfo.hometown.decided';
 
     private ?EmailService $emailService = null;
 
@@ -112,6 +115,53 @@ class WfoMailer
             null,
             ['windowEnd' => $windowEnd, 'daysLeft' => $daysLeft]
         ));
+    }
+
+    /**
+     * FR-10.1: to WFO HR when an employee applies for a home-town period
+     */
+    public function queueHometownSubmitted(WfoHometownRequest $request, ?int $performerEmpNumber): bool
+    {
+        return $this->queue(self::HOMETOWN_SUBMITTED, WfoMailProcessor::RECIPIENT_HR, fn () => new WfoMailEvent(
+            $request->getEmployee(),
+            $request->getFromDate(),
+            $this->findEmployee($performerEmpNumber),
+            $this->getHometownDetails($request)
+        ));
+    }
+
+    /**
+     * FR-10.2: to the employee when HR records, approves, rejects, ends or cancels their home-town period; an
+     * approval lists the exceptions it cancelled and the make-up dates it released (one email)
+     * @param string[] $cancelledDates Y-m-d
+     * @param string[] $releasedDates Y-m-d
+     */
+    public function queueHometownDecided(
+        WfoHometownRequest $request,
+        ?int $performerEmpNumber,
+        array $cancelledDates = [],
+        array $releasedDates = []
+    ): bool {
+        return $this->queue(self::HOMETOWN_DECIDED, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
+            $request->getEmployee(),
+            $request->getFromDate(),
+            $this->findEmployee($performerEmpNumber),
+            $this->getHometownDetails($request) + [
+                'comment' => $request->getDecisionComment(),
+                'cancelledDates' => $cancelledDates,
+                'releasedDates' => $releasedDates,
+            ]
+        ));
+    }
+
+    private function getHometownDetails(WfoHometownRequest $request): array
+    {
+        return [
+            'status' => $request->getStatus(),
+            'homeTown' => $request->getHomeTown(),
+            'fromDate' => $request->getFromDate(),
+            'toDate' => $request->getToDate(),
+        ];
     }
 
     /**
