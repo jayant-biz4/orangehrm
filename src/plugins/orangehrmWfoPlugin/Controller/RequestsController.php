@@ -24,11 +24,13 @@ use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Vue\Component;
 use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+use OrangeHRM\Wfo\Service\AttachmentService;
 use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 
 /**
- * Fork patch (WFO): WFO › Requests (FR-7.10). WfoHr and WfoViewer reach this page; only WfoHr decides, cancels
- * and raises. The URL is linked from the emails (WfoMailProcessor::REQUESTS_PATH)
+ * Fork patch (WFO): WFO › Requests (FR-7.10). WfoHr and WfoViewer reach this page, and supervisors, who see only
+ * the Home town tab (their direct reportees' requests); only WfoHr decides, cancels, raises and records. The URL is
+ * linked from the emails (WfoMailProcessor::REQUESTS_PATH)
  */
 class RequestsController extends AbstractVueController
 {
@@ -42,11 +44,14 @@ class RequestsController extends AbstractVueController
     {
         $component = new Component('wfo-requests');
         $userId = $this->getAuthUser()->getUserId();
-        $component->addProp(new Prop(
-            'is-hr',
-            Prop::TYPE_BOOLEAN,
-            $userId !== null && $this->getWfoRoleResolver()->isHr($userId)
-        ));
+        $resolver = $this->getWfoRoleResolver();
+        $isHr = $userId !== null && $resolver->isHr($userId);
+        $isViewer = $userId !== null && $resolver->isViewer($userId);
+        $component->addProp(new Prop('is-hr', Prop::TYPE_BOOLEAN, $isHr));
+        $component->addProp(new Prop('is-viewer', Prop::TYPE_BOOLEAN, $isViewer));
+        // A supervisor-only user (direct reportees' home-town requests) has no Exceptions tab
+        $component->addProp(new Prop('can-see-exceptions', Prop::TYPE_BOOLEAN, $isHr || $isViewer));
+        $component->addProp(new Prop('max-file-size', Prop::TYPE_NUMBER, (new AttachmentService())->getMaxBytes()));
         $component->addProp(new Prop('auth-emp-number', Prop::TYPE_NUMBER, $this->getAuthUser()->getEmpNumber()));
         $this->setComponent($component);
     }

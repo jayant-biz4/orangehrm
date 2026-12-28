@@ -44,6 +44,24 @@ class WfoVisibilityServiceTest extends AbstractWfoEmployeeSetupTestCase
         );
     }
 
+    protected function tearDown(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM hs_hr_emp_reportto');
+        parent::tearDown();
+    }
+
+    private function reportsTo(int $subordinate, int $supervisor): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "INSERT IGNORE INTO ohrm_emp_reporting_method (reporting_method_id, reporting_method_name) VALUES (1, 'Direct')"
+        );
+        $this->getEntityManager()->getConnection()->insert('hs_hr_emp_reportto', [
+            'erep_sup_emp_number' => $supervisor,
+            'erep_sub_emp_number' => $subordinate,
+            'erep_reporting_mode' => 1,
+        ]);
+    }
+
     private function canSee(int $userId): bool
     {
         // A fresh kernel and service, as each request has
@@ -125,6 +143,35 @@ class WfoVisibilityServiceTest extends AbstractWfoEmployeeSetupTestCase
     public function testEmployeeExemptNowButPolicyUpcomingDoesNotYet(): void
     {
         $this->setAssignments(3, [[null, '2026-12-07'], [1, '2026-12-21']]);
+        $this->assertFalse($this->canSee(9));
+    }
+
+    /**
+     * Employee 3 (user 9) has no assignment; supervisors reach WFO > Requests for their reportees' home-town requests
+     */
+    public function testSupervisorWithActiveDirectReporteeSeesWfo(): void
+    {
+        $this->reportsTo(7, 3);
+        $this->assertTrue($this->canSee(9));
+    }
+
+    public function testExemptSupervisorWithActiveDirectReporteeSeesWfo(): void
+    {
+        $this->setAssignments(3, [[null, '2026-12-07']]);
+        $this->reportsTo(7, 3);
+        $this->assertTrue($this->canSee(9));
+    }
+
+    public function testSupervisorWhoseOnlyReporteeIsTerminatedDoesNot(): void
+    {
+        $this->reportsTo(6, 3);
+        $this->assertFalse($this->canSee(9));
+    }
+
+    public function testReporteeOfAnotherSupervisorDoesNotGainAccess(): void
+    {
+        // employee 3 reports to 7: being someone's reportee is not enough
+        $this->reportsTo(3, 7);
         $this->assertFalse($this->canSee(9));
     }
 

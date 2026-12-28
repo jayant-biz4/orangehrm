@@ -21,7 +21,9 @@ namespace OrangeHRM\Wfo\Controller;
 
 use OrangeHRM\Core\Controller\AbstractVueController;
 use OrangeHRM\Core\Vue\Component;
+use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+use OrangeHRM\Wfo\Service\AttachmentService;
 
 /**
  * Fork patch (WFO)
@@ -33,6 +35,9 @@ class MyWfoController extends AbstractVueController
      */
     public function preRender(Request $request): void
     {
-        $this->setComponent(new Component('wfo-my-wfo'));
+        $component = new Component('wfo-my-wfo');
+        // The home-town apply form's documents
+        $component->addProp(new Prop('max-file-size', Prop::TYPE_NUMBER, (new AttachmentService())->getMaxBytes()));
+        $this->setComponent($component);
     }
 }

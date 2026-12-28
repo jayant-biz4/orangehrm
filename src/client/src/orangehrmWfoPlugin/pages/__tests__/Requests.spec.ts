@@ -18,6 +18,7 @@
 // Fork patch (WFO)
 import {flushPromises, mount, VueWrapper} from '@vue/test-utils';
 import Requests from '../Requests.vue';
+import ExceptionsTab from '../../components/ExceptionsTab.vue';
 
 const mockGetAll = jest.fn();
 const mockUpdate = jest.fn();
@@ -67,6 +68,7 @@ jest.mock('@/core/util/services/api.service', () => ({
 const mockLangStrings: {[key: string]: string} = {
   'wfo.requests': 'Requests',
   'wfo.exceptions': 'Exceptions',
+  'wfo.home_town': 'Home Town',
   'wfo.raise_on_behalf': 'Raise on Behalf',
   'wfo.approve_makeup': 'Approve as Make-up',
   'wfo.approve_waived': 'Approve as Waived',
@@ -149,9 +151,19 @@ const ButtonStub = {
 };
 const slot = {template: '<div><slot /></div>'};
 
-const mountPage = async (isHr: boolean, authEmpNumber: number | null = 6) => {
+const mountPage = async (
+  isHr: boolean,
+  authEmpNumber: number | null = 6,
+  props: object = {},
+) => {
   const wrapper = mount(Requests, {
-    props: {isHr, authEmpNumber},
+    props: {
+      isHr,
+      isViewer: !isHr,
+      canSeeExceptions: true,
+      authEmpNumber,
+      ...props,
+    },
     global: {
       mocks: {
         $t: mockT,
@@ -175,6 +187,10 @@ const mountPage = async (isHr: boolean, authEmpNumber: number | null = 6) => {
         'oxd-button': ButtonStub,
         'oxd-pagination': true,
         'table-header': true,
+        'hometown-tab': {
+          props: ['isHr', 'isViewer'],
+          template: '<div class="hometown-tab-stub" />',
+        },
       },
     },
   });
@@ -239,6 +255,29 @@ describe('orangehrmWfoPlugin/pages/Requests.vue', () => {
     });
   });
 
+  test('HR and viewers get the Exceptions and Home town tabs, Exceptions open', async () => {
+    const wrapper = await mountPage(true);
+    const tabs = wrapper.findAll('.wfo-tab').map((tab) => tab.text());
+    expect(tabs).toEqual(['Exceptions', 'Home Town']);
+    expect(wrapper.find('.hometown-tab-stub').exists()).toBe(false);
+    await wrapper.findAll('.wfo-tab')[1].trigger('click');
+    expect(wrapper.find('.hometown-tab-stub').exists()).toBe(true);
+    expect(wrapper.find('.wfo-exception-row').exists()).toBe(false);
+  });
+
+  test('a supervisor-only user sees only the Home town tab and never loads exceptions', async () => {
+    const wrapper = await mountPage(false, 6, {
+      isViewer: false,
+      canSeeExceptions: false,
+    });
+    expect(wrapper.findAll('.wfo-tab').map((tab) => tab.text())).toEqual([
+      'Home Town',
+    ]);
+    expect(wrapper.find('.hometown-tab-stub').exists()).toBe(true);
+    expect(wrapper.find('.wfo-exception-row').exists()).toBe(false);
+    expect(listCalls()).toHaveLength(0);
+  });
+
   test('asks for pending first and lists in that order', async () => {
     const wrapper = await mountPage(true);
     expect(listCalls()[0][1]).toEqual(
@@ -260,7 +299,9 @@ describe('orangehrmWfoPlugin/pages/Requests.vue', () => {
     field(wrapper, 'Location').vm.$emit('update:modelValue', {id: 1});
     // The filter form's search (submit-valid) runs the query
     await (
-      wrapper.vm as unknown as {execQuery: () => Promise<void>}
+      wrapper.findComponent(ExceptionsTab).vm as unknown as {
+        execQuery: () => Promise<void>;
+      }
     ).execQuery();
     await flushPromises();
     expect(listCalls().pop()?.[1]).toEqual(

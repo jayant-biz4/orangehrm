@@ -1215,3 +1215,93 @@ langStrings:
   -
     value: 'This check has expired or was already saved: check the file again.'
     unitId: posting_upload_expired
+  -
+    value: 'Home Town'
+    unitId: home_town
+  -
+    value: 'Home-Town Requests'
+    unitId: hometown_requests
+  -
+    value: 'My Home-Town Requests'
+    unitId: my_hometown_requests
+  -
+    value: 'Record Period'
+    unitId: record_period
+  -
+    value: 'Record Home-Town Period'
+    unitId: record_hometown_period
+  -
+    value: 'Save as Approved'
+    unitId: save_as_approved
+  -
+    value: 'Work from Home Town'
+    unitId: work_from_home_town
+  -
+    value: 'Home-Town Request'
+    unitId: hometown_request
+  -
+    value: 'Work Days'
+    unitId: work_days
+  -
+    value: 'Approve From'
+    unitId: approve_from
+  -
+    value: 'Approve To'
+    unitId: approve_to
+  -
+    value: 'Consulted'
+    unitId: consulted
+  -
+    value: 'End Early'
+    unitId: end_early
+  -
+    value: 'New End Date'
+    unitId: new_end_date
+  -
+    value: 'Cancel Period'
+    unitId: cancel_period
+  -
+    value: 'Requested'
+    unitId: requested_period
+  -
+    value: 'Applied by the employee'
+    unitId: applied_by_employee
+  -
+    value: 'Recorded by HR'
+    unitId: recorded_by_hr
+  -
+    value: 'Source'
+    unitId: source
+  -
+    value: 'No home-town requests'
+    unitId: no_hometown_requests
+  -
+    value: 'Request pending'
+    unitId: hometown_status_pending
+  -
+    value: 'Request approved'
+    unitId: hometown_status_approved
+  -
+    value: 'Request rejected'
+    unitId: hometown_status_rejected
+  -
+    value: 'Request cancelled'
+    unitId: hometown_status_cancelled
+  -
+    value: 'Longer than the home-town warning length.'
+    unitId: hometown_warn_long
+  -
+    value: 'Approving cancels the exceptions on {dates}.'
+    unitId: hometown_cancels_exceptions
+  -
+    value: 'Approving releases the make-up dates {dates}.'
+    unitId: hometown_releases_makeups
+  -
+    value: 'The employee is told by email.'
+    unitId: hometown_employee_told
+  -
+    value: 'You have exceptions in this period ({dates}). They will be cancelled if HR approves.'
+    unitId: hometown_apply_exceptions
+  -
+    value: 'The home-town request will be cancelled.'
+    unitId: cancel_hometown_confirmation

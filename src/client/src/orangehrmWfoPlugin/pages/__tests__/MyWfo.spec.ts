@@ -24,12 +24,18 @@ import MyWfo from '../MyWfo.vue';
 let mockSummary: any;
 let mockSummaryFails: boolean;
 const mockPaths: string[] = [];
+const mockReload = jest.fn();
 
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
   __esModule: true,
   default: () => ({formatApiDate: (date: string) => date}),
 }));
 
+// The home-town components are stubbed; their imports reach oxd and i18n
+jest.mock('@ohrm/oxd', () => ({}));
+jest.mock('@/core/plugins/i18n/translate', () => ({
+  translate: () => (key: string) => key,
+}));
 jest.mock('@/core/util/services/api.service', () => ({
   APIService: jest.fn().mockImplementation((baseUrl: string, path: string) => ({
     getAll: () => {
@@ -123,7 +129,7 @@ const dashboard = {
   ],
 };
 
-const mountPage = async (data: object) => {
+const mountPage = async (data: object, props: object = {}) => {
   mockSummary = {
     goLiveDate: null,
     started: true,
@@ -141,12 +147,23 @@ const mountPage = async (data: object) => {
     ...data,
   };
   const wrapper = mount(MyWfo, {
+    props,
     global: {
       mocks: {$t},
       stubs: {
         'oxd-text': {
           props: ['tag'],
           template: '<component :is="tag || \'div\'"><slot /></component>',
+        },
+        'my-hometown-requests': {
+          template: '<div class="my-hometown-stub" />',
+          methods: {reload: mockReload},
+        },
+        'hometown-apply': {
+          name: 'HometownApplyStub',
+          props: ['maxFileSize'],
+          emits: ['close', 'saved'],
+          template: '<div class="hometown-apply-stub" />',
         },
       },
     },
@@ -186,6 +203,33 @@ describe('orangehrmWfoPlugin/pages/MyWfo.vue', () => {
     expect(wrapper.text()).toContain('WFO starts on 2027-01-04');
     expect(wrapper.text()).not.toContain('This Week at the Office');
     expect(wrapper.text()).not.toContain('Results update nightly');
+  });
+
+  test('"Other requests" opens the home-town form only when the setting is link', async () => {
+    const hidden = await mountPage({showOtherRequestsLink: false});
+    expect(hidden.find('.wfo-other-requests').exists()).toBe(false);
+
+    const wrapper = await mountPage(
+      {showOtherRequestsLink: true},
+      {maxFileSize: 1024},
+    );
+    expect(wrapper.find('.hometown-apply-stub').exists()).toBe(false);
+    await wrapper.find('.wfo-other-requests').trigger('click');
+    const form = wrapper.findComponent({name: 'HometownApplyStub'});
+    expect(form.exists()).toBe(true);
+    expect(form.props('maxFileSize')).toBe(1024);
+    form.vm.$emit('saved');
+    await flushPromises();
+    expect(wrapper.find('.hometown-apply-stub').exists()).toBe(false);
+    expect(mockReload).toHaveBeenCalled();
+  });
+
+  test('the own home-town requests list shows whatever the setting, also to an exempt employee', async () => {
+    const wrapper = await mountPage({
+      showOtherRequestsLink: false,
+      exempt: true,
+    });
+    expect(wrapper.find('.my-hometown-stub').exists()).toBe(true);
   });
 
   test('start date not set', async () => {

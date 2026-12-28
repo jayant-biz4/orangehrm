@@ -66,6 +66,18 @@
           }}
         </oxd-text>
       </template>
+      <div v-if="summary.showOtherRequestsLink" class="wfo-other-requests-row">
+        <a class="wfo-other-requests" href="#" @click.prevent="applying = true">
+          {{ $t('wfo.other_requests') }}
+        </a>
+      </div>
+      <hometown-apply
+        v-if="applying"
+        :max-file-size="maxFileSize"
+        @close="applying = false"
+        @saved="onHometownSaved"
+      />
+      <my-hometown-requests ref="hometownList" />
     </template>
   </div>
 </template>
@@ -79,6 +91,8 @@ import MissedDaysList from '@/orangehrmWfoPlugin/components/MissedDaysList';
 import UpcomingOfficeDays from '@/orangehrmWfoPlugin/components/UpcomingOfficeDays';
 import WeekTiles from '@/orangehrmWfoPlugin/components/WeekTiles';
 import WfoStatusIcon from '@/orangehrmWfoPlugin/components/WfoStatusIcon';
+import HometownApply from '@/orangehrmWfoPlugin/components/HometownApply';
+import MyHometownRequests from '@/orangehrmWfoPlugin/components/MyHometownRequests';
 
 const NO_TODAY = {
   date: null,
@@ -99,6 +113,16 @@ export default {
     'upcoming-office-days': UpcomingOfficeDays,
     'missed-days-list': MissedDaysList,
     'wfo-status-icon': WfoStatusIcon,
+    'hometown-apply': HometownApply,
+    'my-hometown-requests': MyHometownRequests,
+  },
+
+  props: {
+    // Bytes per home-town document (wfo.attachment_max_mb)
+    maxFileSize: {
+      type: Number,
+      default: null,
+    },
   },
 
   setup() {
@@ -120,6 +144,13 @@ export default {
       });
 
     return {summary, loadFailed, showResults, formatApiDate};
+  },
+
+  data() {
+    return {
+      // The home-town form, opened from "Other requests"
+      applying: false,
+    };
   },
 
   computed: {
@@ -181,6 +212,10 @@ export default {
   },
 
   methods: {
+    onHometownSaved() {
+      this.applying = false;
+      this.$refs.hometownList.reload();
+    },
     // Holiday, leave and an applied exception are only in the stored results after the night
     pendingTodayState() {
       const today = this.today;
@@ -261,6 +296,14 @@ export default {
   background: #f6f6f9;
   border-radius: 10px;
   padding: 8px 12px;
+}
+.wfo-other-requests-row {
+  text-align: right;
+}
+.wfo-other-requests {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c2570c;
 }
 .wfo-hint {
   margin: 0;
