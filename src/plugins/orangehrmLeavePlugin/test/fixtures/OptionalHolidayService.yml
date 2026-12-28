@@ -17,3 +17,18 @@ OptionalHoliday:
   - { id: 2, name: 'Colombo only', date: '2026-12-22', location_id: 1 }
   - { id: 3, name: 'Kandy only', date: '2026-12-23', location_id: 2 }
   - { id: 4, name: 'Org-wide, out of range', date: '2027-01-05', location_id: null }
+  - { id: 5, name: 'Past org-wide', date: '2027-01-14', location_id: null }
+  - { id: 6, name: 'Colombo taken', date: '2027-04-07', location_id: 1 }
+  - { id: 7, name: 'Kandy only 2027', date: '2027-05-05', location_id: 2 }
+  - { id: 8, name: 'Org-wide pending', date: '2027-07-16', location_id: null }
+  - { id: 9, name: 'Colombo available', date: '2027-10-29', location_id: 1 }
+
+LeaveType:
+  - { id: 1, name: 'Optional Holiday', deleted: 0, exclude_in_reports_if_no_entitlement: 0 }
+
+LeaveRequest:
+  - { id: 1, leave_type_id: 1, date_applied: '2027-01-01', emp_number: 1 }
+
+Leave:
+  - { id: 1, date: '2027-04-07', length_hours: 8, length_days: 1, status: 3, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }
+  - { id: 2, date: '2027-07-16', length_hours: 8, length_days: 1, status: 1, leave_request_id: 1, leave_type_id: 1, emp_number: 1, duration_type: 0 }

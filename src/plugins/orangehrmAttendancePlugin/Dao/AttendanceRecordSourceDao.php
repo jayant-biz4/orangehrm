@@ -82,6 +82,36 @@ class AttendanceRecordSourceDao extends BaseDao
     }
 
     /**
+     * Employees with a record whose punch in or punch out came from one of the sources, whatever the
+     * sources' module status
+     * @param string[] $sourceKeys
+     * @return int[]
+     */
+    public function getEmpNumbersWithSources(array $sourceKeys): array
+    {
+        if ($sourceKeys === []) {
+            return [];
+        }
+        $sourceIds = $this->getConnection()->fetchFirstColumn(
+            'SELECT id FROM ohrm_attendance_source WHERE source_key IN (:keys)',
+            ['keys' => array_values($sourceKeys)],
+            ['keys' => Connection::PARAM_STR_ARRAY]
+        );
+        if ($sourceIds === []) {
+            return [];
+        }
+        $empNumbers = $this->getConnection()->fetchFirstColumn(
+            'SELECT DISTINCT record.employee_id
+             FROM ohrm_attendance_record_source recordSource
+             JOIN ohrm_attendance_record record ON record.id = recordSource.attendance_record_id
+             WHERE recordSource.punch_in_source_id IN (:ids) OR recordSource.punch_out_source_id IN (:ids)',
+            ['ids' => array_map('intval', $sourceIds)],
+            ['ids' => Connection::PARAM_INT_ARRAY]
+        );
+        return array_map('intval', $empNumbers);
+    }
+
+    /**
      * No row: both punches `unknown`. A punch-out without a source: `unknown`. No punch-out: null.
      * @param int[] $recordIds
      * @return array<int, array{punchIn: string, punchOut: string|null}>

@@ -253,6 +253,78 @@ Entities:
         match_by:
           - { match: employee }
 
+  WfoAssignment:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoSchedule:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoClientPosting:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoHistory:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoBulkAssignmentSkip:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoDayResult:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoPeriodResult:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoCorrection:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoEmploymentGap:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoException:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoAttachment:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
+  WfoReminder:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
   AttendanceDevicePresence:
     PurgeStrategy:
       Destroy:

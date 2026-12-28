@@ -95,6 +95,13 @@
               </oxd-text>
               <oxd-switch-input v-model="modules.buzz" />
             </div>
+            <!-- Fork patch (WFO) -->
+            <div class="orangehrm-module-field-row">
+              <oxd-text tag="p" class="orangehrm-module-field-label">
+                WFO
+              </oxd-text>
+              <oxd-switch-input v-model="modules.wfo" />
+            </div>
             <!-- Fork patch (attendance sources) -->
             <div class="orangehrm-module-field-row">
               <oxd-text tag="p" class="orangehrm-module-field-label">
@@ -138,6 +145,7 @@ const modulesModel = {
   directory: false,
   claim: false,
   buzz: false,
+  wfo: false, // Fork patch (WFO)
   esslDevice: false,
   teamsBot: false,
 };
@@ -178,6 +186,7 @@ export default {
         this.modules.directory = data.directory;
         this.modules.claim = data.claim;
         this.modules.buzz = data.buzz;
+        this.modules.wfo = data.wfo; // Fork patch (WFO)
         this.modules.esslDevice = data.esslDevice;
         this.modules.teamsBot = data.teamsBot;
       })
@@ -200,6 +209,7 @@ export default {
         directory: this.modules.directory,
         claim: this.modules.claim,
         buzz: this.modules.buzz,
+        wfo: this.modules.wfo, // Fork patch (WFO)
         esslDevice: this.modules.esslDevice,
         teamsBot: this.modules.teamsBot,
       };

@@ -48,6 +48,8 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_DIRECTORY = 'directory';
     public const PARAMETER_CLAIM = 'claim';
     public const PARAMETER_BUZZ = 'buzz';
+    // Fork patch (WFO)
+    public const PARAMETER_WFO = 'wfo';
     // Fork patch (attendance sources): request key => module name of the attendance source plugins
     public const PARAMETER_ESSL_DEVICE = 'esslDevice';
     public const PARAMETER_TEAMS_BOT = 'teamsBot';
@@ -76,6 +78,8 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
         self::PARAMETER_DIRECTORY => false,
         self::PARAMETER_CLAIM => false,
         self::PARAMETER_BUZZ => false,
+        // Fork patch (WFO)
+        self::PARAMETER_WFO => false,
     ];
 
     /**
@@ -226,6 +230,7 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
      *             @OA\Property(property="directory", type="boolean"),
      *             @OA\Property(property="claim", type="boolean"),
      *             @OA\Property(property="buzz", type="boolean"),
+     *             @OA\Property(property="wfo", type="boolean"),
      *             @OA\Property(property="esslDevice", type="boolean", description="Fork patch; missing: unchanged"),
      *             @OA\Property(property="teamsBot", type="boolean", description="Fork patch; missing: unchanged"),
      *         )
@@ -252,8 +257,13 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
     {
         $modules = self::CONFIGURABLE_MODULES;
         foreach (self::CONFIGURABLE_MODULES as $key => $module) {
+            $default = self::CONFIGURABLE_MODULES[$key];
+            if ($key === self::PARAMETER_WFO) {
+                // Fork patch (WFO): a missing key keeps the current status instead of switching WFO off
+                $default = $this->getCurrentWfoStatus();
+            }
             $modules[$key] = $this->getRequestParams()
-                    ->getBoolean(RequestParams::PARAM_TYPE_BODY, $key, self::CONFIGURABLE_MODULES[$key]);
+                    ->getBoolean(RequestParams::PARAM_TYPE_BODY, $key, $default);
         }
         // Fork patch (attendance sources): a key missing from the request leaves its module unchanged
         foreach (self::FORK_MODULES as $key => $moduleName) {
@@ -267,6 +277,17 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
         $this->getOAuthService()->updateMobileClientStatus($modules[self::PARAMETER_MOBILE]);
 
         return new EndpointResourceResult(ArrayModel::class, $this->getConfigurableModulesArray());
+    }
+
+    // Fork patch (WFO)
+    private function getCurrentWfoStatus(): bool
+    {
+        foreach ($this->getModuleService()->getModuleList() as $module) {
+            if ($module->getName() === self::PARAMETER_WFO) {
+                return $module->getStatus();
+            }
+        }
+        return self::CONFIGURABLE_MODULES[self::PARAMETER_WFO];
     }
 
     /**
@@ -324,6 +345,13 @@ class ModulesAPI extends Endpoint implements CrudEndpoint
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(
                     self::PARAMETER_BUZZ,
+                    new Rule(Rules::BOOL_TYPE),
+                )
+            ),
+            // Fork patch (WFO)
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(
+                    self::PARAMETER_WFO,
                     new Rule(Rules::BOOL_TYPE),
                 )
             ),

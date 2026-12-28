@@ -51,4 +51,17 @@ class LeavePolicyDaoTest extends TestCase
             array_map(static fn (array $row) => [$row['date']->format('Y-m-d'), $row['lengthDays']], $rows)
         );
     }
+
+    public function testGetOptionalLeaveStatusByDate(): void
+    {
+        $map = (new LeavePolicyDao())->getOptionalLeaveStatusByDate(
+            1,
+            3,
+            new DateTime('2027-01-01'),
+            new DateTime('2027-12-31')
+        );
+
+        // Cancelled and other-type leaves are left out
+        $this->assertSame(['2027-04-07' => 3, '2027-07-16' => 1], $map);
+    }
 }

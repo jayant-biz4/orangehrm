@@ -350,6 +350,11 @@ class MenuServiceTest extends KernelTestCase
                         'name' => 'Workspace Notification Configuration',
                         'url' => '/admin/workspaceNotificationConfiguration',
                     ],
+                    [
+                        'id' => 115,
+                        'name' => 'Webhooks',
+                        'url' => '/admin/viewWebhooks',
+                    ],
                 ],
             ],
         ], $topMenuItems);

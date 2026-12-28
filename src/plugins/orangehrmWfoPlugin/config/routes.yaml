@@ -1,0 +1,422 @@
+apiv2_wfo_settings:
+  path: /api/v2/wfo/settings
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoSettingsAPI
+
+apiv2_wfo_role_rules:
+  path: /api/v2/wfo/role-rules
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoRoleRuleAPI
+
+apiv2_wfo_policy:
+  path: /api/v2/wfo/policies/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoPolicyAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_bulk_assignment:
+  path: /api/v2/wfo/bulk-assignments/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_bulk_assignments:
+  path: /api/v2/wfo/bulk-assignments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
+
+wfo_schedule_upload_template:
+  path: /wfo/export/schedule-template.xlsx
+  controller: OrangeHRM\Wfo\Controller\File\ScheduleTemplateController::handle
+  methods: [ GET ]
+
+wfo_current_schedule_export:
+  path: /wfo/export/current-schedule.xlsx
+  controller: OrangeHRM\Wfo\Controller\File\CurrentScheduleExportController::handle
+  methods: [ GET ]
+
+wfo_schedule_upload_file:
+  path: /wfo/export/schedule-uploads/{id}/file
+  controller: OrangeHRM\Wfo\Controller\File\ScheduleUploadFileController::handle
+  methods: [ GET ]
+  requirements:
+    id: '\d+'
+
+apiv2_wfo_schedule_uploads:
+  path: /api/v2/wfo/schedule-uploads
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST, PUT ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+
+# The list has no id attribute (the route above has one so that PUT is a resource call)
+apiv2_wfo_schedule_uploads_list:
+  path: /api/v2/wfo/schedule-uploads
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+
+apiv2_wfo_schedule_upload:
+  path: /api/v2/wfo/schedule-uploads/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleUploadAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_default_policy:
+  path: /api/v2/wfo/default-policy
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoDefaultPolicyAPI
+
+apiv2_wfo_policies:
+  path: /api/v2/wfo/policies
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoPolicyAPI
+
+apiv2_wfo_policy_versions:
+  path: /api/v2/wfo/policies/{policyId}/versions
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoPolicyVersionAPI
+  requirements:
+    policyId: \d+
+
+apiv2_wfo_assignment_rules_order:
+  path: /api/v2/wfo/assignment-rules/order
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
+
+apiv2_wfo_assignment_rule:
+  path: /api/v2/wfo/assignment-rules/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_assignment_rules:
+  path: /api/v2/wfo/assignment-rules
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI
+
+apiv2_wfo_assignment_rule_preview:
+  path: /api/v2/wfo/assignment-rule-preview
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI
+
+apiv2_wfo_assignment_rule_runs:
+  path: /api/v2/wfo/assignment-rule-runs
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI
+
+apiv2_wfo_assignments:
+  path: /api/v2/wfo/assignments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoAssignmentAPI
+
+apiv2_wfo_employee_schedules:
+  path: /api/v2/wfo/employees/{empNumber}/schedules
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleAPI
+  requirements:
+    empNumber: \d+
+
+apiv2_wfo_schedule_employees:
+  path: /api/v2/wfo/schedule-employees
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI
+
+apiv2_wfo_schedules_bulk:
+  path: /api/v2/wfo/schedules/bulk
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleBulkAPI
+
+apiv2_wfo_client_posting:
+  path: /api/v2/wfo/client-postings/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoClientPostingAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_client_postings:
+  path: /api/v2/wfo/client-postings
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoClientPostingAPI
+
+apiv2_wfo_needs_setup:
+  path: /api/v2/wfo/needs-setup
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoNeedsSetupAPI
+
+apiv2_wfo_reports_daily:
+  path: /api/v2/wfo/reports/daily
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoDailyReportAPI
+
+apiv2_wfo_reports_compliance:
+  path: /api/v2/wfo/reports/compliance
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoComplianceReportAPI
+
+apiv2_wfo_reports_compliance_days:
+  path: /api/v2/wfo/reports/compliance/{empNumber}/days
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoComplianceDaysAPI
+  requirements:
+    empNumber: \d+
+
+apiv2_wfo_my_summary:
+  path: /api/v2/wfo/my/summary
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoMySummaryAPI
+
+apiv2_wfo_my_days:
+  path: /api/v2/wfo/my/days
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyDaysAPI
+
+apiv2_wfo_lookups:
+  path: /api/v2/wfo/lookups
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoLookupAPI
+
+apiv2_wfo_employees:
+  path: /api/v2/wfo/employees
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI
+
+apiv2_wfo_corrections:
+  path: /api/v2/wfo/corrections
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoCorrectionAPI
+
+apiv2_wfo_evaluations:
+  path: /api/v2/wfo/evaluations
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoEvaluationAPI
+
+apiv2_wfo_my_exceptions:
+  path: /api/v2/wfo/my/exceptions
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyExceptionAPI
+
+apiv2_wfo_my_exception:
+  path: /api/v2/wfo/my/exceptions/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyExceptionAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_my_exception_attachments:
+  path: /api/v2/wfo/my/exceptions/{exceptionId}/attachments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyExceptionAttachmentAPI
+  requirements:
+    exceptionId: \d+
+
+apiv2_wfo_exceptions:
+  path: /api/v2/wfo/exceptions
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoExceptionAPI
+
+apiv2_wfo_exception:
+  path: /api/v2/wfo/exceptions/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoExceptionAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_exception_attachments:
+  path: /api/v2/wfo/exceptions/{exceptionId}/attachments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoExceptionAttachmentAPI
+  requirements:
+    exceptionId: \d+
+
+# File route: access is checked in the controller (T-R9)
+wfo_attachment:
+  path: /wfo/attachments/{id}
+  controller: OrangeHRM\Wfo\Controller\File\WfoAttachmentController::handle
+  methods: [ GET ]
+  requirements:
+    id: \d+
+
+# CSV exports: access is checked in the controller (T-R9)
+wfo_export_daily:
+  path: /wfo/export/daily.csv
+  controller: OrangeHRM\Wfo\Controller\File\WfoCsvExportController::handle
+  methods: [ GET ]
+  defaults:
+    report: daily
+
+wfo_export_compliance:
+  path: /wfo/export/compliance.csv
+  controller: OrangeHRM\Wfo\Controller\File\WfoCsvExportController::handle
+  methods: [ GET ]
+  defaults:
+    report: compliance
+
+wfo_export_compliance_days:
+  path: /wfo/export/compliance-days.csv
+  controller: OrangeHRM\Wfo\Controller\File\WfoCsvExportController::handle
+  methods: [ GET ]
+  defaults:
+    report: compliance-days
+
+# Pages. The path segment after /wfo is the screen action_url seeded in ohrm_screen
+wfo_view_my_wfo:
+  path: /wfo/viewMyWfo
+  controller: OrangeHRM\Wfo\Controller\MyWfoController::handle
+  methods: [ GET ]
+
+wfo_apply_exception:
+  path: /wfo/applyException
+  controller: OrangeHRM\Wfo\Controller\ApplyExceptionController::handle
+  methods: [ GET ]
+
+wfo_view_requests:
+  path: /wfo/viewRequests
+  controller: OrangeHRM\Wfo\Controller\RequestsController::handle
+  methods: [ GET ]
+
+wfo_view_daily_report:
+  path: /wfo/dailyReport
+  controller: OrangeHRM\Wfo\Controller\DailyReportController::handle
+  methods: [ GET ]
+
+wfo_view_compliance_report:
+  path: /wfo/complianceReport
+  controller: OrangeHRM\Wfo\Controller\ComplianceReportController::handle
+  methods: [ GET ]
+
+wfo_view_policy_assignments:
+  path: /wfo/viewPolicyAssignments
+  controller: OrangeHRM\Wfo\Controller\PolicyAssignmentsController::handle
+  methods: [ GET ]
+
+wfo_view_bulk_assignments:
+  path: /wfo/viewBulkAssignments
+  controller: OrangeHRM\Wfo\Controller\BulkAssignmentsController::handle
+  methods: [ GET ]
+
+wfo_apply_assignment_rules:
+  path: /wfo/applyAssignmentRules
+  controller: OrangeHRM\Wfo\Controller\ApplyAssignmentRulesController::handle
+  methods: [ GET ]
+
+wfo_view_schedules:
+  path: /wfo/viewSchedules
+  controller: OrangeHRM\Wfo\Controller\SchedulesController::handle
+  methods: [ GET ]
+
+wfo_schedule_upload:
+  path: /wfo/scheduleUpload/{id}
+  controller: OrangeHRM\Wfo\Controller\ScheduleUploadController::handle
+  methods: [ GET ]
+  requirements:
+    id: \d+
+
+wfo_view_needs_setup:
+  path: /wfo/viewNeedsSetup
+  controller: OrangeHRM\Wfo\Controller\NeedsSetupController::handle
+  methods: [ GET ]
+
+wfo_view_hr_team:
+  path: /wfo/viewHrTeam
+  controller: OrangeHRM\Wfo\Controller\HrTeamController::handle
+  methods: [ GET ]
+
+wfo_view_policies:
+  path: /wfo/viewWfoPolicies
+  controller: OrangeHRM\Wfo\Controller\WfoPoliciesController::handle
+  methods: [ GET ]
+
+wfo_view_settings:
+  path: /wfo/viewWfoSettings
+  controller: OrangeHRM\Wfo\Controller\WfoSettingsController::handle
+  methods: [ GET ]
+
+apiv2_wfo_history:
+  path: /api/v2/wfo/history
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoHistoryAPI

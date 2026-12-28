@@ -20,6 +20,7 @@
 namespace OrangeHRM\Leave\Dao;
 
 use DateTime;
+use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\OptionalHoliday;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
@@ -161,9 +162,34 @@ class OptionalHolidayDao extends BaseDao
      */
     public function getEffectiveOptionalHolidayDates(DateTime $fromDate, DateTime $toDate, ?int $locationId): array
     {
+        $q = $this->getEffectiveOptionalHolidaysQuery($fromDate, $toDate, $locationId);
+        $q->select('optionalHoliday.date');
+        return array_map(
+            static fn (array $row) => $row['date']->format('Y-m-d'),
+            $q->getQuery()->getArrayResult()
+        );
+    }
+
+    /**
+     * Same selection as getEffectiveOptionalHolidayDates, with id and name, ordered by date.
+     *
+     * @param DateTime $fromDate
+     * @param DateTime $toDate
+     * @param int|null $locationId
+     * @return array<array{id: int, date: DateTime, name: string}>
+     */
+    public function getEffectiveOptionalHolidays(DateTime $fromDate, DateTime $toDate, ?int $locationId): array
+    {
+        $q = $this->getEffectiveOptionalHolidaysQuery($fromDate, $toDate, $locationId);
+        $q->select('optionalHoliday.id', 'optionalHoliday.date', 'optionalHoliday.name')
+            ->orderBy('optionalHoliday.date');
+        return $q->getQuery()->getArrayResult();
+    }
+
+    private function getEffectiveOptionalHolidaysQuery(DateTime $fromDate, DateTime $toDate, ?int $locationId): QueryBuilder
+    {
         $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
-        $q->select('optionalHoliday.date')
-            ->andWhere($q->expr()->between('optionalHoliday.date', ':fromDate', ':toDate'))
+        $q->andWhere($q->expr()->between('optionalHoliday.date', ':fromDate', ':toDate'))
             ->setParameter('fromDate', $fromDate)
             ->setParameter('toDate', $toDate);
         if ($locationId === null) {
@@ -176,9 +202,6 @@ class OptionalHolidayDao extends BaseDao
                 )
             )->setParameter('locationId', $locationId);
         }
-        return array_map(
-            static fn (array $row) => $row['date']->format('Y-m-d'),
-            $q->getQuery()->getArrayResult()
-        );
+        return $q;
     }
 }

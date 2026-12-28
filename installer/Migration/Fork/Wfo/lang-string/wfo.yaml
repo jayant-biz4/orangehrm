@@ -1,0 +1,1115 @@
+langStrings:
+  -
+    value: 'WFO'
+    unitId: wfo
+  -
+    value: 'My WFO'
+    unitId: my_wfo
+  -
+    value: 'Schedules'
+    unitId: schedules
+  -
+    value: 'Needs Setup'
+    unitId: needs_setup
+  -
+    value: 'HR Team'
+    unitId: hr_team
+  -
+    value: 'WFO Policies'
+    unitId: wfo_policies
+  -
+    value: 'WFO Settings'
+    unitId: wfo_settings
+  -
+    value: 'Add Policy'
+    unitId: add_policy
+  -
+    value: 'Edit Policy'
+    unitId: edit_policy
+  -
+    value: 'Add Version'
+    unitId: add_version
+  -
+    value: 'Versions'
+    unitId: versions
+  -
+    value: 'A version is never changed once saved. Add a new version to change a policy; a version that has not started can still be deleted.'
+    unitId: versions_hint
+  -
+    value: 'Add Posting'
+    unitId: add_posting
+  -
+    value: 'Allow make-up days before the missed day'
+    unitId: allow_makeup_before
+  -
+    value: 'Assign Policy'
+    unitId: assign_policy
+  -
+    value: 'The effective date is not allowed. It must be the first day of a period of the policy, and the policy must have a version in force on it.'
+    unitId: assignment_date_not_allowed
+  -
+    value: 'Attachment max size (MB)'
+    unitId: attachment_max_mb
+  -
+    value: 'Block minimum days'
+    unitId: block_min_days
+  -
+    value: 'Block plan deadline (days)'
+    unitId: block_plan_deadline_days
+  -
+    value: 'Bulk Assign'
+    unitId: bulk_assign
+  -
+    value: '{count} employees skipped'
+    unitId: bulk_skipped_count
+  -
+    value: 'Choose at least one weekday'
+    unitId: choose_weekdays
+  -
+    value: 'Client location'
+    unitId: client
+  -
+    value: 'Posted at {client} from {from} to {to}'
+    unitId: client_posting_summary
+  -
+    value: 'Client Postings'
+    unitId: client_postings
+  -
+    value: 'Date cannot be in the past'
+    unitId: date_cannot_be_in_the_past
+  -
+    value: 'Date must be a Monday'
+    unitId: date_must_be_a_monday
+  -
+    value: 'Date must be the first day of the period (Monday, the 1st of the month, or the first day of the quarter)'
+    unitId: date_must_start_a_period
+  -
+    value: 'Employee Number'
+    unitId: employee_number
+  -
+    value: 'End the posting at {client}'
+    unitId: end_posting_for
+  -
+    value: 'Exception back-date limit (days)'
+    unitId: exception_backdate_days
+  -
+    value: 'Effective From'
+    unitId: effective_from
+  -
+    value: 'Exempt'
+    unitId: exempt
+  -
+    value: 'Go-live Date'
+    unitId: go_live_date
+  -
+    value: 'Allow half-day excuses'
+    unitId: half_day_excuses
+  -
+    value: 'Home-town requests visibility'
+    unitId: hometown_visibility
+  -
+    value: 'Approvers only'
+    unitId: hometown_visibility_approvers_only
+  -
+    value: 'Link on My WFO'
+    unitId: hometown_visibility_link
+  -
+    value: 'Home-town warning (days)'
+    unitId: hometown_warn_days
+  -
+    value: 'HR Rules'
+    unitId: hr_rules
+  -
+    value: 'The first HR rule is set. HR rules are now managed by the HR team in WFO > HR Team.'
+    unitId: hr_rules_managed_in_hr_team
+  -
+    value: 'The last HR rule cannot be deleted'
+    unitId: last_hr_rule_cannot_be_deleted
+  -
+    value: 'The last version of an active policy cannot be deleted'
+    unitId: last_version_cannot_be_deleted
+  -
+    value: 'Make-up weeks'
+    unitId: makeup_weeks
+  -
+    value: 'Must be greater than 0'
+    unitId: must_be_positive
+  -
+    value: 'No policy is assigned to you yet'
+    unitId: no_policy_assigned
+  -
+    value: 'Office Days'
+    unitId: office_days
+  -
+    value: 'Open-ended'
+    unitId: open_ended
+  -
+    value: 'Other requests'
+    unitId: other_requests
+  -
+    value: 'Period'
+    unitId: period
+  -
+    value: 'Per week'
+    unitId: period_w
+  -
+    value: 'Per month'
+    unitId: period_m
+  -
+    value: 'Per quarter'
+    unitId: period_q
+  -
+    value: 'Policy'
+    unitId: policy
+  -
+    value: 'Policy Assignments'
+    unitId: policy_assignments
+  -
+    value: 'Assignment History'
+    unitId: assignment_history
+  -
+    value: 'Employee Policies'
+    unitId: employee_policies
+  -
+    value: 'Bulk Assignments'
+    unitId: bulk_assignments
+  -
+    value: 'The assignment rules decide each current employee''s policy. Edit the rules, then click Apply Rules… to change the employees on another policy. Each apply is listed under Previous Runs, with the runs of the former Bulk Assign form.'
+    unitId: bulk_assignments_note
+  -
+    value: 'Previous Runs'
+    unitId: previous_runs
+  -
+    value: 'Run On'
+    unitId: run_on
+  -
+    value: 'Run By'
+    unitId: run_by
+  -
+    value: 'Filters'
+    unitId: filters
+  -
+    value: 'Assigned'
+    unitId: assigned
+  -
+    value: 'Skipped'
+    unitId: skipped
+  -
+    value: 'Employees Assigned'
+    unitId: employees_assigned
+  -
+    value: 'Employees Skipped'
+    unitId: employees_skipped
+  -
+    value: 'Policy: {policy} (from {date})'
+    unitId: policy_from
+
+  -
+    value: 'A policy that is in use cannot be deleted'
+    unitId: policy_in_use_cannot_be_deleted
+  -
+    value: 'A policy that is a job title default cannot be deactivated'
+    unitId: policy_is_a_job_title_default
+  -
+    value: 'Default Policy'
+    unitId: default_policy
+  -
+    value: 'WFO Policy'
+    unitId: wfo_policy
+  -
+    value: 'Current default policy'
+    unitId: current_default_policy
+  -
+    value: 'None'
+    unitId: none
+  -
+    value: 'Default'
+    unitId: default
+  -
+    value: 'New employees no assignment rule matches get no policy and appear in Needs Setup.'
+    unitId: default_policy_none_hint
+  -
+    value: 'Upload Schedules'
+    unitId: upload_schedules
+  -
+    value: 'Download Template'
+    unitId: download_template
+  -
+    value: 'Check File'
+    unitId: check_file
+  -
+    value: 'Row'
+    unitId: row
+  -
+    value: 'Result'
+    unitId: result
+  -
+    value: 'Ready to save'
+    unitId: ready_to_save
+  -
+    value: 'Saved'
+    unitId: saved
+  -
+    value: 'Save {count} rows'
+    unitId: upload_save_all
+  -
+    value: '{errors} rows have errors. Save the other {valid}?'
+    unitId: upload_save_valid
+  -
+    value: 'No row can be saved. Fix the file and upload it again.'
+    unitId: upload_nothing_to_save
+  -
+    value: '{saved} rows saved, {failed} not saved'
+    unitId: upload_saved_summary
+  -
+    value: 'Columns: Employee Id and Weekdays (such as Tue,Thu). The template also lists Name, Job title, Sub-unit, Policy and the current office days for reference; they are ignored.'
+    unitId: upload_note_columns
+  -
+    value: 'Every row needs its Weekdays. The schedule starts on the Monday chosen above.'
+    unitId: upload_note_dates
+  -
+    value: 'Each row is saved completely or not at all. At most 2,000 rows in a .xlsx or .csv file of up to 2 MB.'
+    unitId: upload_note_rows
+  -
+    value: 'New employees no assignment rule matches get this policy automatically.'
+    unitId: default_policy_hint
+  -
+    value: 'The default policy cannot be deactivated or deleted'
+    unitId: default_policy_locked
+  -
+    value: 'The policy must exist and be active'
+    unitId: policy_must_be_active
+  -
+    value: 'A policy with this name already exists'
+    unitId: policy_name_is_taken
+  -
+    value: 'A policy without a version cannot be activated'
+    unitId: policy_needs_a_version_to_activate
+  -
+    value: '{type}, {days} office days ({period})'
+    unitId: policy_summary
+  -
+    value: 'End Posting'
+    unitId: end_posting
+  -
+    value: 'The dates are not allowed. A posting cannot overlap another posting of the employee, and cannot end before it starts.'
+    unitId: posting_dates_not_allowed
+  -
+    value: 'Reason'
+    unitId: reason
+  -
+    value: 'No policy'
+    unitId: reason_no_policy
+  -
+    value: 'No valid schedule'
+    unitId: reason_no_valid_schedule
+  -
+    value: 'Inactive policy'
+    unitId: reason_inactive_policy
+  -
+    value: 'Differs from assignment rules'
+    unitId: reason_differs_from_rules
+  -
+    value: 'No location'
+    unitId: reason_no_location
+  -
+    value: 'Not seen by an office presence source'
+    unitId: reason_not_seen_on_device
+  -
+    value: 'Required Days'
+    unitId: required_days
+  -
+    value: 'The rule was not added. It may already exist, or the user may be a service account.'
+    unitId: rule_not_added
+  -
+    value: 'Rule Type'
+    unitId: rule_type
+  -
+    value: 'The date is not allowed. A schedule must start on a Monday, and the employee must be on a fixed-weekdays policy on that date.'
+    unitId: schedule_date_not_allowed
+  -
+    value: 'Schedule Type'
+    unitId: schedule_type
+  -
+    value: 'Set Office Days'
+    unitId: set_office_days
+  -
+    value: 'Evaluation settings take effect from the effective date. The other settings apply at once.'
+    unitId: settings_effective_hint
+  -
+    value: 'Settling-in work days'
+    unitId: settling_work_days
+  -
+    value: 'A version that has started cannot be deleted'
+    unitId: started_version_cannot_be_deleted
+  -
+    value: 'Fixed weekdays'
+    unitId: type_fixed
+  -
+    value: 'Flexible'
+    unitId: type_flex
+  -
+    value: 'Block'
+    unitId: type_block
+  -
+    value: 'User'
+    unitId: user
+  -
+    value: 'The effective date is not allowed. It must be the first day of a period, not in the past, and the policy must not already have a version from that date.'
+    unitId: version_date_is_not_allowed
+  -
+    value: 'The schedule type, period and required days do not go together'
+    unitId: version_rules_are_not_allowed
+  -
+    value: 'Viewer Rules'
+    unitId: viewer_rules
+  -
+    value: 'The weekdays are not allowed. Choose exactly the required number of full working days.'
+    unitId: weekdays_not_allowed
+  -
+    value: 'The WFO start date is not set yet'
+    unitId: wfo_start_date_not_set
+  -
+    value: 'From {date}: {policy}'
+    unitId: upcoming_policy
+  -
+    value: 'WFO starts on {date}'
+    unitId: wfo_starts_on
+  -
+    value: 'You are exempt from WFO'
+    unitId: you_are_exempt
+  -
+    value: 'Office presence sources'
+    unitId: presence_sources
+  -
+    value: '(module off)'
+    unitId: source_off
+  -
+    value: 'Choose at least one office presence source'
+    unitId: choose_presence_source
+  -
+    value: 'No office presence source is active, so nobody is flagged as not seen in the office. Switch on the module of a chosen source, or choose another source in WFO Settings.'
+    unitId: no_presence_source_banner
+  -
+    value: 'Attended'
+    unitId: status_attended
+  -
+    value: 'Attended (manual)'
+    unitId: status_attended_manual
+  -
+    value: 'Excused'
+    unitId: status_excused
+  -
+    value: 'Excused (leave pending)'
+    unitId: status_excused_pending
+  -
+    value: 'Missed, make-up pending'
+    unitId: status_missed_open
+  -
+    value: 'Made up'
+    unitId: status_made_up
+  -
+    value: 'Violation'
+    unitId: status_violation
+  -
+    value: 'Not evaluated'
+    unitId: status_not_evaluated
+  -
+    value: 'Extra office day'
+    unitId: status_extra
+  -
+    value: 'Not yet'
+    unitId: status_not_yet
+  -
+    value: 'This policy is used by an assignment rule'
+    unitId: policy_is_used_by_a_rule
+  -
+    value: 'Assignment Rules'
+    unitId: assignment_rules
+  -
+    value: 'Checked from top to bottom: the first rule that matches an employee decides their policy. New employees get it automatically. Existing employees change only when you click Apply Rules.'
+    unitId: assignment_rules_hint
+  -
+    value: 'Add Rule'
+    unitId: add_rule
+  -
+    value: 'Edit Rule {n}'
+    unitId: edit_rule_n
+  -
+    value: 'Rule {n}'
+    unitId: rule_n
+  -
+    value: 'Matches'
+    unitId: matches
+  -
+    value: 'Move up'
+    unitId: move_up
+  -
+    value: 'Move down'
+    unitId: move_down
+  -
+    value: 'Everyone else'
+    unitId: everyone_else
+  -
+    value: 'Rules decide nothing'
+    unitId: rules_decide_nothing
+  -
+    value: 'Fallback, always last'
+    unitId: fallback_always_last
+  -
+    value: 'Any'
+    unitId: any
+  -
+    value: '(+ sub-units)'
+    unitId: plus_sub_units
+  -
+    value: 'Only these'
+    unitId: only_these
+  -
+    value: 'All except these'
+    unitId: all_except_these
+  -
+    value: 'Include sub-units under it'
+    unitId: include_sub_units
+  -
+    value: 'New job titles are covered automatically: they are not in this list.'
+    unitId: new_job_titles_are_covered
+  -
+    value: 'Search job titles'
+    unitId: search_job_titles
+  -
+    value: 'Matches {count} current employees'
+    unitId: rule_matches_count
+  -
+    value: 'Saving changes the rule only. Existing employees change when you click Apply Rules.'
+    unitId: rule_save_note
+  -
+    value: 'Choose at least one job title'
+    unitId: choose_job_titles
+  -
+    value: 'Apply Rules…'
+    unitId: apply_rules
+  -
+    value: 'Apply the Rules to Current Employees'
+    unitId: apply_rules_title
+  -
+    value: 'Runs as one bulk assignment, listed under Bulk Assignments. Employees who already have a later dated change, and your own record, are skipped and shown.'
+    unitId: apply_rules_note
+  -
+    value: 'current employees'
+    unitId: current_employees
+  -
+    value: 'will change policy'
+    unitId: will_change_policy
+  -
+    value: 'already on the right policy'
+    unitId: already_on_the_right_policy
+  -
+    value: 'Now'
+    unitId: now
+  -
+    value: 'Will Be'
+    unitId: will_be
+  -
+    value: 'Because Of'
+    unitId: because_of
+  -
+    value: 'Assign {count} employees'
+    unitId: assign_n_employees
+  -
+    value: 'Results update nightly: period totals and make-ups change the morning after. Today''s office presence shows as soon as you punch.'
+    unitId: results_update_nightly
+  -
+    value: 'Results as of {date}'
+    unitId: results_as_of
+  -
+    value: 'Period Results'
+    unitId: period_results
+  -
+    value: '{from} – {to}'
+    unitId: period_dates
+  -
+    value: 'No period results yet'
+    unitId: no_period_results
+  -
+    value: 'Required office days'
+    unitId: required_office_days
+  -
+    value: 'Days in office'
+    unitId: days_in_office
+  -
+    value: 'Missed, not made up yet'
+    unitId: open_misses
+  -
+    value: 'Violations'
+    unitId: violations
+  -
+    value: 'Period in progress'
+    unitId: status_in_progress
+  -
+    value: 'Compliant'
+    unitId: status_compliant
+  -
+    value: 'Upcoming Office Days'
+    unitId: upcoming_office_days
+  -
+    value: 'No expected office days in the next 4 weeks'
+    unitId: no_upcoming_office_days
+  -
+    value: 'Open Make-ups'
+    unitId: open_makeups
+  -
+    value: 'No misses waiting for a make-up'
+    unitId: no_open_makeups
+  -
+    value: 'Make up by {date}'
+    unitId: make_up_by
+  -
+    value: 'Made up on {date}'
+    unitId: made_up_on
+  -
+    value: 'Makes up for {date}'
+    unitId: makes_up_for
+  -
+    value: 'Day Results'
+    unitId: day_results
+  -
+    value: 'First device punch'
+    unitId: first_device_punch
+  -
+    value: 'Last device punch'
+    unitId: last_device_punch
+  -
+    value: 'Details'
+    unitId: details
+  -
+    value: 'Excused: holiday'
+    unitId: day_reason_holiday
+  -
+    value: 'Excused: leave'
+    unitId: day_reason_leave
+  -
+    value: 'Excused: home-town period'
+    unitId: day_reason_hometown
+  -
+    value: 'Excused: waived'
+    unitId: day_reason_waived
+  -
+    value: 'Excused: client posting'
+    unitId: day_reason_client_posting
+  -
+    value: 'No schedule set'
+    unitId: day_reason_no_schedule
+  -
+    value: 'Not employed'
+    unitId: day_reason_terminated
+  -
+    value: 'No office presence source'
+    unitId: day_reason_no_presence_source
+  -
+    value: 'No days yet'
+    unitId: no_days_yet
+  -
+    value: 'Scheduled office day'
+    unitId: expected_scheduled
+  -
+    value: 'Block plan day'
+    unitId: expected_block
+  -
+    value: 'Not an expected day'
+    unitId: expected_none
+  -
+    value: 'Exception pending'
+    unitId: exception_status_pending
+  -
+    value: 'Approved, make-up'
+    unitId: exception_status_approved_makeup
+  -
+    value: 'Approved, waived'
+    unitId: exception_status_approved_waived
+  -
+    value: 'Exception rejected'
+    unitId: exception_status_rejected
+  -
+    value: 'Exception cancelled'
+    unitId: exception_status_cancelled
+  -
+    value: 'Personal reason'
+    unitId: exception_category_personal
+  -
+    value: 'Illness'
+    unitId: exception_category_illness
+  -
+    value: 'Official work'
+    unitId: exception_category_official
+  -
+    value: 'Other reason'
+    unitId: exception_category_other
+  -
+    value: 'Apply for Exception'
+    unitId: apply_for_exception
+  -
+    value: 'Exceptions are not available to Exempt employees'
+    unitId: exceptions_not_available_exempt
+  -
+    value: 'No expected office days to apply for'
+    unitId: no_days_to_apply_for
+  -
+    value: 'Category'
+    unitId: exception_category
+  -
+    value: 'Make-up Date'
+    unitId: makeup_date
+  -
+    value: 'Up to {count} files: PDF, PNG or JPEG'
+    unitId: attachments_hint
+  -
+    value: 'HR is told when you submit; upload attachments right away.'
+    unitId: hr_told_on_submit
+  -
+    value: 'The application is saved. Submit again to upload the remaining files.'
+    unitId: application_saved_upload_remaining
+  -
+    value: 'My Applications'
+    unitId: my_applications
+  -
+    value: 'No applications yet'
+    unitId: no_applications
+  -
+    value: 'Decision Comment'
+    unitId: decision_comment
+  -
+    value: 'Requests'
+    unitId: requests
+  -
+    value: 'Daily Report'
+    unitId: daily_report
+  -
+    value: 'Expected'
+    unitId: expected
+  -
+    value: 'Present, not expected'
+    unitId: present_not_expected
+  -
+    value: 'Expected, not in'
+    unitId: expected_not_in
+  -
+    value: 'Provisional: not final yet'
+    unitId: provisional_not_final
+  -
+    value: 'Missed'
+    unitId: missed
+  -
+    value: 'Missed – web punch only'
+    unitId: missed_web_punch_only
+  -
+    value: 'Why expected'
+    unitId: why_expected
+  -
+    value: 'Correct day'
+    unitId: correct_day
+  -
+    value: 'Correct {name} on {date}'
+    unitId: correct_day_of
+  -
+    value: 'In office'
+    unitId: in_office
+  -
+    value: 'Not in office'
+    unitId: not_in_office
+  -
+    value: 'Remove correction'
+    unitId: remove_correction
+  -
+    value: 'Download CSV'
+    unitId: download_csv
+  -
+    value: 'Compliance Report'
+    unitId: compliance_report
+  -
+    value: 'Exceptions'
+    unitId: exceptions
+  -
+    value: 'Raise on Behalf'
+    unitId: raise_on_behalf
+  -
+    value: 'Approve as Make-up'
+    unitId: approve_makeup
+  -
+    value: 'Approve as Waived'
+    unitId: approve_waived
+  -
+    value: 'Cancel Exception'
+    unitId: cancel_exception
+  -
+    value: 'Cancellation Reason'
+    unitId: cancellation_reason
+  -
+    value: 'Exception Details'
+    unitId: exception_details
+  -
+    value: 'Raised by WFO HR'
+    unitId: raised_by_hr
+  -
+    value: 'Decided By'
+    unitId: decided_by
+  -
+    value: 'Decision'
+    unitId: decision
+  -
+    value: 'No history yet'
+    unitId: no_history
+  -
+    value: 'Compliance %'
+    unitId: compliance_pct
+  -
+    value: 'Open'
+    unitId: compliance_open
+  -
+    value: 'Missed without approval'
+    unitId: missed_without_approval
+  -
+    value: 'Only with Violations'
+    unitId: only_with_violations
+  -
+    value: 'Summary CSV'
+    unitId: summary_csv
+  -
+    value: 'Day-by-day CSV'
+    unitId: day_by_day_csv
+  -
+    value: 'Days of {name}'
+    unitId: days_of
+  -
+    value: 'Correction'
+    unitId: correction
+  -
+    value: 'Marked present'
+    unitId: correction_present
+  -
+    value: 'Marked absent'
+    unitId: correction_absent
+  -
+    value: 'Email is not configured, so WFO emails are not sent. Configure it under Admin › Configuration › Email Configuration.'
+    unitId: mail_not_configured
+  -
+    value: 'The date range can be at most 366 days'
+    unitId: date_range_too_long
+  -
+    value: 'Change history'
+    unitId: history
+  -
+    value: 'Recent exceptions for this employee'
+    unitId: recent_exceptions
+  -
+    value: 'No other exceptions'
+    unitId: no_other_exceptions
+  -
+    value: 'This Week at the Office'
+    unitId: this_week_office
+  -
+    value: '{done} of {total} office days done'
+    unitId: office_days_done
+  -
+    value: 'Today · {date}'
+    unitId: today_date
+  -
+    value: 'You''re in'
+    unitId: you_are_in
+  -
+    value: 'Not in yet'
+    unitId: not_in_yet
+  -
+    value: 'Not an office day'
+    unitId: not_an_office_day
+  -
+    value: 'Punched in at {time}'
+    unitId: punched_in_at
+  -
+    value: 'Next office day: {date}'
+    unitId: next_office_day
+  -
+    value: 'Week of {date}'
+    unitId: week_of
+  -
+    value: 'Office day'
+    unitId: legend_office_day
+  -
+    value: 'Holiday'
+    unitId: legend_holiday
+  -
+    value: 'Optional holiday'
+    unitId: legend_optional_holiday
+  -
+    value: 'Exception applied'
+    unitId: legend_exception_applied
+  -
+    value: 'Make-up day'
+    unitId: legend_makeup_day
+  -
+    value: 'Remote'
+    unitId: remote_day
+  -
+    value: 'Missed Office Days'
+    unitId: missed_office_days
+  -
+    value: 'Exception'
+    unitId: exception_column
+  -
+    value: 'Apply exception'
+    unitId: apply_exception_action
+  -
+    value: 'Edit exception'
+    unitId: edit_exception_action
+  -
+    value: 'Too late to apply'
+    unitId: too_late_to_apply
+  -
+    value: 'No approval'
+    unitId: no_approval
+  -
+    value: 'Waived by HR'
+    unitId: waived_by_hr
+  -
+    value: 'Window ended {date}'
+    unitId: window_ended
+  -
+    value: 'No missed office days'
+    unitId: no_missed_days
+  -
+    value: '{weekday} · Today'
+    unitId: weekday_today
+  -
+    value: 'Apply exception for {date}'
+    unitId: apply_exception_for_date
+  -
+    value: 'Edit exception for {date}'
+    unitId: edit_exception_for_date
+  -
+    value: 'WFO Exceptions'
+    unitId: wfo_exceptions
+  -
+    value: 'My exceptions'
+    unitId: my_exceptions
+  -
+    value: 'All exceptions'
+    unitId: filter_all_exceptions
+  -
+    value: 'Pending only'
+    unitId: filter_pending_exceptions
+  -
+    value: 'Decided'
+    unitId: filter_decided_exceptions
+  -
+    value: 'The application will be cancelled and HR will no longer review it.'
+    unitId: cancel_application_confirmation
+  -
+    value: 'Yes, cancel application'
+    unitId: yes_cancel_application
+  -
+    value: 'The changes in the form will be lost.'
+    unitId: discard_changes_confirmation
+  -
+    value: 'Yes, discard changes'
+    unitId: yes_discard_changes
+  -
+    value: 'Holiday: {name}'
+    unitId: holiday_named
+  -
+    value: 'Half holiday'
+    unitId: half_holiday
+  -
+    value: 'On leave'
+    unitId: on_leave
+  -
+    value: 'Set schedule'
+    unitId: tab_set_schedule
+  -
+    value: 'Uploads'
+    unitId: tab_uploads
+  -
+    value: 'Pick employees, choose office days, save. Saving replaces their current schedule from the effective date.'
+    unitId: set_schedule_hint
+  -
+    value: 'Download current schedule (Excel)'
+    unitId: download_current_schedule
+  -
+    value: 'Show employees'
+    unitId: show_employees
+  -
+    value: 'Show all'
+    unitId: show_all
+  -
+    value: 'Not set only'
+    unitId: not_set_only
+  -
+    value: 'Employees ({count})'
+    unitId: employees_count
+  -
+    value: '{count} selected'
+    unitId: selected_count
+  -
+    value: 'Select all employees'
+    unitId: select_all
+  -
+    value: 'Select {name}'
+    unitId: select_employee
+  -
+    value: 'Office days now'
+    unitId: office_days_now
+  -
+    value: 'Set by'
+    unitId: set_by
+  -
+    value: 'Upload {date}'
+    unitId: source_upload
+  -
+    value: 'Edit {date}'
+    unitId: source_edit
+  -
+    value: 'Earlier setup'
+    unitId: source_earlier
+  -
+    value: 'Not set'
+    unitId: source_not_set
+  -
+    value: 'By upload'
+    unitId: source_by_upload
+  -
+    value: 'By edit'
+    unitId: source_by_edit
+  -
+    value: 'Earlier setup (before this list)'
+    unitId: source_by_earlier
+  -
+    value: 'New schedule for {count} employees'
+    unitId: new_schedule_for
+  -
+    value: 'Click a day to turn it on or off. {count} days picked.'
+    unitId: days_picked_hint
+  -
+    value: 'Remark'
+    unitId: remark
+  -
+    value: 'These employees will be skipped'
+    unitId: will_be_skipped
+  -
+    value: 'Save for {saved} of {total}'
+    unitId: save_for_of
+  -
+    value: 'Saved for {count} employees'
+    unitId: saved_for_count
+  -
+    value: 'Download template for {scope}'
+    unitId: download_template_for
+  -
+    value: 'Every employee in the file must be in the chosen location and sub-unit (no sub-unit: the whole location). A narrower sub-unit''s upload wins over its parent''s for its own people.'
+    unitId: upload_scope_note
+  -
+    value: 'Lists the employees of this scope and their policy.'
+    unitId: upload_template_hint
+  -
+    value: 'Clear result'
+    unitId: clear_result
+  -
+    value: 'Current & upcoming'
+    unitId: current_and_upcoming
+  -
+    value: 'All uploads'
+    unitId: all_uploads
+  -
+    value: 'Uploaded by'
+    unitId: uploaded_by
+  -
+    value: 'Uploaded on'
+    unitId: uploaded_on
+  -
+    value: 'Employees in file'
+    unitId: employees_in_file
+  -
+    value: 'Rows saved / failed'
+    unitId: rows_saved_failed
+  -
+    value: 'Current'
+    unitId: upload_status_current
+  -
+    value: 'Upcoming'
+    unitId: upload_status_upcoming
+  -
+    value: 'Replaced {date}'
+    unitId: upload_status_replaced
+  -
+    value: 'File'
+    unitId: upload_file
+  -
+    value: 'Click a row to see its employees. Only one upload is current per location and sub-unit.'
+    unitId: uploads_list_hint
+  -
+    value: 'No uploads yet'
+    unitId: no_uploads_yet
+  -
+    value: '← Back to uploads'
+    unitId: back_to_uploads
+  -
+    value: 'Effective from {date} · uploaded by {by} on {at} · {saved} saved, {failed} failed'
+    unitId: upload_detail_summary
+  -
+    value: 'Original file ({type})'
+    unitId: original_file
+  -
+    value: 'In force'
+    unitId: now_in_force
+  -
+    value: 'Changed later by edit'
+    unitId: tile_changed_by_edit
+  -
+    value: 'Taken over by another upload'
+    unitId: tile_changed_by_upload
+  -
+    value: 'Rows not saved'
+    unitId: tile_not_saved
+  -
+    value: 'Employees in this upload'
+    unitId: employees_in_this_upload
+  -
+    value: 'All rows'
+    unitId: rows_filter_all
+  -
+    value: 'Changed later'
+    unitId: rows_filter_changed
+  -
+    value: 'Not saved'
+    unitId: rows_filter_not_saved
+  -
+    value: 'Office days in file'
+    unitId: office_days_in_file
+  -
+    value: 'Starts {date}'
+    unitId: now_starts
+  -
+    value: 'Changed by edit {date} ({by})'
+    unitId: now_changed_by_edit
+  -
+    value: 'Upload for {scope} from {date}'
+    unitId: now_changed_by_upload
+  -
+    value: 'Not saved: {error}'
+    unitId: now_not_saved
+  -
+    value: 'Posted employees are exempt from office days for these dates.'
+    unitId: posting_exempt_hint
+  -
+    value: 'Past'
+    unitId: posting_status_past
+  -
+    value: 'All postings'
+    unitId: all_postings
+  -
+    value: 'No client postings found'
+    unitId: no_postings_yet
+  -
+    value: '(deleted)'
+    unitId: deleted_scope_name
+  -
+    value: 'All sub-units'
+    unitId: all_subunits

@@ -31,6 +31,8 @@ use OrangeHRM\Core\Traits\UserRoleManagerTrait;
 use OrangeHRM\Entity\MenuItem;
 use OrangeHRM\Entity\Screen;
 use OrangeHRM\I18N\Traits\Service\I18NHelperTrait;
+use OrangeHRM\Wfo\Subscriber\WfoModuleStatusSubscriber; // Fork patch (WFO)
+use OrangeHRM\Wfo\Traits\Service\WfoVisibilityServiceTrait; // Fork patch (WFO)
 
 class MenuService
 {
@@ -38,6 +40,7 @@ class MenuService
     use ModuleScreenHelperTrait;
     use AuthUserTrait;
     use I18NHelperTrait;
+    use WfoVisibilityServiceTrait; // Fork patch (WFO)
 
     public const CORE_MENU_SIDE_PANEL_CACHE_KEY = 'core.menu.side_panel';
     public const CORE_MENU_TOP_RIBBON_CACHE_KEY = 'core.menu.top_ribbon';
@@ -116,6 +119,13 @@ class MenuService
                 $screen = $sidePanelMenuItem->getScreen();
                 if (is_null($screen)) {
                     throw new LogicException('Side panel menu item should have screen assigned');
+                }
+                // Fork patch (WFO): the WFO item only for users the module concerns. Cached with the session
+                if (
+                    $screen->getModule()->getName() === WfoModuleStatusSubscriber::MODULE_WFO
+                    && !$this->getWfoVisibilityService()->canSeeWfo($this->getAuthUser()->getUserId())
+                ) {
+                    continue;
                 }
                 $detailedSidePanelMenuItems[] = DetailedMenuItem::createFromMenuItem($sidePanelMenuItem);
             }

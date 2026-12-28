@@ -59,7 +59,18 @@
           </oxd-grid>
         </oxd-form-row>
 
-        <oxd-form-row>
+        <!-- Fork patch (optional holiday tiles): tiles replace the dates and duration -->
+        <template v-if="isOptionalHoliday">
+          <oxd-form-row>
+            <optional-holiday-picker
+              :model-value="leave.fromDate"
+              @update:model-value="onOptionalHolidayPick"
+            />
+          </oxd-form-row>
+        </template>
+
+        <!-- Fork patch (optional holiday tiles) -->
+        <oxd-form-row v-if="!isOptionalHoliday">
           <oxd-grid :cols="4" class="orangehrm-full-width-grid">
             <oxd-grid-item>
               <date-input
@@ -83,7 +94,8 @@
         </oxd-form-row>
 
         <!-- Single Day|Duration -->
-        <oxd-form-row v-if="appliedLeaveDuration == 1">
+        <!-- Fork patch (optional holiday tiles) -->
+        <oxd-form-row v-if="!isOptionalHoliday && appliedLeaveDuration == 1">
           <oxd-grid :cols="4" class="orangehrm-full-width-grid">
             <leave-duration-input
               v-model:duration="leave.duration.type"
@@ -97,7 +109,8 @@
         <!-- Single Day|Duration -->
 
         <!-- Partial Day|Duration -->
-        <oxd-form-row v-if="appliedLeaveDuration > 1">
+        <!-- Fork patch (optional holiday tiles) -->
+        <oxd-form-row v-if="!isOptionalHoliday && appliedLeaveDuration > 1">
           <oxd-grid :cols="4" class="orangehrm-full-width-grid">
             <oxd-grid-item>
               <oxd-input-field
@@ -155,7 +168,11 @@
 
         <oxd-form-actions>
           <required-text />
-          <submit-button :label="$t('general.apply')" />
+          <!-- Fork patch (optional holiday tiles) -->
+          <submit-button
+            :label="$t('general.apply')"
+            :disabled="isOptionalHoliday && !leave.fromDate"
+          />
         </oxd-form-actions>
       </oxd-form>
     </div>
@@ -175,6 +192,8 @@ import {APIService} from '@ohrm/core/util/services/api.service';
 import LeaveDurationInput from '@/orangehrmLeavePlugin/components/LeaveDurationInput';
 import LeaveBalance from '@/orangehrmLeavePlugin/components/LeaveBalance';
 import LeaveConflict from '@/orangehrmLeavePlugin/components/LeaveConflict';
+// Fork patch (optional holiday tiles)
+import OptionalHolidayPicker from '@/orangehrmLeavePlugin/components/OptionalHolidayPicker';
 import useLeaveValidators from '@/orangehrmLeavePlugin/util/composable/useLeaveValidators';
 import useForm from '@ohrm/core/util/composable/useForm';
 import useDateFormat from '@/core/util/composable/useDateFormat';
@@ -204,12 +223,19 @@ export default {
     'leave-duration-input': LeaveDurationInput,
     'leave-balance': LeaveBalance,
     'leave-conflict': LeaveConflict,
+    // Fork patch (optional holiday tiles)
+    'optional-holiday-picker': OptionalHolidayPicker,
   },
 
   props: {
     workShift: {
       type: Object,
       default: () => ({}),
+    },
+    // Fork patch (optional holiday tiles)
+    optionalLeaveTypeId: {
+      type: Number,
+      default: null,
     },
   },
 
@@ -265,6 +291,13 @@ export default {
   },
 
   computed: {
+    // Fork patch (optional holiday tiles)
+    isOptionalHoliday() {
+      return (
+        this.optionalLeaveTypeId !== null &&
+        this.leave.type?.id === this.optionalLeaveTypeId
+      );
+    },
     appliedLeaveDuration() {
       return diffInDays(this.leave.fromDate, this.leave.toDate);
     },
@@ -283,6 +316,13 @@ export default {
   },
 
   watch: {
+    // Fork patch (optional holiday tiles): dates of one form do not carry over to the other
+    isOptionalHoliday() {
+      this.leave.fromDate = null;
+      this.leave.toDate = null;
+      this.leave.partialOptions = null;
+      this.leave.duration = {type: null, fromTime: null, toTime: null};
+    },
     appliedLeaveDuration: function (duration) {
       if (duration === 1) {
         this.leave.duration.type = {id: 1, label: 'Full Day', key: 'full_day'};
@@ -318,6 +358,14 @@ export default {
   },
 
   methods: {
+    // Fork patch (optional holiday tiles)
+    onOptionalHolidayPick(date) {
+      this.leave.fromDate = date;
+      this.leave.toDate = date;
+      this.leave.duration.type = date
+        ? {id: 1, label: 'Full Day', key: 'full_day'}
+        : null;
+    },
     onSave() {
       this.isLoading = true;
       this.showLeaveConflict = false;

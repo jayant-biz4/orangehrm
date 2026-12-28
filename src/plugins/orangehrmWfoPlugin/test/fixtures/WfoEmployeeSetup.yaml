@@ -1,0 +1,73 @@
+# Today is 2026-12-12 (Sat). Go-live 2026-12-16 (Wed).
+# Users: 1 Hema (WfoHr, emp 1), 2 Ravi (WfoHr, emp 2), 5 Ada (Admin, not HR, emp 5), 7 Plain (ESS, emp 7)
+Config:
+  - {name: 'authorize_user_role_manager_class', value: 'BasicUserRoleManager'}
+  - {name: 'wfo.go_live_date', value: '2026-12-16'}
+  - {name: 'wfo.block_min_days', value: '5'}
+
+UserRole:
+  - {id: 1, name: 'Admin', display_name: 'Admin', is_assignable: 1, is_predefined: 1}
+  - {id: 2, name: 'ESS', display_name: 'ESS', is_assignable: 1, is_predefined: 1}
+  - {id: 3, name: 'Supervisor', display_name: 'Supervisor', is_assignable: 0, is_predefined: 1}
+  - {id: 20, name: 'WfoHr', display_name: 'WFO HR', is_assignable: 0, is_predefined: 1}
+  - {id: 21, name: 'WfoViewer', display_name: 'WFO Viewer', is_assignable: 0, is_predefined: 1}
+
+Subunit:
+  - {id: 1, name: 'Organization', lft: 1, rgt: 10, level: 0}
+  - {id: 2, name: 'HR', lft: 2, rgt: 5, level: 1}
+  - {id: 5, name: 'HR Operations', lft: 3, rgt: 4, level: 2}
+  - {id: 3, name: 'Engineering', lft: 6, rgt: 9, level: 1}
+  - {id: 4, name: 'Platform', lft: 7, rgt: 8, level: 2}
+
+JobTitle:
+  - {id: 1, jobTitleName: 'Delivery Manager', isDeleted: 0}
+  - {id: 2, jobTitleName: 'Engineer', isDeleted: 0}
+
+TerminationReason:
+  - {id: 1, name: 'Resigned'}
+
+EmployeeTerminationRecord:
+  - {id: 1, reason_id: 1, termination_date: '2026-11-30'}
+
+Employee:
+  - {empNumber: 1, firstName: 'Hema', lastName: 'Ops', employeeId: 'E001', work_station: 2, joined_date: '2025-01-06'}
+  - {empNumber: 2, firstName: 'Ravi', lastName: 'Rao', employeeId: 'E002', work_station: 5, joined_date: '2025-01-06'}
+  - {empNumber: 3, firstName: 'New', lastName: 'Joiner', employeeId: 'E003', work_station: 3, joined_date: '2026-12-09'}
+  - {empNumber: 4, firstName: 'Dev', lastName: 'Manager', employeeId: 'E004', work_station: 3, job_title_code: 1}
+  - {empNumber: 5, firstName: 'Ada', lastName: 'Admin', employeeId: 'E005', work_station: 3}
+  - {empNumber: 6, firstName: 'Gone', lastName: 'Away', employeeId: 'E006', work_station: 3, termination_id: 1}
+  - {empNumber: 7, firstName: 'Plain', lastName: 'Engineer', employeeId: 'E007', work_station: 4, job_title_code: 2}
+
+User:
+  - {id: 1, user_role_id: 2, emp_number: 1, user_name: 'hema', user_password: 'x', status: 1, deleted: 0}
+  - {id: 2, user_role_id: 2, emp_number: 2, user_name: 'ravi', user_password: 'x', status: 1, deleted: 0}
+  - {id: 5, user_role_id: 1, emp_number: 5, user_name: 'ada', user_password: 'x', status: 1, deleted: 0}
+  - {id: 7, user_role_id: 2, emp_number: 7, user_name: 'plain', user_password: 'x', status: 1, deleted: 0}
+
+WfoRoleRule:
+  - {id: 1, role: 'HR', rule_type: 'SUBUNIT', ref_id: 2, created_at: '2026-12-01 00:00:00'}
+
+WorkWeek:
+  - {id: 1, mon: 0, tue: 0, wed: 0, thu: 0, fri: 4, sat: 8, sun: 8}
+
+WfoPolicy:
+  - {id: 1, name: 'Standard', is_active: 1, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, name: 'Managers', is_active: 1, created_at: '2026-12-01 00:00:00'}
+  - {id: 3, name: 'Retired', is_active: 0, created_at: '2026-12-01 00:00:00'}
+  - {id: 4, name: 'Monthly flex', is_active: 1, created_at: '2026-12-01 00:00:00'}
+
+WfoPolicyVersion:
+  - {id: 1, policy_id: 1, effective_from: '2026-12-07', period: 'W', schedule_type: 'FIXED', required_days: 2, created_at: '2026-12-01 00:00:00'}
+  - {id: 2, policy_id: 2, effective_from: '2026-12-07', period: 'W', schedule_type: 'FIXED', required_days: 3, created_at: '2026-12-01 00:00:00'}
+  - {id: 3, policy_id: 3, effective_from: '2026-12-07', period: 'W', schedule_type: 'FLEX', required_days: 2, created_at: '2026-12-01 00:00:00'}
+  - {id: 4, policy_id: 4, effective_from: '2026-12-01', period: 'M', schedule_type: 'FLEX', required_days: 8, created_at: '2026-12-01 00:00:00'}
+
+WfoAssignment:
+  - {id: 1, emp_number: 1, policy_id: 1, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 4, policy_id: 2, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
+  - {id: 3, emp_number: 7, policy_id: 1, effective_from: '2026-12-07', created_at: '2026-12-01 00:00:00'}
+  - {id: 4, emp_number: 2, policy_id: 4, effective_from: '2026-12-01', created_at: '2026-12-01 00:00:00'}
+
+WfoClientPosting:
+  - {id: 1, emp_number: 7, from_date: '2026-12-14', to_date: '2026-12-31', client_name: 'Acme', created_at: '2026-12-01 00:00:00'}
+  - {id: 2, emp_number: 1, from_date: '2027-01-04', to_date: null, client_name: 'Globex', created_at: '2026-12-01 00:00:00'}

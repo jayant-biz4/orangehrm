@@ -20,6 +20,13 @@ apiv2_leave_optional_holidays:
   defaults:
     _api: OrangeHRM\Leave\Api\OptionalHolidayAPI
 
+apiv2_leave_optional_holiday_picks:
+  path: /api/v2/leave/optional-holiday-picks
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Leave\Api\OptionalHolidayPickAPI
+
 apiv2_leave_holidays:
   path: /api/v2/leave/holidays
   controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle

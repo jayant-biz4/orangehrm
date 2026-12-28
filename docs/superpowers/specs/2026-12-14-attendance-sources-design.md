@@ -121,7 +121,8 @@ All take and return value objects, never entities.
 - `getRecordsInWorkDay(int $empNumber, string $dayStartUserTime, string $dayEndUserTime): AttendanceRecordView[]`
 - `getRecordsFromSources(string[] $keys, int[] $empNumbers, string $fromUserTime, string $toUserTime): AttendanceRecordView[]`
   (punch-in **or** punch-out from one of the sources)
-- `getEmpNumbersWithRecordsFromSources(string[] $keys, int[] $empNumbers): int[]`
+- `getEmpNumbersWithRecordsFromSources(string[] $keys): int[]` (employees with any record punched in or out
+  from one of the sources, ever, whatever the sources' module status; WFO's Needs Setup)
 - `AttendanceRecordView{id, empNumber, punchIn/Out user and UTC times, timezone, state, inSource,
   outSource, inEditedAt, outEditedAt, notes}`
 

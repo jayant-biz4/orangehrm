@@ -1,0 +1,219 @@
+.wfo-hint {
+  margin-top: 0.5rem;
+  opacity: 0.75;
+}
+.wfo-switch-item {
+  display: flex;
+  align-items: flex-end;
+}
+.wfo-my-wfo-text {
+  margin-bottom: 0.75rem;
+}
+.wfo-my-wfo-link {
+  display: inline-block;
+  margin-top: 0.5rem;
+}
+.wfo-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.wfo-skipped {
+  margin-top: 1rem;
+}
+.wfo-note {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid $oxd-primary-one-color;
+  background-color: $oxd-background-pastel-white-color;
+}
+.wfo-error {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid $oxd-feedback-danger-color;
+  background-color: $oxd-background-pastel-white-color;
+}
+.wfo-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.wfo-rule-table-wrap {
+  overflow-x: auto;
+}
+.wfo-rule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  th {
+    text-align: left;
+    font-weight: 700;
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid $oxd-interface-gray-lighten-2-color;
+  }
+  td {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid $oxd-interface-gray-lighten-2-color;
+    vertical-align: middle;
+  }
+  tr[draggable='true'] {
+    cursor: grab;
+  }
+  tr.--dragging {
+    opacity: 0.5;
+  }
+}
+.wfo-rule-number {
+  white-space: nowrap;
+}
+.wfo-rule-handle {
+  opacity: 0.5;
+}
+.wfo-rule-actions {
+  display: flex;
+  gap: 0.25rem;
+  justify-content: flex-end;
+}
+.wfo-rule-everyone-else {
+  background-color: $oxd-background-pastel-white-color;
+}
+.wfo-rule-muted {
+  opacity: 0.75;
+}
+.wfo-chip {
+  display: inline-block;
+  padding: 0.25rem 0.625rem;
+  border-radius: 1rem;
+  background-color: $oxd-interface-gray-lighten-2-color;
+  white-space: nowrap;
+}
+.wfo-rule-job-title-box {
+  padding: 0.75rem;
+  border: 1px solid $oxd-primary-one-color;
+  border-radius: 0.75rem;
+}
+.wfo-rule-job-title-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.wfo-segmented {
+  display: flex;
+  gap: 0.25rem;
+}
+.wfo-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.wfo-tile {
+  padding: 0.875rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  background-color: $oxd-background-pastel-white-color;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &.--selected {
+    border-color: $oxd-primary-one-color;
+  }
+}
+.wfo-tile-count {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.wfo-period-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+.wfo-period-card {
+  padding: 1rem;
+  border: 1px solid $oxd-interface-gray-lighten-2-color;
+  border-radius: 0.75rem;
+}
+.wfo-period-card-title {
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+.wfo-upcoming-days {
+  margin: 0 0 0.75rem;
+  padding-left: 1.25rem;
+}
+.wfo-field-error {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: $oxd-feedback-danger-color;
+}
+.wfo-attachment-link {
+  display: block;
+}
+.wfo-history {
+  margin-top: 1rem;
+}
+.wfo-history-item {
+  margin-bottom: 0.25rem;
+}
+.wfo-exception-dialog {
+  max-width: 880px;
+}
+.wfo-detail-grid {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+.wfo-detail-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #64728c;
+}
+.wfo-history-title,
+.wfo-recent-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #64728c;
+}
+.wfo-recent {
+  margin-top: 1.25rem;
+}
+.wfo-recent-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  th {
+    text-align: left;
+    font-weight: 600;
+    color: #64728c;
+    padding: 0.375rem 0.5rem;
+    border-bottom: 1px solid $oxd-interface-gray-lighten-2-color;
+  }
+  td {
+    padding: 0.375rem 0.5rem;
+    border-bottom: 1px solid $oxd-interface-gray-lighten-2-color;
+  }
+}
+.wfo-csv-link {
+  text-decoration: none;
+}
+.wfo-daily-notes {
+  padding: 0 1.25rem;
+}
+.wfo-provisional {
+  font-weight: 700;
+  color: $oxd-feedback-danger-color;
+}
+.wfo-daily-tabs {
+  padding: 0 1.25rem;
+  margin-bottom: 0.75rem;
+}
+.wfo-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 0 1.25rem;
+  margin-bottom: 0.75rem;
+}

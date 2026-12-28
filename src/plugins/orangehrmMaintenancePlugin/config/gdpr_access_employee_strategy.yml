@@ -428,3 +428,126 @@ Entities :
           - {match: employee}
         parameters:
           - {field: "likedAtUtc", class: 'FormatWithDateTime'}
+
+  WfoAssignment:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "effectiveFrom", class: 'FormatWithDate'}
+          - {field: "policy", getter: ['getPolicy', 'getName']}
+
+  WfoSchedule:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "effectiveFrom", class: 'FormatWithDate'}
+          - {field: "weekdays", getter: 'getWeekdayNames'}
+
+  WfoClientPosting:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "fromDate", class: 'FormatWithDate'}
+          - {field: "toDate", class: 'FormatWithDate'}
+          - {field: "clientName"}
+          - {field: "note"}
+
+  WfoHistory:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "entity"}
+          - {field: "action"}
+          - {field: "createdAt", class: 'FormatWithDateTime'}
+  WfoBulkAssignmentSkip:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "reason"}
+
+  WfoDayResult:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "date", class: 'FormatWithDate'}
+          - {field: "status"}
+          - {field: "reason"}
+          - {field: "presentSource"}
+          - {field: "deviceIn", class: 'FormatWithTime'}
+          - {field: "deviceOut", class: 'FormatWithTime'}
+
+  WfoPeriodResult:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "periodStart", class: 'FormatWithDate'}
+          - {field: "periodEnd", class: 'FormatWithDate'}
+          - {field: "status"}
+
+  WfoCorrection:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "date", class: 'FormatWithDate'}
+          - {field: "present", getter: 'isPresent'}
+          - {field: "reason"}
+
+  WfoEmploymentGap:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "terminatedOn", class: 'FormatWithDate'}
+          - {field: "reactivatedOn", class: 'FormatWithDate'}
+
+  WfoException:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "date", class: 'FormatWithDate'}
+          - {field: "category"}
+          - {field: "reason"}
+          - {field: "makeupDate", class: 'FormatWithDate'}
+          - {field: "status"}
+          - {field: "raisedByHr", getter: 'isRaisedByHr'}
+          - {field: "decisionComment"}
+          - {field: "cancelReason"}
+
+  WfoAttachment:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "fileName"}
+          - {field: "fileType"}
+          - {field: "fileSize"}
+          - {field: "createdAt", class: 'FormatWithDateTime'}
+
+  WfoReminder:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "missDate", class: 'FormatWithDate'}
+          - {field: "sentAt", class: 'FormatWithDateTime'}

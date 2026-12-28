@@ -33,27 +33,27 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
     );
 
     public static $prefixLengthsPsr4 = array (
-        'p' =>
+        'p' => 
         array (
             'phpseclib3\\' => 11,
         ),
-        'e' =>
+        'e' => 
         array (
             'enshrined\\svgSanitize\\' => 22,
         ),
-        'Z' =>
+        'Z' => 
         array (
             'ZxcvbnPhp\\' => 10,
         ),
-        'W' =>
+        'W' => 
         array (
             'Webmozart\\Assert\\' => 17,
         ),
-        'T' =>
+        'T' => 
         array (
             'Twig\\' => 5,
         ),
-        'S' =>
+        'S' => 
         array (
             'Symfony\\Polyfill\\Php81\\' => 23,
             'Symfony\\Polyfill\\Php80\\' => 23,
@@ -96,12 +96,12 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             'Symfony\\Bridge\\PsrHttpMessage\\' => 30,
             'ScssPhp\\ScssPhp\\' => 16,
         ),
-        'R' =>
+        'R' => 
         array (
             'Respect\\Validation\\' => 19,
             'Respect\\Stringifier\\' => 20,
         ),
-        'P' =>
+        'P' => 
         array (
             'Psr\\Log\\' => 8,
             'Psr\\Http\\Message\\' => 17,
@@ -112,11 +112,13 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             'PhpParser\\' => 10,
             'ParagonIE\\ConstantTime\\' => 23,
         ),
-        'O' =>
+        'O' => 
         array (
             'OrangeHRM\\WorkspaceNotifications\\' => 33,
+            'OrangeHRM\\Wfo\\' => 14,
             'OrangeHRM\\Time\\' => 15,
             'OrangeHRM\\Tests\\WorkspaceNotifications\\' => 39,
+            'OrangeHRM\\Tests\\Wfo\\' => 20,
             'OrangeHRM\\Tests\\Time\\' => 21,
             'OrangeHRM\\Tests\\TeamsBot\\' => 25,
             'OrangeHRM\\Tests\\Recruitment\\' => 28,
@@ -171,15 +173,15 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             'OrangeHRM\\Admin\\' => 16,
             'OpenApi\\' => 8,
         ),
-        'N' =>
+        'N' => 
         array (
             'Nyholm\\Psr7\\' => 12,
         ),
-        'M' =>
+        'M' => 
         array (
             'Monolog\\' => 8,
         ),
-        'L' =>
+        'L' => 
         array (
             'League\\Uri\\' => 11,
             'League\\OAuth2\\Server\\' => 21,
@@ -188,17 +190,17 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             'Lcobucci\\Clock\\' => 15,
             'Laravel\\SerializableClosure\\' => 28,
         ),
-        'G' =>
+        'G' => 
         array (
             'GuzzleHttp\\Psr7\\' => 16,
             'GuzzleHttp\\Promise\\' => 19,
             'GuzzleHttp\\' => 11,
         ),
-        'E' =>
+        'E' => 
         array (
             'Egulias\\EmailValidator\\' => 23,
         ),
-        'D' =>
+        'D' => 
         array (
             'Doctrine\\Persistence\\' => 21,
             'Doctrine\\ORM\\' => 13,
@@ -214,7 +216,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             'Defuse\\Crypto\\' => 14,
             'DeepCopy\\' => 9,
         ),
-        'C' =>
+        'C' => 
         array (
             'Crunz\\' => 6,
             'Cron\\' => 5,
@@ -222,404 +224,412 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
     );
 
     public static $prefixDirsPsr4 = array (
-        'phpseclib3\\' =>
+        'phpseclib3\\' => 
         array (
             0 => __DIR__ . '/..' . '/phpseclib/phpseclib/phpseclib',
         ),
-        'enshrined\\svgSanitize\\' =>
+        'enshrined\\svgSanitize\\' => 
         array (
             0 => __DIR__ . '/..' . '/enshrined/svg-sanitize/src',
         ),
-        'ZxcvbnPhp\\' =>
+        'ZxcvbnPhp\\' => 
         array (
             0 => __DIR__ . '/..' . '/bjeavons/zxcvbn-php/src',
         ),
-        'Webmozart\\Assert\\' =>
+        'Webmozart\\Assert\\' => 
         array (
             0 => __DIR__ . '/..' . '/webmozart/assert/src',
         ),
-        'Twig\\' =>
+        'Twig\\' => 
         array (
             0 => __DIR__ . '/..' . '/twig/twig/src',
         ),
-        'Symfony\\Polyfill\\Php81\\' =>
+        'Symfony\\Polyfill\\Php81\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-php81',
         ),
-        'Symfony\\Polyfill\\Php80\\' =>
+        'Symfony\\Polyfill\\Php80\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-php80',
         ),
-        'Symfony\\Polyfill\\Php73\\' =>
+        'Symfony\\Polyfill\\Php73\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-php73',
         ),
-        'Symfony\\Polyfill\\Mbstring\\' =>
+        'Symfony\\Polyfill\\Mbstring\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-mbstring',
         ),
-        'Symfony\\Polyfill\\Intl\\Normalizer\\' =>
+        'Symfony\\Polyfill\\Intl\\Normalizer\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-intl-normalizer',
         ),
-        'Symfony\\Polyfill\\Intl\\MessageFormatter\\' =>
+        'Symfony\\Polyfill\\Intl\\MessageFormatter\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-intl-messageformatter',
         ),
-        'Symfony\\Polyfill\\Intl\\Idn\\' =>
+        'Symfony\\Polyfill\\Intl\\Idn\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-intl-idn',
         ),
-        'Symfony\\Polyfill\\Intl\\Grapheme\\' =>
+        'Symfony\\Polyfill\\Intl\\Grapheme\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-intl-grapheme',
         ),
-        'Symfony\\Polyfill\\Ctype\\' =>
+        'Symfony\\Polyfill\\Ctype\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-ctype',
         ),
-        'Symfony\\Contracts\\Translation\\' =>
+        'Symfony\\Contracts\\Translation\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/translation-contracts',
         ),
-        'Symfony\\Contracts\\Service\\' =>
+        'Symfony\\Contracts\\Service\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/service-contracts',
         ),
-        'Symfony\\Contracts\\EventDispatcher\\' =>
+        'Symfony\\Contracts\\EventDispatcher\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/event-dispatcher-contracts',
         ),
-        'Symfony\\Contracts\\Cache\\' =>
+        'Symfony\\Contracts\\Cache\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/cache-contracts',
         ),
-        'Symfony\\Component\\Yaml\\' =>
+        'Symfony\\Component\\Yaml\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/yaml',
         ),
-        'Symfony\\Component\\VarExporter\\' =>
+        'Symfony\\Component\\VarExporter\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/var-exporter',
         ),
-        'Symfony\\Component\\VarDumper\\' =>
+        'Symfony\\Component\\VarDumper\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/var-dumper',
         ),
-        'Symfony\\Component\\Translation\\' =>
+        'Symfony\\Component\\Translation\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/translation',
         ),
-        'Symfony\\Component\\String\\' =>
+        'Symfony\\Component\\String\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/string',
         ),
-        'Symfony\\Component\\Security\\Csrf\\' =>
+        'Symfony\\Component\\Security\\Csrf\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/security-csrf',
         ),
-        'Symfony\\Component\\Security\\Core\\' =>
+        'Symfony\\Component\\Security\\Core\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/security-core',
         ),
-        'Symfony\\Component\\Routing\\' =>
+        'Symfony\\Component\\Routing\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/routing',
         ),
-        'Symfony\\Component\\Process\\' =>
+        'Symfony\\Component\\Process\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/process',
         ),
-        'Symfony\\Component\\PasswordHasher\\' =>
+        'Symfony\\Component\\PasswordHasher\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/password-hasher',
         ),
-        'Symfony\\Component\\OptionsResolver\\' =>
+        'Symfony\\Component\\OptionsResolver\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/options-resolver',
         ),
-        'Symfony\\Component\\Mime\\' =>
+        'Symfony\\Component\\Mime\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/mime',
         ),
-        'Symfony\\Component\\Mailer\\' =>
+        'Symfony\\Component\\Mailer\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/mailer',
         ),
-        'Symfony\\Component\\Lock\\' =>
+        'Symfony\\Component\\Lock\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/lock',
         ),
-        'Symfony\\Component\\Ldap\\' =>
+        'Symfony\\Component\\Ldap\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/ldap',
         ),
-        'Symfony\\Component\\HttpKernel\\' =>
+        'Symfony\\Component\\HttpKernel\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/http-kernel',
         ),
-        'Symfony\\Component\\HttpFoundation\\' =>
+        'Symfony\\Component\\HttpFoundation\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/http-foundation',
         ),
-        'Symfony\\Component\\Finder\\' =>
+        'Symfony\\Component\\Finder\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/finder',
         ),
-        'Symfony\\Component\\Filesystem\\' =>
+        'Symfony\\Component\\Filesystem\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/filesystem',
         ),
-        'Symfony\\Component\\EventDispatcher\\' =>
+        'Symfony\\Component\\EventDispatcher\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/event-dispatcher',
         ),
-        'Symfony\\Component\\ErrorHandler\\' =>
+        'Symfony\\Component\\ErrorHandler\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/error-handler',
         ),
-        'Symfony\\Component\\DependencyInjection\\' =>
+        'Symfony\\Component\\DependencyInjection\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/dependency-injection',
         ),
-        'Symfony\\Component\\Console\\' =>
+        'Symfony\\Component\\Console\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/console',
         ),
-        'Symfony\\Component\\Config\\' =>
+        'Symfony\\Component\\Config\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/config',
         ),
-        'Symfony\\Component\\Cache\\' =>
+        'Symfony\\Component\\Cache\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/cache',
         ),
-        'Symfony\\Bridge\\PsrHttpMessage\\' =>
+        'Symfony\\Bridge\\PsrHttpMessage\\' => 
         array (
             0 => __DIR__ . '/..' . '/symfony/psr-http-message-bridge',
         ),
-        'ScssPhp\\ScssPhp\\' =>
+        'ScssPhp\\ScssPhp\\' => 
         array (
             0 => __DIR__ . '/..' . '/scssphp/scssphp/src',
         ),
-        'Respect\\Validation\\' =>
+        'Respect\\Validation\\' => 
         array (
             0 => __DIR__ . '/..' . '/respect/validation/library',
         ),
-        'Respect\\Stringifier\\' =>
+        'Respect\\Stringifier\\' => 
         array (
             0 => __DIR__ . '/..' . '/respect/stringifier/src',
         ),
-        'Psr\\Log\\' =>
+        'Psr\\Log\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/log/Psr/Log',
         ),
-        'Psr\\Http\\Message\\' =>
+        'Psr\\Http\\Message\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/http-factory/src',
             1 => __DIR__ . '/..' . '/psr/http-message/src',
         ),
-        'Psr\\Http\\Client\\' =>
+        'Psr\\Http\\Client\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/http-client/src',
         ),
-        'Psr\\EventDispatcher\\' =>
+        'Psr\\EventDispatcher\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/event-dispatcher/src',
         ),
-        'Psr\\Container\\' =>
+        'Psr\\Container\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/container/src',
         ),
-        'Psr\\Cache\\' =>
+        'Psr\\Cache\\' => 
         array (
             0 => __DIR__ . '/..' . '/psr/cache/src',
         ),
-        'PhpParser\\' =>
+        'PhpParser\\' => 
         array (
             0 => __DIR__ . '/..' . '/nikic/php-parser/lib/PhpParser',
         ),
-        'ParagonIE\\ConstantTime\\' =>
+        'ParagonIE\\ConstantTime\\' => 
         array (
             0 => __DIR__ . '/..' . '/paragonie/constant_time_encoding/src',
         ),
-        'OrangeHRM\\WorkspaceNotifications\\' =>
+        'OrangeHRM\\WorkspaceNotifications\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin',
         ),
-        'OrangeHRM\\Time\\' =>
+        'OrangeHRM\\Wfo\\' => 
+        array (
+            0 => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin',
+        ),
+        'OrangeHRM\\Time\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmTimePlugin',
         ),
-        'OrangeHRM\\Tests\\WorkspaceNotifications\\' =>
+        'OrangeHRM\\Tests\\WorkspaceNotifications\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Time\\' =>
+        'OrangeHRM\\Tests\\Wfo\\' => 
+        array (
+            0 => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test',
+        ),
+        'OrangeHRM\\Tests\\Time\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmTimePlugin/test',
         ),
-        'OrangeHRM\\Tests\\TeamsBot\\' =>
+        'OrangeHRM\\Tests\\TeamsBot\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmTeamsBotPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Recruitment\\' =>
+        'OrangeHRM\\Tests\\Recruitment\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmRecruitmentPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Pim\\' =>
+        'OrangeHRM\\Tests\\Pim\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Performance\\' =>
+        'OrangeHRM\\Tests\\Performance\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmPerformancePlugin/test',
         ),
-        'OrangeHRM\\Tests\\OpenidAuthentication\\' =>
+        'OrangeHRM\\Tests\\OpenidAuthentication\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmOpenidAuthenticationPlugin/test',
         ),
-        'OrangeHRM\\Tests\\OAuth\\' =>
+        'OrangeHRM\\Tests\\OAuth\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCoreOAuthPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Mobile\\' =>
+        'OrangeHRM\\Tests\\Mobile\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmMobilePlugin/test',
         ),
-        'OrangeHRM\\Tests\\Maintenance\\' =>
+        'OrangeHRM\\Tests\\Maintenance\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmMaintenancePlugin/test',
         ),
-        'OrangeHRM\\Tests\\Leave\\' =>
+        'OrangeHRM\\Tests\\Leave\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test',
         ),
-        'OrangeHRM\\Tests\\LDAP\\' =>
+        'OrangeHRM\\Tests\\LDAP\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmLDAPAuthenticationPlugin/test',
         ),
-        'OrangeHRM\\Tests\\I18N\\' =>
+        'OrangeHRM\\Tests\\I18N\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmI18NPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Help\\' =>
+        'OrangeHRM\\Tests\\Help\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmHelpPlugin/test',
         ),
-        'OrangeHRM\\Tests\\EsslDevice\\' =>
+        'OrangeHRM\\Tests\\EsslDevice\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test',
         ),
-        'OrangeHRM\\Tests\\Dashboard\\' =>
+        'OrangeHRM\\Tests\\Dashboard\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmDashboardPlugin/test',
         ),
-        'OrangeHRM\\Tests\\CorporateDirectory\\' =>
+        'OrangeHRM\\Tests\\CorporateDirectory\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCorporateDirectoryPlugin/test',
         ),
-        'OrangeHRM\\Tests\\CorporateBranding\\' =>
+        'OrangeHRM\\Tests\\CorporateBranding\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCorporateBrandingPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Core\\' =>
+        'OrangeHRM\\Tests\\Core\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCorePlugin/test',
         ),
-        'OrangeHRM\\Tests\\Claim\\' =>
+        'OrangeHRM\\Tests\\Claim\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmClaimPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Buzz\\' =>
+        'OrangeHRM\\Tests\\Buzz\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmBuzzPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Authentication\\' =>
+        'OrangeHRM\\Tests\\Authentication\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAuthenticationPlugin/test',
         ),
-        'OrangeHRM\\Tests\\Attendance\\' =>
+        'OrangeHRM\\Tests\\Attendance\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test',
         ),
-        'OrangeHRM\\Tests\\Admin\\' =>
+        'OrangeHRM\\Tests\\Admin\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test',
         ),
-        'OrangeHRM\\Tests\\' =>
+        'OrangeHRM\\Tests\\' => 
         array (
             0 => __DIR__ . '/../..' . '/test/phpunit',
         ),
-        'OrangeHRM\\TeamsBot\\' =>
+        'OrangeHRM\\TeamsBot\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmTeamsBotPlugin',
         ),
-        'OrangeHRM\\SystemCheck\\' =>
+        'OrangeHRM\\SystemCheck\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmSystemCheckPlugin',
         ),
-        'OrangeHRM\\Recruitment\\' =>
+        'OrangeHRM\\Recruitment\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmRecruitmentPlugin',
         ),
-        'OrangeHRM\\Pim\\' =>
+        'OrangeHRM\\Pim\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin',
         ),
-        'OrangeHRM\\Performance\\' =>
+        'OrangeHRM\\Performance\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmPerformancePlugin',
         ),
-        'OrangeHRM\\OpenidAuthentication\\' =>
+        'OrangeHRM\\OpenidAuthentication\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmOpenidAuthenticationPlugin',
         ),
-        'OrangeHRM\\ORM\\' =>
+        'OrangeHRM\\ORM\\' => 
         array (
             0 => __DIR__ . '/../..' . '/lib/orm',
         ),
-        'OrangeHRM\\OAuth\\' =>
+        'OrangeHRM\\OAuth\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCoreOAuthPlugin',
         ),
-        'OrangeHRM\\Mobile\\' =>
+        'OrangeHRM\\Mobile\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmMobilePlugin',
         ),
-        'OrangeHRM\\Maintenance\\' =>
+        'OrangeHRM\\Maintenance\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmMaintenancePlugin',
         ),
-        'OrangeHRM\\Leave\\' =>
+        'OrangeHRM\\Leave\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin',
         ),
-        'OrangeHRM\\LDAP\\' =>
+        'OrangeHRM\\LDAP\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmLDAPAuthenticationPlugin',
         ),
-        'OrangeHRM\\Installer\\' =>
+        'OrangeHRM\\Installer\\' => 
         array (
             0 => __DIR__ . '/../..' . '/../installer',
         ),
-        'OrangeHRM\\I18N\\' =>
+        'OrangeHRM\\I18N\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmI18NPlugin',
         ),
-        'OrangeHRM\\Help\\' =>
+        'OrangeHRM\\Help\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmHelpPlugin',
         ),
-        'OrangeHRM\\Framework\\' =>
+        'OrangeHRM\\Framework\\' => 
         array (
             0 => __DIR__ . '/../..' . '/lib/framework',
         ),
-        'OrangeHRM\\EsslDevice\\' =>
+        'OrangeHRM\\EsslDevice\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin',
         ),
-        'OrangeHRM\\Entity\\' =>
+        'OrangeHRM\\Entity\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/entity',
             1 => __DIR__ . '/../..' . '/plugins/orangehrmPerformancePlugin/entity',
@@ -638,159 +648,160 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
             14 => __DIR__ . '/../..' . '/plugins/orangehrmClaimPlugin/entity',
             15 => __DIR__ . '/../..' . '/plugins/orangehrmOpenidAuthenticationPlugin/entity',
             16 => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/entity',
-            17 => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/entity',
+            17 => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity',
+            18 => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/entity',
         ),
-        'OrangeHRM\\Dashboard\\' =>
+        'OrangeHRM\\Dashboard\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmDashboardPlugin',
         ),
-        'OrangeHRM\\CorporateDirectory\\' =>
+        'OrangeHRM\\CorporateDirectory\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCorporateDirectoryPlugin',
         ),
-        'OrangeHRM\\CorporateBranding\\' =>
+        'OrangeHRM\\CorporateBranding\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCorporateBrandingPlugin',
         ),
-        'OrangeHRM\\Core\\' =>
+        'OrangeHRM\\Core\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmCorePlugin',
         ),
-        'OrangeHRM\\Config\\' =>
+        'OrangeHRM\\Config\\' => 
         array (
             0 => __DIR__ . '/../..' . '/lib/config',
         ),
-        'OrangeHRM\\Claim\\' =>
+        'OrangeHRM\\Claim\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmClaimPlugin',
         ),
-        'OrangeHRM\\Buzz\\' =>
+        'OrangeHRM\\Buzz\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmBuzzPlugin',
         ),
-        'OrangeHRM\\Authentication\\' =>
+        'OrangeHRM\\Authentication\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAuthenticationPlugin',
         ),
-        'OrangeHRM\\Attendance\\' =>
+        'OrangeHRM\\Attendance\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin',
         ),
-        'OrangeHRM\\Admin\\' =>
+        'OrangeHRM\\Admin\\' => 
         array (
             0 => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin',
         ),
-        'OpenApi\\' =>
+        'OpenApi\\' => 
         array (
             0 => __DIR__ . '/..' . '/zircote/swagger-php/src',
         ),
-        'Nyholm\\Psr7\\' =>
+        'Nyholm\\Psr7\\' => 
         array (
             0 => __DIR__ . '/..' . '/nyholm/psr7/src',
         ),
-        'Monolog\\' =>
+        'Monolog\\' => 
         array (
             0 => __DIR__ . '/..' . '/monolog/monolog/src/Monolog',
         ),
-        'League\\Uri\\' =>
+        'League\\Uri\\' => 
         array (
             0 => __DIR__ . '/..' . '/league/uri/src',
             1 => __DIR__ . '/..' . '/league/uri-interfaces/src',
         ),
-        'League\\OAuth2\\Server\\' =>
+        'League\\OAuth2\\Server\\' => 
         array (
             0 => __DIR__ . '/..' . '/league/oauth2-server/src',
         ),
-        'League\\Event\\' =>
+        'League\\Event\\' => 
         array (
             0 => __DIR__ . '/..' . '/league/event/src',
         ),
-        'Lcobucci\\JWT\\' =>
+        'Lcobucci\\JWT\\' => 
         array (
             0 => __DIR__ . '/..' . '/lcobucci/jwt/src',
         ),
-        'Lcobucci\\Clock\\' =>
+        'Lcobucci\\Clock\\' => 
         array (
             0 => __DIR__ . '/..' . '/lcobucci/clock/src',
         ),
-        'Laravel\\SerializableClosure\\' =>
+        'Laravel\\SerializableClosure\\' => 
         array (
             0 => __DIR__ . '/..' . '/laravel/serializable-closure/src',
         ),
-        'GuzzleHttp\\Psr7\\' =>
+        'GuzzleHttp\\Psr7\\' => 
         array (
             0 => __DIR__ . '/..' . '/guzzlehttp/psr7/src',
         ),
-        'GuzzleHttp\\Promise\\' =>
+        'GuzzleHttp\\Promise\\' => 
         array (
             0 => __DIR__ . '/..' . '/guzzlehttp/promises/src',
         ),
-        'GuzzleHttp\\' =>
+        'GuzzleHttp\\' => 
         array (
             0 => __DIR__ . '/..' . '/guzzlehttp/guzzle/src',
         ),
-        'Egulias\\EmailValidator\\' =>
+        'Egulias\\EmailValidator\\' => 
         array (
             0 => __DIR__ . '/..' . '/egulias/email-validator/src',
         ),
-        'Doctrine\\Persistence\\' =>
+        'Doctrine\\Persistence\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/persistence/src/Persistence',
         ),
-        'Doctrine\\ORM\\' =>
+        'Doctrine\\ORM\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/orm/src',
         ),
-        'Doctrine\\Instantiator\\' =>
+        'Doctrine\\Instantiator\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/instantiator/src/Doctrine/Instantiator',
         ),
-        'Doctrine\\Inflector\\' =>
+        'Doctrine\\Inflector\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/inflector/lib/Doctrine/Inflector',
         ),
-        'Doctrine\\Deprecations\\' =>
+        'Doctrine\\Deprecations\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/deprecations/src',
         ),
-        'Doctrine\\DBAL\\' =>
+        'Doctrine\\DBAL\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/dbal/src',
         ),
-        'Doctrine\\Common\\Lexer\\' =>
+        'Doctrine\\Common\\Lexer\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/lexer/src',
         ),
-        'Doctrine\\Common\\Collections\\' =>
+        'Doctrine\\Common\\Collections\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/collections/lib/Doctrine/Common/Collections',
         ),
-        'Doctrine\\Common\\Cache\\' =>
+        'Doctrine\\Common\\Cache\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/cache/lib/Doctrine/Common/Cache',
         ),
-        'Doctrine\\Common\\Annotations\\' =>
+        'Doctrine\\Common\\Annotations\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/annotations/lib/Doctrine/Common/Annotations',
         ),
-        'Doctrine\\Common\\' =>
+        'Doctrine\\Common\\' => 
         array (
             0 => __DIR__ . '/..' . '/doctrine/common/src',
             1 => __DIR__ . '/..' . '/doctrine/event-manager/src',
         ),
-        'Defuse\\Crypto\\' =>
+        'Defuse\\Crypto\\' => 
         array (
             0 => __DIR__ . '/..' . '/defuse/php-encryption/src',
         ),
-        'DeepCopy\\' =>
+        'DeepCopy\\' => 
         array (
             0 => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy',
         ),
-        'Crunz\\' =>
+        'Crunz\\' => 
         array (
             0 => __DIR__ . '/..' . '/crunzphp/crunz/src',
         ),
-        'Cron\\' =>
+        'Cron\\' => 
         array (
             0 => __DIR__ . '/..' . '/dragonmantank/cron-expression/src/Cron',
         ),
@@ -3313,6 +3324,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Dashboard\\Traits\\Service\\QuickLaunchServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmDashboardPlugin/Traits/Service/QuickLaunchServiceTrait.php',
         'OrangeHRM\\Entity\\AbstractDisplayField' => __DIR__ . '/../..' . '/plugins/orangehrmCorePlugin/entity/AbstractDisplayField.php',
         'OrangeHRM\\Entity\\ApiPermission' => __DIR__ . '/../..' . '/plugins/orangehrmCorePlugin/entity/ApiPermission.php',
+        'OrangeHRM\\Entity\\AttendanceDevicePresence' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/entity/AttendanceDevicePresence.php',
         'OrangeHRM\\Entity\\AttendanceRecord' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/entity/AttendanceRecord.php',
         'OrangeHRM\\Entity\\AttendanceRecordSource' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/entity/AttendanceRecordSource.php',
         'OrangeHRM\\Entity\\AttendanceSource' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/entity/AttendanceSource.php',
@@ -3540,15 +3552,43 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Entity\\VacancyAttachment' => __DIR__ . '/../..' . '/plugins/orangehrmRecruitmentPlugin/entity/VacancyAttachment.php',
         'OrangeHRM\\Entity\\Webhook' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/entity/Webhook.php',
         'OrangeHRM\\Entity\\WebhookDelivery' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/entity/WebhookDelivery.php',
+        'OrangeHRM\\Entity\\WfoAssignment' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoAssignment.php',
+        'OrangeHRM\\Entity\\WfoAssignmentRule' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoAssignmentRule.php',
+        'OrangeHRM\\Entity\\WfoAttachment' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoAttachment.php',
+        'OrangeHRM\\Entity\\WfoAttachmentAccess' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoAttachmentAccess.php',
+        'OrangeHRM\\Entity\\WfoBulkAssignment' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoBulkAssignment.php',
+        'OrangeHRM\\Entity\\WfoBulkAssignmentSkip' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoBulkAssignmentSkip.php',
+        'OrangeHRM\\Entity\\WfoClientPosting' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoClientPosting.php',
+        'OrangeHRM\\Entity\\WfoCorrection' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoCorrection.php',
+        'OrangeHRM\\Entity\\WfoDayResult' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoDayResult.php',
+        'OrangeHRM\\Entity\\WfoEmploymentGap' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoEmploymentGap.php',
+        'OrangeHRM\\Entity\\WfoException' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoException.php',
+        'OrangeHRM\\Entity\\WfoHistory' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoHistory.php',
+        'OrangeHRM\\Entity\\WfoJobTitleDefault' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoJobTitleDefault.php',
+        'OrangeHRM\\Entity\\WfoModuleLog' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoModuleLog.php',
+        'OrangeHRM\\Entity\\WfoPeriodResult' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoPeriodResult.php',
+        'OrangeHRM\\Entity\\WfoPolicy' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoPolicy.php',
+        'OrangeHRM\\Entity\\WfoPolicyVersion' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoPolicyVersion.php',
+        'OrangeHRM\\Entity\\WfoReminder' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoReminder.php',
+        'OrangeHRM\\Entity\\WfoRoleRule' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoRoleRule.php',
+        'OrangeHRM\\Entity\\WfoSchedule' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoSchedule.php',
+        'OrangeHRM\\Entity\\WfoScheduleUpload' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoScheduleUpload.php',
+        'OrangeHRM\\Entity\\WfoSetting' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/entity/WfoSetting.php',
         'OrangeHRM\\Entity\\WorkShift' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/entity/WorkShift.php',
         'OrangeHRM\\Entity\\WorkWeek' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/entity/WorkWeek.php',
         'OrangeHRM\\Entity\\WorkflowStateMachine' => __DIR__ . '/../..' . '/plugins/orangehrmCorePlugin/entity/WorkflowStateMachine.php',
         'OrangeHRM\\Entity\\WorkspaceNotificationLog' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/entity/WorkspaceNotificationLog.php',
         'OrangeHRM\\Entity\\WorkspaceNotificationRegistration' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/entity/WorkspaceNotificationRegistration.php',
         'OrangeHRM\\EsslDevice\\Api\\DeviceImportAPI' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Api/DeviceImportAPI.php',
+        'OrangeHRM\\EsslDevice\\Api\\EsslDeviceSettingsAPI' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Api/EsslDeviceSettingsAPI.php',
         'OrangeHRM\\EsslDevice\\Command\\EsslDeviceClientsCommand' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Command/EsslDeviceClientsCommand.php',
+        'OrangeHRM\\EsslDevice\\Command\\EsslDeviceCloseDaysCommand' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Command/EsslDeviceCloseDaysCommand.php',
         'OrangeHRM\\EsslDevice\\Command\\EsslDeviceSchemaCommand' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Command/EsslDeviceSchemaCommand.php',
+        'OrangeHRM\\EsslDevice\\Controller\\EsslDeviceSettingsController' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Controller/EsslDeviceSettingsController.php',
+        'OrangeHRM\\EsslDevice\\Dao\\DevicePresenceDao' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Dao/DevicePresenceDao.php',
+        'OrangeHRM\\EsslDevice\\Service\\DayCloseService' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Service/DayCloseService.php',
         'OrangeHRM\\EsslDevice\\Service\\DeviceImportService' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Service/DeviceImportService.php',
+        'OrangeHRM\\EsslDevice\\Service\\EsslDeviceSettingsService' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/Service/EsslDeviceSettingsService.php',
         'OrangeHRM\\Framework\\Cache\\FilesystemAdapter' => __DIR__ . '/../..' . '/lib/framework/Cache/FilesystemAdapter.php',
         'OrangeHRM\\Framework\\Console\\ArrayInput' => __DIR__ . '/../..' . '/lib/framework/Console/ArrayInput.php',
         'OrangeHRM\\Framework\\Console\\Command' => __DIR__ . '/../..' . '/lib/framework/Console/Command.php',
@@ -3670,6 +3710,8 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Installer\\Migration\\Fork\\TeamsBot\\SchemaUpdate' => __DIR__ . '/../..' . '/../installer/Migration/Fork/TeamsBot/SchemaUpdate.php',
         'OrangeHRM\\Installer\\Migration\\Fork\\Webhooks\\Migration' => __DIR__ . '/../..' . '/../installer/Migration/Fork/Webhooks/Migration.php',
         'OrangeHRM\\Installer\\Migration\\Fork\\Webhooks\\SchemaUpdate' => __DIR__ . '/../..' . '/../installer/Migration/Fork/Webhooks/SchemaUpdate.php',
+        'OrangeHRM\\Installer\\Migration\\Fork\\Wfo\\Migration' => __DIR__ . '/../..' . '/../installer/Migration/Fork/Wfo/Migration.php',
+        'OrangeHRM\\Installer\\Migration\\Fork\\Wfo\\SchemaUpdate' => __DIR__ . '/../..' . '/../installer/Migration/Fork/Wfo/SchemaUpdate.php',
         'OrangeHRM\\Installer\\Migration\\V3_3_3\\Migration' => __DIR__ . '/../..' . '/../installer/Migration/V3_3_3/Migration.php',
         'OrangeHRM\\Installer\\Migration\\V4_0\\Migration' => __DIR__ . '/../..' . '/../installer/Migration/V4_0/Migration.php',
         'OrangeHRM\\Installer\\Migration\\V4_10_0\\Migration' => __DIR__ . '/../..' . '/../installer/Migration/V4_10_0/Migration.php',
@@ -3817,6 +3859,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Leave\\Api\\ValidationLeaveEntitlementValueAPI' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Api/ValidationLeaveEntitlementValueAPI.php',
         'OrangeHRM\\Leave\\Api\\ValidationRules\\LeaveTypeIdRule' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Api/ValidationRules/LeaveTypeIdRule.php',
         'OrangeHRM\\Leave\\Api\\WorkWeekAPI' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Api/WorkWeekAPI.php',
+        'OrangeHRM\\Leave\\Command\\LapseDatedLeaveCommand' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Command/LapseDatedLeaveCommand.php',
         'OrangeHRM\\Leave\\Command\\LeavePolicySchemaCommand' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Command/LeavePolicySchemaCommand.php',
         'OrangeHRM\\Leave\\Command\\LocationHolidaysSchemaCommand' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Command/LocationHolidaysSchemaCommand.php',
         'OrangeHRM\\Leave\\Controller\\ApplyLeaveController' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Controller/ApplyLeaveController.php',
@@ -3844,6 +3887,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Leave\\Dao\\HolidayDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/HolidayDao.php',
         'OrangeHRM\\Leave\\Dao\\LeaveEntitlementDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/LeaveEntitlementDao.php',
         'OrangeHRM\\Leave\\Dao\\LeavePeriodDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/LeavePeriodDao.php',
+        'OrangeHRM\\Leave\\Dao\\LeavePolicyDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/LeavePolicyDao.php',
         'OrangeHRM\\Leave\\Dao\\LeaveRequestCommentDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/LeaveRequestCommentDao.php',
         'OrangeHRM\\Leave\\Dao\\LeaveRequestDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/LeaveRequestDao.php',
         'OrangeHRM\\Leave\\Dao\\LeaveTypeDao' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Dao/LeaveTypeDao.php',
@@ -3907,6 +3951,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Leave\\Service\\LeaveConfigurationService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeaveConfigurationService.php',
         'OrangeHRM\\Leave\\Service\\LeaveEntitlementService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeaveEntitlementService.php',
         'OrangeHRM\\Leave\\Service\\LeavePeriodService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeavePeriodService.php',
+        'OrangeHRM\\Leave\\Service\\LeavePolicyService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeavePolicyService.php',
         'OrangeHRM\\Leave\\Service\\LeaveRequestCommentService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeaveRequestCommentService.php',
         'OrangeHRM\\Leave\\Service\\LeaveRequestService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeaveRequestService.php',
         'OrangeHRM\\Leave\\Service\\LeaveTypeService' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Service/LeaveTypeService.php',
@@ -3921,6 +3966,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Leave\\Traits\\Service\\LeaveConfigServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/LeaveConfigServiceTrait.php',
         'OrangeHRM\\Leave\\Traits\\Service\\LeaveEntitlementServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/LeaveEntitlementServiceTrait.php',
         'OrangeHRM\\Leave\\Traits\\Service\\LeavePeriodServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/LeavePeriodServiceTrait.php',
+        'OrangeHRM\\Leave\\Traits\\Service\\LeavePolicyServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/LeavePolicyServiceTrait.php',
         'OrangeHRM\\Leave\\Traits\\Service\\LeaveRequestServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/LeaveRequestServiceTrait.php',
         'OrangeHRM\\Leave\\Traits\\Service\\LeaveTypeServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/LeaveTypeServiceTrait.php',
         'OrangeHRM\\Leave\\Traits\\Service\\OptionalHolidayServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/Traits/Service/OptionalHolidayServiceTrait.php',
@@ -4403,6 +4449,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Admin\\Api\\MembershipAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/MembershipAPITest.php',
         'OrangeHRM\\Tests\\Admin\\Api\\Model\\EmailConfigurationModelTest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/Model/EmailConfigurationModelTest.php',
         'OrangeHRM\\Tests\\Admin\\Api\\ModulesAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/ModulesAPITest.php',
+        'OrangeHRM\\Tests\\Admin\\Api\\ModulesAPIWfoTest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/ModulesAPIWfoTest.php',
         'OrangeHRM\\Tests\\Admin\\Api\\NationalityAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/NationalityAPITest.php',
         'OrangeHRM\\Tests\\Admin\\Api\\PayGradeAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/PayGradeAPITest.php',
         'OrangeHRM\\Tests\\Admin\\Api\\PayGradeAllowedCurrencyAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmAdminPlugin/test/Api/PayGradeAllowedCurrencyAPITest.php',
@@ -4488,6 +4535,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Attendance\\Entity\\AttendanceRecordTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Entity/AttendanceRecordTest.php',
         'OrangeHRM\\Tests\\Attendance\\Migration\\AttendanceSourcesSchemaUpdateTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Migration/AttendanceSourcesSchemaUpdateTest.php',
         'OrangeHRM\\Tests\\Attendance\\Service\\AttendancePunchServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Service/AttendancePunchServiceTest.php',
+        'OrangeHRM\\Tests\\Attendance\\Service\\AttendanceQueryServiceSourcesTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Service/AttendanceQueryServiceSourcesTest.php',
         'OrangeHRM\\Tests\\Attendance\\Service\\AttendanceSourceServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Service/AttendanceSourceServiceTest.php',
         'OrangeHRM\\Tests\\Attendance\\Source\\AttendanceSourceRegistryTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Source/AttendanceSourceRegistryTest.php',
         'OrangeHRM\\Tests\\Attendance\\Source\\SourceResolverTest' => __DIR__ . '/../..' . '/plugins/orangehrmAttendancePlugin/test/Source/SourceResolverTest.php',
@@ -4638,9 +4686,14 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Dashboard\\Service\\LeaveListServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmDashboardPlugin/test/Service/LeaveListServiceTest.php',
         'OrangeHRM\\Tests\\Dashboard\\Service\\QuickLaunchServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmDashboardPlugin/test/Service/QuickLaunchServiceTest.php',
         'OrangeHRM\\Tests\\EsslDevice\\Api\\DeviceImportAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Api/DeviceImportAPITest.php',
+        'OrangeHRM\\Tests\\EsslDevice\\Api\\EsslDeviceSettingsAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Api/EsslDeviceSettingsAPITest.php',
         'OrangeHRM\\Tests\\EsslDevice\\Command\\EsslDeviceClientsCommandTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Command/EsslDeviceClientsCommandTest.php',
+        'OrangeHRM\\Tests\\EsslDevice\\Command\\EsslDeviceCloseDaysCommandTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Command/EsslDeviceCloseDaysCommandTest.php',
         'OrangeHRM\\Tests\\EsslDevice\\Migration\\EsslDeviceSchemaUpdateTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Migration/EsslDeviceSchemaUpdateTest.php',
+        'OrangeHRM\\Tests\\EsslDevice\\Service\\DayCloseServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Service/DayCloseServiceTest.php',
         'OrangeHRM\\Tests\\EsslDevice\\Service\\DeviceImportServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Service/DeviceImportServiceTest.php',
+        'OrangeHRM\\Tests\\EsslDevice\\Service\\EsslDeviceSettingsServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/Service/EsslDeviceSettingsServiceTest.php',
+        'OrangeHRM\\Tests\\EsslDevice\\config\\EsslDevicePluginConfigurationTest' => __DIR__ . '/../..' . '/plugins/orangehrmEsslDevicePlugin/test/config/EsslDevicePluginConfigurationTest.php',
         'OrangeHRM\\Tests\\Help\\Processor\\ZendeskHelpProcessorTest' => __DIR__ . '/../..' . '/plugins/orangehrmHelpPlugin/test/Processor/ZendeskHelpProcessorTest.php',
         'OrangeHRM\\Tests\\Help\\Service\\HelpConfigServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmHelpPlugin/test/Service/HelpConfigServiceTest.php',
         'OrangeHRM\\Tests\\Help\\Service\\HelpServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmHelpPlugin/test/Service/HelpServiceTest.php',
@@ -4698,6 +4751,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Leave\\Dao\\LeaveEntitlementDaoGetLeaveBalanceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeaveEntitlementDaoGetLeaveBalanceTest.php',
         'OrangeHRM\\Tests\\Leave\\Dao\\LeaveEntitlementDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeaveEntitlementDaoTest.php',
         'OrangeHRM\\Tests\\Leave\\Dao\\LeavePeriodDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeavePeriodDaoTest.php',
+        'OrangeHRM\\Tests\\Leave\\Dao\\LeavePolicyDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeavePolicyDaoTest.php',
         'OrangeHRM\\Tests\\Leave\\Dao\\LeaveRequestCommentDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeaveRequestCommentDaoTest.php',
         'OrangeHRM\\Tests\\Leave\\Dao\\LeaveRequestDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeaveRequestDaoTest.php',
         'OrangeHRM\\Tests\\Leave\\Dao\\LeaveTypeDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Dao/LeaveTypeDaoTest.php',
@@ -4708,6 +4762,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Leave\\Entity\\LeaveAssignTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Entity/LeaveAssignTest.php',
         'OrangeHRM\\Tests\\Leave\\Entity\\LeaveEntitlementTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Entity/LeaveEntitlementTest.php',
         'OrangeHRM\\Tests\\Leave\\Entity\\WorkWeekTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Entity/WorkWeekTest.php',
+        'OrangeHRM\\Tests\\Leave\\Migration\\LeavePolicySchemaUpdateTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Migration/LeavePolicySchemaUpdateTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\AbstractLeaveAllocationServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/AbstractLeaveAllocationServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\BasicWorkScheduleTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/BasicWorkScheduleTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\HolidayServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/HolidayServiceTest.php',
@@ -4715,12 +4770,15 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Leave\\Service\\LeaveEntitlementServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeaveEntitlementServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\LeavePeriodHistoryServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeavePeriodHistoryServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\LeavePeriodServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeavePeriodServiceTest.php',
+        'OrangeHRM\\Tests\\Leave\\Service\\LeavePolicyServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeavePolicyServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\LeaveRequestCommentServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeaveRequestCommentServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\LeaveRequestServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeaveRequestServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\LeaveTypeServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/LeaveTypeServiceTest.php',
+        'OrangeHRM\\Tests\\Leave\\Service\\OptionalHolidayServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/OptionalHolidayServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\WorkScheduleServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/WorkScheduleServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Service\\WorkWeekServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Service/WorkWeekServiceTest.php',
         'OrangeHRM\\Tests\\Leave\\Subscriber\\LeaveWebhookSubscriberTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/Subscriber/LeaveWebhookSubscriberTest.php',
+        'OrangeHRM\\Tests\\Leave\\config\\LeavePluginConfigurationTest' => __DIR__ . '/../..' . '/plugins/orangehrmLeavePlugin/test/config/LeavePluginConfigurationTest.php',
         'OrangeHRM\\Tests\\Maintenance\\AccessStrategy\\FormatValue\\FormatWithBase64EncodeTest' => __DIR__ . '/../..' . '/plugins/orangehrmMaintenancePlugin/test/AccessStrategy/FormatValue/FormatWithBase64EncodeTest.php',
         'OrangeHRM\\Tests\\Maintenance\\AccessStrategy\\FormatValue\\FormatWithCompetencyTest' => __DIR__ . '/../..' . '/plugins/orangehrmMaintenancePlugin/test/AccessStrategy/FormatValue/FormatWithCompetencyTest.php',
         'OrangeHRM\\Tests\\Maintenance\\AccessStrategy\\FormatValue\\FormatWithCountryCodeTest' => __DIR__ . '/../..' . '/plugins/orangehrmMaintenancePlugin/test/AccessStrategy/FormatValue/FormatWithCountryCodeTest.php',
@@ -4842,6 +4900,7 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Pim\\Api\\EmployeeLanguageAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeeLanguageAPITest.php',
         'OrangeHRM\\Tests\\Pim\\Api\\EmployeeLicenseAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeeLicenseAPITest.php',
         'OrangeHRM\\Tests\\Pim\\Api\\EmployeeMembershipAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeeMembershipAPITest.php',
+        'OrangeHRM\\Tests\\Pim\\Api\\EmployeePersonalDetailAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeePersonalDetailAPITest.php',
         'OrangeHRM\\Tests\\Pim\\Api\\EmployeePictureAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeePictureAPITest.php',
         'OrangeHRM\\Tests\\Pim\\Api\\EmployeeQueryParamConflictTest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeeQueryParamConflictTest.php',
         'OrangeHRM\\Tests\\Pim\\Api\\EmployeeSalaryComponentAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmPimPlugin/test/Api/EmployeeSalaryComponentAPITest.php',
@@ -5027,6 +5086,91 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Tests\\Util\\Mock\\MockUserRoleManager' => __DIR__ . '/../..' . '/test/phpunit/Util/Mock/MockUserRoleManager.php',
         'OrangeHRM\\Tests\\Util\\TestCase' => __DIR__ . '/../..' . '/test/phpunit/Util/TestCase.php',
         'OrangeHRM\\Tests\\Util\\TestDataService' => __DIR__ . '/../..' . '/test/phpunit/Util/TestDataService.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoAssignmentAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoAssignmentAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoAssignmentRuleAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoAssignmentRuleAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoAssignmentRuleApplyAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoAssignmentRuleApplyAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoBulkAssignmentAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoBulkAssignmentAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoClientPostingAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoClientPostingAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoComplianceReportAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoComplianceReportAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoCorrectionAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoCorrectionAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoDailyReportAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoDailyReportAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoDefaultPolicyAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoDefaultPolicyAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoEvaluationAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoEvaluationAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoExceptionAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoExceptionAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoHistoryAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoHistoryAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoLookupAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoLookupAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoMyDaysAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoMyDaysAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoMyExceptionAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoMyExceptionAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoMySummaryAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoMySummaryAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoNeedsSetupAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoNeedsSetupAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoPolicyAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoPolicyAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoRoleRuleAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoRoleRuleAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoScheduleAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoScheduleAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoScheduleBulkAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoScheduleBulkAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoScheduleEmployeeAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoScheduleEmployeeAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoScheduleUploadAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoScheduleUploadAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Api\\WfoSettingsAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Api/WfoSettingsAPITest.php',
+        'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoApiGateTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoApiGateTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoApiPermissionTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoApiPermissionTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoRoleResolverTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoRoleResolverTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Authorization\\WfoVisibilitySubscriberTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Authorization/WfoVisibilitySubscriberTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Command\\WfoEvaluateCommandTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Command/WfoEvaluateCommandTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Controller\\ApplyExceptionControllerTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Controller/ApplyExceptionControllerTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Controller\\ScheduleUploadControllerTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Controller/ScheduleUploadControllerTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Controller\\ScheduleUploadFileControllerTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Controller/ScheduleUploadFileControllerTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Controller\\WfoAttachmentControllerTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Controller/WfoAttachmentControllerTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Controller\\WfoCsvExportControllerTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Controller/WfoCsvExportControllerTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Dao\\WfoEmployeeSetupDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Dao/WfoEmployeeSetupDaoTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Dao\\WfoInputDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Dao/WfoInputDaoTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Dao\\WfoNeedsSetupDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Dao/WfoNeedsSetupDaoTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Dao\\WfoPolicyDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Dao/WfoPolicyDaoTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Dao\\WfoScheduleUploadDaoTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Dao/WfoScheduleUploadDaoTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\AssignmentRuleMatcherTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/AssignmentRuleMatcherTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\EmployeeInputsBuilder' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/EmployeeInputsBuilder.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\WfoEngineDayTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/WfoEngineDayTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\WfoEngineExceptionTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/WfoEngineExceptionTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\WfoEngineInvariantTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/WfoEngineInvariantTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\WfoEngineMakeUpTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/WfoEngineMakeUpTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\WfoEnginePeriodTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/WfoEnginePeriodTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Evaluation\\WfoInputLoaderTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Evaluation/WfoInputLoaderTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Mail\\WfoExceptionMailTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Mail/WfoExceptionMailTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Maintenance\\WfoAccessTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Maintenance/WfoAccessTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Maintenance\\WfoPurgeTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Maintenance/WfoPurgeTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Menu\\WfoMenuTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Menu/WfoMenuTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Migration\\SchemaUpdateTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Migration/SchemaUpdateTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\AbstractWfoEmployeeSetupTestCase' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/AbstractWfoEmployeeSetupTestCase.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\AssignmentRuleServiceApplyTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/AssignmentRuleServiceApplyTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\AssignmentRuleServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/AssignmentRuleServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\AssignmentServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/AssignmentServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\AttachmentServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/AttachmentServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ClientPostingServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ClientPostingServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ComplianceReportServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ComplianceReportServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\CorrectionServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/CorrectionServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\CsvWriterTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/CsvWriterTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\CurrentScheduleExportTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/CurrentScheduleExportTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\EvaluateOnWriteTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/EvaluateOnWriteTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\EvaluationServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/EvaluationServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ExceptionServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ExceptionServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\MyWfoServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/MyWfoServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\NewEmployeeAssignmentTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/NewEmployeeAssignmentTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\PolicyServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/PolicyServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ReportServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ReportServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ScheduleBulkServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ScheduleBulkServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ScheduleFileStoreTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ScheduleFileStoreTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ScheduleServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ScheduleServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ScheduleUploadReaderTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ScheduleUploadReaderTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ScheduleUploadServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ScheduleUploadServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\ScheduleUploadStatusTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/ScheduleUploadStatusTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoClockTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoClockTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoEmploymentGapServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoEmploymentGapServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoHistoryServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoHistoryServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoPeriodTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoPeriodTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoReminderServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoReminderServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoRoleRuleServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoRoleRuleServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoSettingsServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoSettingsServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Service\\WfoVisibilityServiceTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Service/WfoVisibilityServiceTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Subscriber\\WfoEmploymentSubscriberTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Subscriber/WfoEmploymentSubscriberTest.php',
+        'OrangeHRM\\Tests\\Wfo\\Subscriber\\WfoModuleStatusSubscriberTest' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/test/Subscriber/WfoModuleStatusSubscriberTest.php',
         'OrangeHRM\\Tests\\WorkspaceNotifications\\Api\\WorkspaceNotificationConfigAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/test/Api/WorkspaceNotificationConfigAPITest.php',
         'OrangeHRM\\Tests\\WorkspaceNotifications\\Api\\WorkspaceNotificationRegistrationAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/test/Api/WorkspaceNotificationRegistrationAPITest.php',
         'OrangeHRM\\Tests\\WorkspaceNotifications\\Api\\WorkspaceNotificationTestWebhookAPITest' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/test/Api/WorkspaceNotificationTestWebhookAPITest.php',
@@ -5151,6 +5295,172 @@ class ComposerStaticInitb9f6a66eae6951ea8e908515b703d2a1
         'OrangeHRM\\Time\\Traits\\Service\\CustomerServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmTimePlugin/Traits/Service/CustomerServiceTrait.php',
         'OrangeHRM\\Time\\Traits\\Service\\ProjectServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmTimePlugin/Traits/Service/ProjectServiceTrait.php',
         'OrangeHRM\\Time\\Traits\\Service\\TimesheetServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmTimePlugin/Traits/Service/TimesheetServiceTrait.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoAssignmentListModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoAssignmentListModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoAssignmentModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoAssignmentModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoAssignmentRuleModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoAssignmentRuleModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoAttachmentModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoAttachmentModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoBulkAssignmentModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoBulkAssignmentModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoClientPostingModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoClientPostingModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoComplianceDayModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoComplianceDayModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoComplianceReportRowModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoComplianceReportRowModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoCorrectionModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoCorrectionModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoDailyReportRowModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoDailyReportRowModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoEmployeeLookupModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoEmployeeLookupModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoExceptionModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoExceptionModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoHistoryModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoHistoryModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoMyDayModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoMyDayModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoMySummaryModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoMySummaryModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoNeedsSetupModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoNeedsSetupModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoPolicyModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoPolicyModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoPolicyVersionModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoPolicyVersionModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoRoleRuleModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoRoleRuleModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoScheduleModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoScheduleModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoScheduleUploadModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoScheduleUploadModel.php',
+        'OrangeHRM\\Wfo\\Api\\Model\\WfoSettingsModel' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Model/WfoSettingsModel.php',
+        'OrangeHRM\\Wfo\\Api\\Traits\\WfoComplianceFilterParamsTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Traits/WfoComplianceFilterParamsTrait.php',
+        'OrangeHRM\\Wfo\\Api\\Traits\\WfoExceptionApplyParamsTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/Traits/WfoExceptionApplyParamsTrait.php',
+        'OrangeHRM\\Wfo\\Api\\WfoAssignmentAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoAssignmentAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoAssignmentRuleAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoAssignmentRuleAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoAssignmentRuleApplyAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoAssignmentRuleApplyAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoBulkAssignmentAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoBulkAssignmentAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoClientPostingAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoClientPostingAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoComplianceDaysAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoComplianceDaysAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoComplianceReportAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoComplianceReportAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoCorrectionAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoCorrectionAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoDailyReportAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoDailyReportAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoDefaultPolicyAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoDefaultPolicyAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoEmployeeLookupAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoEmployeeLookupAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoEvaluationAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoEvaluationAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoExceptionAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoExceptionAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoExceptionAttachmentAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoExceptionAttachmentAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoHistoryAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoHistoryAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoLookupAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoLookupAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoMyDaysAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoMyDaysAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoMyExceptionAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoMyExceptionAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoMyExceptionAttachmentAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoMyExceptionAttachmentAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoMySummaryAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoMySummaryAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoNeedsSetupAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoNeedsSetupAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoPolicyAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoPolicyAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoPolicyVersionAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoPolicyVersionAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoRoleRuleAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoRoleRuleAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoScheduleAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoScheduleAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoScheduleBulkAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoScheduleBulkAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoScheduleEmployeeAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoScheduleEmployeeAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoScheduleUploadAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoScheduleUploadAPI.php',
+        'OrangeHRM\\Wfo\\Api\\WfoSettingsAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Api/WfoSettingsAPI.php',
+        'OrangeHRM\\Wfo\\Authorization\\WfoHrUserRole' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Authorization/WfoHrUserRole.php',
+        'OrangeHRM\\Wfo\\Authorization\\WfoRoleResolver' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Authorization/WfoRoleResolver.php',
+        'OrangeHRM\\Wfo\\Authorization\\WfoViewerUserRole' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Authorization/WfoViewerUserRole.php',
+        'OrangeHRM\\Wfo\\Command\\WfoEvaluateCommand' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Command/WfoEvaluateCommand.php',
+        'OrangeHRM\\Wfo\\Command\\WfoSchemaCommand' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Command/WfoSchemaCommand.php',
+        'OrangeHRM\\Wfo\\Controller\\ApplyAssignmentRulesController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/ApplyAssignmentRulesController.php',
+        'OrangeHRM\\Wfo\\Controller\\ApplyExceptionController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/ApplyExceptionController.php',
+        'OrangeHRM\\Wfo\\Controller\\BulkAssignmentsController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/BulkAssignmentsController.php',
+        'OrangeHRM\\Wfo\\Controller\\ComplianceReportController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/ComplianceReportController.php',
+        'OrangeHRM\\Wfo\\Controller\\DailyReportController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/DailyReportController.php',
+        'OrangeHRM\\Wfo\\Controller\\File\\CurrentScheduleExportController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/File/CurrentScheduleExportController.php',
+        'OrangeHRM\\Wfo\\Controller\\File\\ScheduleTemplateController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/File/ScheduleTemplateController.php',
+        'OrangeHRM\\Wfo\\Controller\\File\\ScheduleUploadFileController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/File/ScheduleUploadFileController.php',
+        'OrangeHRM\\Wfo\\Controller\\File\\WfoAttachmentController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/File/WfoAttachmentController.php',
+        'OrangeHRM\\Wfo\\Controller\\File\\WfoCsvExportController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/File/WfoCsvExportController.php',
+        'OrangeHRM\\Wfo\\Controller\\HrTeamController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/HrTeamController.php',
+        'OrangeHRM\\Wfo\\Controller\\MyWfoController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/MyWfoController.php',
+        'OrangeHRM\\Wfo\\Controller\\NeedsSetupController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/NeedsSetupController.php',
+        'OrangeHRM\\Wfo\\Controller\\PolicyAssignmentsController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/PolicyAssignmentsController.php',
+        'OrangeHRM\\Wfo\\Controller\\RequestsController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/RequestsController.php',
+        'OrangeHRM\\Wfo\\Controller\\ScheduleUploadController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/ScheduleUploadController.php',
+        'OrangeHRM\\Wfo\\Controller\\SchedulesController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/SchedulesController.php',
+        'OrangeHRM\\Wfo\\Controller\\WfoPoliciesController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/WfoPoliciesController.php',
+        'OrangeHRM\\Wfo\\Controller\\WfoSettingsController' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Controller/WfoSettingsController.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoAssignmentRuleDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoAssignmentRuleDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoAttachmentDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoAttachmentDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoBulkAssignmentDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoBulkAssignmentDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoComplianceDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoComplianceDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoEmployeeSetupDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoEmployeeSetupDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoExceptionDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoExceptionDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoHistoryDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoHistoryDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoInputDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoInputDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoLookupDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoLookupDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoNeedsSetupDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoNeedsSetupDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoPolicyDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoPolicyDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoReportDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoReportDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoResultDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoResultDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoRoleRuleDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoRoleRuleDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoScheduleUploadDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoScheduleUploadDao.php',
+        'OrangeHRM\\Wfo\\Dao\\WfoSettingDao' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dao/WfoSettingDao.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoAssignmentSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoAssignmentSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoBulkAssignmentSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoBulkAssignmentSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoComplianceReportSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoComplianceReportSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoDailyReportSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoDailyReportSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoExceptionSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoExceptionSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoHistoryFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoHistoryFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoNeedsSetupSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoNeedsSetupSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Dto\\WfoRoleRuleSearchFilterParams' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Dto/WfoRoleRuleSearchFilterParams.php',
+        'OrangeHRM\\Wfo\\Evaluation\\AssignmentRuleMatcher' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/AssignmentRuleMatcher.php',
+        'OrangeHRM\\Wfo\\Evaluation\\DayResult' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/DayResult.php',
+        'OrangeHRM\\Wfo\\Evaluation\\EmployeeInputs' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/EmployeeInputs.php',
+        'OrangeHRM\\Wfo\\Evaluation\\EngineSupport' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/EngineSupport.php',
+        'OrangeHRM\\Wfo\\Evaluation\\EvaluationResult' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/EvaluationResult.php',
+        'OrangeHRM\\Wfo\\Evaluation\\MakeUpMatcher' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/MakeUpMatcher.php',
+        'OrangeHRM\\Wfo\\Evaluation\\PeriodBuilder' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/PeriodBuilder.php',
+        'OrangeHRM\\Wfo\\Evaluation\\PeriodResult' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/PeriodResult.php',
+        'OrangeHRM\\Wfo\\Evaluation\\WfoEngine' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/WfoEngine.php',
+        'OrangeHRM\\Wfo\\Evaluation\\WfoInputLoader' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Evaluation/WfoInputLoader.php',
+        'OrangeHRM\\Wfo\\Exception\\ScheduleFileStoreException' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Exception/ScheduleFileStoreException.php',
+        'OrangeHRM\\Wfo\\Exception\\WfoEmployeeLockedException' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Exception/WfoEmployeeLockedException.php',
+        'OrangeHRM\\Wfo\\Mail\\WfoMailEvent' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Mail/WfoMailEvent.php',
+        'OrangeHRM\\Wfo\\Mail\\WfoMailProcessor' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Mail/WfoMailProcessor.php',
+        'OrangeHRM\\Wfo\\Mail\\WfoMailer' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Mail/WfoMailer.php',
+        'OrangeHRM\\Wfo\\Mail\\WfoRecipient' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Mail/WfoRecipient.php',
+        'OrangeHRM\\Wfo\\Menu\\WfoAdminConfigurationMenuConfigurator' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Menu/WfoAdminConfigurationMenuConfigurator.php',
+        'OrangeHRM\\Wfo\\Service\\AssignmentRuleService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/AssignmentRuleService.php',
+        'OrangeHRM\\Wfo\\Service\\AssignmentService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/AssignmentService.php',
+        'OrangeHRM\\Wfo\\Service\\AttachmentService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/AttachmentService.php',
+        'OrangeHRM\\Wfo\\Service\\ClientPostingService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ClientPostingService.php',
+        'OrangeHRM\\Wfo\\Service\\ComplianceReportService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ComplianceReportService.php',
+        'OrangeHRM\\Wfo\\Service\\CorrectionService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/CorrectionService.php',
+        'OrangeHRM\\Wfo\\Service\\CsvWriter' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/CsvWriter.php',
+        'OrangeHRM\\Wfo\\Service\\CurrentScheduleExport' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/CurrentScheduleExport.php',
+        'OrangeHRM\\Wfo\\Service\\EvaluationService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/EvaluationService.php',
+        'OrangeHRM\\Wfo\\Service\\ExceptionService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ExceptionService.php',
+        'OrangeHRM\\Wfo\\Service\\MyWfoService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/MyWfoService.php',
+        'OrangeHRM\\Wfo\\Service\\PolicyService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/PolicyService.php',
+        'OrangeHRM\\Wfo\\Service\\ReportService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ReportService.php',
+        'OrangeHRM\\Wfo\\Service\\ScheduleBulkService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ScheduleBulkService.php',
+        'OrangeHRM\\Wfo\\Service\\ScheduleFileStore' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ScheduleFileStore.php',
+        'OrangeHRM\\Wfo\\Service\\ScheduleService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ScheduleService.php',
+        'OrangeHRM\\Wfo\\Service\\ScheduleUploadReader' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ScheduleUploadReader.php',
+        'OrangeHRM\\Wfo\\Service\\ScheduleUploadService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ScheduleUploadService.php',
+        'OrangeHRM\\Wfo\\Service\\ScheduleUploadStatus' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/ScheduleUploadStatus.php',
+        'OrangeHRM\\Wfo\\Service\\WfoClock' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoClock.php',
+        'OrangeHRM\\Wfo\\Service\\WfoEmployeeLock' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoEmployeeLock.php',
+        'OrangeHRM\\Wfo\\Service\\WfoEmploymentGapService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoEmploymentGapService.php',
+        'OrangeHRM\\Wfo\\Service\\WfoHistoryService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoHistoryService.php',
+        'OrangeHRM\\Wfo\\Service\\WfoLibraries' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoLibraries.php',
+        'OrangeHRM\\Wfo\\Service\\WfoNewEmployees' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoNewEmployees.php',
+        'OrangeHRM\\Wfo\\Service\\WfoPeriod' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoPeriod.php',
+        'OrangeHRM\\Wfo\\Service\\WfoReminderService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoReminderService.php',
+        'OrangeHRM\\Wfo\\Service\\WfoRoleRuleService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoRoleRuleService.php',
+        'OrangeHRM\\Wfo\\Service\\WfoSettingsService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoSettingsService.php',
+        'OrangeHRM\\Wfo\\Service\\WfoVisibilityService' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Service/WfoVisibilityService.php',
+        'OrangeHRM\\Wfo\\Subscriber\\WfoEmploymentSubscriber' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Subscriber/WfoEmploymentSubscriber.php',
+        'OrangeHRM\\Wfo\\Subscriber\\WfoModuleStatusSubscriber' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Subscriber/WfoModuleStatusSubscriber.php',
+        'OrangeHRM\\Wfo\\Subscriber\\WfoNewEmployeeSubscriber' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Subscriber/WfoNewEmployeeSubscriber.php',
+        'OrangeHRM\\Wfo\\Subscriber\\WfoVisibilitySubscriber' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Subscriber/WfoVisibilitySubscriber.php',
+        'OrangeHRM\\Wfo\\Traits\\Entity\\WfoAuditTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Entity/WfoAuditTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\AssignmentRuleServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/AssignmentRuleServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\AssignmentServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/AssignmentServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\ClientPostingServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/ClientPostingServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\EvaluateAfterWriteTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/EvaluateAfterWriteTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\EvaluationServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/EvaluationServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\ExceptionServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/ExceptionServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\MyWfoServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/MyWfoServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\PolicyServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/PolicyServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\ScheduleServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/ScheduleServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\WfoClockTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/WfoClockTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\WfoRoleResolverTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/WfoRoleResolverTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\WfoSettingsServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/WfoSettingsServiceTrait.php',
+        'OrangeHRM\\Wfo\\Traits\\Service\\WfoVisibilityServiceTrait' => __DIR__ . '/../..' . '/plugins/orangehrmWfoPlugin/Traits/Service/WfoVisibilityServiceTrait.php',
         'OrangeHRM\\WorkspaceNotifications\\Api\\Model\\WorkspaceNotificationConfigModel' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/Api/Model/WorkspaceNotificationConfigModel.php',
         'OrangeHRM\\WorkspaceNotifications\\Api\\Model\\WorkspaceNotificationRegistrationModel' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/Api/Model/WorkspaceNotificationRegistrationModel.php',
         'OrangeHRM\\WorkspaceNotifications\\Api\\WorkspaceNotificationConfigAPI' => __DIR__ . '/../..' . '/plugins/orangehrmWorkspaceNotificationsPlugin/Api/WorkspaceNotificationConfigAPI.php',

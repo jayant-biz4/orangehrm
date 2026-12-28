@@ -477,4 +477,82 @@ final class Services
      * @see \OrangeHRM\WorkspaceNotifications\Service\Webhook\WebhookProviderRegistry
      */
     public const WEBHOOK_PROVIDER_REGISTRY = 'workspace_notification.webhook_provider_registry';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoClock
+     */
+    public const WFO_CLOCK = 'orangehrm.wfo.clock';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Authorization\WfoRoleResolver
+     */
+    public const WFO_ROLE_RESOLVER = 'orangehrm.wfo.role_resolver';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoSettingsService
+     */
+    public const WFO_SETTINGS_SERVICE = 'orangehrm.wfo.settings_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\PolicyService
+     */
+    public const WFO_POLICY_SERVICE = 'orangehrm.wfo.policy_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\AssignmentService
+     */
+    public const WFO_ASSIGNMENT_SERVICE = 'orangehrm.wfo.assignment_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\ScheduleService
+     */
+    public const WFO_SCHEDULE_SERVICE = 'orangehrm.wfo.schedule_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\ClientPostingService
+     */
+    public const WFO_CLIENT_POSTING_SERVICE = 'orangehrm.wfo.client_posting_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoNewEmployees
+     */
+    public const WFO_NEW_EMPLOYEES = 'orangehrm.wfo.new_employees';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\EvaluationService
+     */
+    public const WFO_EVALUATION_SERVICE = 'orangehrm.wfo.evaluation_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\AssignmentRuleService
+     */
+    public const WFO_ASSIGNMENT_RULE_SERVICE = 'orangehrm.wfo.assignment_rule_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\ExceptionService
+     */
+    public const WFO_EXCEPTION_SERVICE = 'orangehrm.wfo.exception_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\MyWfoService
+     */
+    public const WFO_MY_WFO_SERVICE = 'orangehrm.wfo.my_wfo_service';
+
+    /**
+     * Fork patch (WFO)
+     * @see \OrangeHRM\Wfo\Service\WfoVisibilityService
+     */
+    public const WFO_VISIBILITY_SERVICE = 'orangehrm.wfo.visibility_service';
 }

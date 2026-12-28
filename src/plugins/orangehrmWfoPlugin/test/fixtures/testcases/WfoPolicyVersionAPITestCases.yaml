@@ -1,0 +1,20 @@
+Create:
+  'Create a weekly fixed version':
+    userId: 1
+    services: { }
+    attributes: {"policyId": 1}
+    query: [ ]
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"effectiveFrom": "2027-01-04", "period": "W", "scheduleType": "FIXED", "requiredDays": 2}
+    data: {"id": 1, "effectiveFrom": "2027-01-04", "period": "W", "scheduleType": "FIXED", "requiredDays": 2}
+    meta: [ ]
+
+  'Invalid period':
+    userId: 1
+    services: { }
+    attributes: {"policyId": 1}
+    query: [ ]
+    body: {"effectiveFrom": "2027-01-04", "period": "X", "scheduleType": "FIXED", "requiredDays": 2}
+    invalidOnly: ["period"]

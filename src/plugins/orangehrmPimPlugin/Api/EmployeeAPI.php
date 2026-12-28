@@ -19,12 +19,14 @@
 
 namespace OrangeHRM\Pim\Api;
 
+use InvalidArgumentException;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\CrudEndpoint;
 use OrangeHRM\Core\Api\V2\Endpoint;
 use OrangeHRM\Core\Api\V2\EndpointCollectionResult;
 use OrangeHRM\Core\Api\V2\EndpointResourceResult;
 use OrangeHRM\Core\Api\V2\Exception\BadRequestException;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Model\ArrayModel;
 use OrangeHRM\Core\Api\V2\ParameterBag;
 use OrangeHRM\Core\Api\V2\RequestParams;
@@ -43,10 +45,12 @@ use OrangeHRM\Pim\Dto\EmployeeSearchFilterParams;
 use OrangeHRM\Pim\Service\EmployeePictureService;
 use OrangeHRM\Pim\Service\EmployeeService;
 use OrangeHRM\Pim\Traits\Service\EmployeeServiceTrait;
+use OrangeHRM\Wfo\Traits\Service\AssignmentServiceTrait;
 
 class EmployeeAPI extends Endpoint implements CrudEndpoint
 {
     use EmployeeServiceTrait;
+    use AssignmentServiceTrait;
     use UserRoleManagerTrait;
 
     public const FILTER_NAME = 'name';
@@ -65,6 +69,9 @@ class EmployeeAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_LAST_NAME = 'lastName';
     public const PARAMETER_EMPLOYEE_ID = 'employeeId';
     public const PARAMETER_EMP_PICTURE = 'empPicture';
+    // Fork patch (WFO)
+    public const PARAMETER_WFO_POLICY_ID = 'wfoPolicyId';
+    public const PARAMETER_WFO_EXEMPT = 'wfoExempt';
 
     public const PARAM_RULE_FIRST_NAME_MAX_LENGTH = EmployeeService::FIRST_NAME_MAX_LENGTH;
     public const PARAM_RULE_MIDDLE_NAME_MAX_LENGTH = EmployeeService::MIDDLE_NAME_MAX_LENGTH;
@@ -479,6 +486,16 @@ class EmployeeAPI extends Endpoint implements CrudEndpoint
      *                 description="Upload a profile picture for the employee",
      *                 ref="#/components/schemas/Base64Attachment",
      *             ),
+     *             @OA\Property(
+     *                 property="wfoPolicyId",
+     *                 description="Fork patch (WFO): active policy for the new employee, picked by WFO HR; others get the default policy",
+     *                 type="integer"
+     *             ),
+     *             @OA\Property(
+     *                 property="wfoExempt",
+     *                 description="Fork patch (WFO): the new employee is exempt from WFO, picked by WFO HR",
+     *                 type="boolean"
+     *             ),
      *             required={"firstName", "lastName"}
      *         )
      *     ),
@@ -519,6 +536,18 @@ class EmployeeAPI extends Endpoint implements CrudEndpoint
 
         if (!$allowedToAddEmployee) {
             throw new BadRequestException('Logged in User Not Allowed to Create an Employee');
+        }
+
+        // Fork patch (WFO): the policy WfoHr picked for the new employee; checked before the employee is saved
+        $wfoExempt = $this->getRequestParams()->getBooleanOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_WFO_EXEMPT);
+        $wfoPolicyId = $this->getRequestParams()->getIntOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_WFO_POLICY_ID);
+        if ($wfoExempt === true || $wfoPolicyId !== null) {
+            if ($wfoExempt === true && $wfoPolicyId !== null) {
+                throw new InvalidParamException([
+                    self::PARAMETER_WFO_POLICY_ID => new InvalidArgumentException('Give a policy or Exempt, not both'),
+                ]);
+            }
+            $this->getAssignmentService()->chooseForNewEmployee($wfoExempt === true ? null : $wfoPolicyId);
         }
 
         $employee = new Employee();
@@ -591,6 +620,13 @@ class EmployeeAPI extends Endpoint implements CrudEndpoint
                         [EmpPicture::ALLOWED_IMAGE_TYPES, EmpPicture::ALLOWED_IMAGE_EXTENSIONS, self::PARAM_RULE_EMP_PICTURE_FILE_NAME_MAX_LENGTH]
                     )
                 ),
+            ),
+            // Fork patch (WFO)
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_WFO_POLICY_ID, new Rule(Rules::POSITIVE))
+            ),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(self::PARAMETER_WFO_EXEMPT, new Rule(Rules::BOOL_TYPE))
             ),
             ...$this->getCommonBodyValidationRules($uniqueOption),
         );

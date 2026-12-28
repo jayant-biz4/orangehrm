@@ -1,0 +1,7 @@
+// Fork patch (WFO): oxd sets 'Nunito Sans' only on its own components, so plain
+// markup on WFO pages and dialogs (tables, spans) fell back to the browser's serif font
+// at the browser's default size; 14px matches OrangeHRM's body text.
+.wfo-root {
+  font-family: 'Nunito Sans', sans-serif;
+  font-size: 14px;
+}

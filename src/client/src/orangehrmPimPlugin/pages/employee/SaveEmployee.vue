@@ -55,6 +55,17 @@
                     :rules="rules.employeeId"
                   />
                 </oxd-grid-item>
+                <!-- Fork patch (WFO): WFO HR picks the policy; set later only in WFO > Employee Policies -->
+                <oxd-grid-item v-if="wfoChoices">
+                  <oxd-input-field
+                    v-model="wfoPolicy"
+                    type="select"
+                    :label="$t('wfo.wfo_policy')"
+                    :options="wfoPolicyOptions"
+                    :rules="rules.wfoPolicy"
+                    required
+                  />
+                </oxd-grid-item>
               </oxd-grid>
             </oxd-form-row>
             <oxd-divider />
@@ -140,6 +151,7 @@ import {
 } from '@ohrm/core/util/validation/rules';
 import {OxdSwitchInput} from '@ohrm/oxd';
 import useServerValidation from '@/core/util/composable/useServerValidation';
+import {EXEMPT, withExempt} from '@/orangehrmWfoPlugin/util/wfo';
 
 const defaultPic = `${window.appGlobal.publicPath}/images/default-photo.png`;
 
@@ -181,6 +193,11 @@ export default {
       type: Boolean,
       default: true,
     },
+    // Fork patch (WFO): {policies, exemptDefault, defaultPolicyId}, only for WFO HR
+    wfoChoices: {
+      type: Object,
+      default: null,
+    },
   },
 
   setup(props) {
@@ -220,7 +237,9 @@ export default {
       createLogin: false,
       user: {...userModel},
       empNumber: null,
+      wfoPolicy: null,
       rules: {
+        wfoPolicy: [required],
         firstName: [required, shouldNotExceedCharLength(30)],
         middleName: [shouldNotExceedCharLength(30)],
         lastName: [required, shouldNotExceedCharLength(30)],
@@ -244,6 +263,9 @@ export default {
   },
 
   computed: {
+    wfoPolicyOptions() {
+      return withExempt(this.wfoChoices.policies, this.$t('wfo.exempt'));
+    },
     profilePicUrl() {
       if (this.employee.empPicture) {
         const file = this.employee.empPicture.base64;
@@ -259,6 +281,13 @@ export default {
   },
 
   created() {
+    if (this.wfoChoices) {
+      const {exemptDefault, defaultPolicyId} = this.wfoChoices;
+      this.wfoPolicy =
+        this.wfoPolicyOptions.find(({id}) =>
+          exemptDefault ? id === EXEMPT : id === defaultPolicyId,
+        ) ?? null;
+    }
     this.isLoading = true;
     this.http.getAll().finally(() => {
       this.isLoading = false;
@@ -266,6 +295,12 @@ export default {
   },
 
   methods: {
+    wfoPayload() {
+      if (!this.wfoChoices || !this.wfoPolicy) return {};
+      return this.wfoPolicy.id === EXEMPT
+        ? {wfoExempt: true}
+        : {wfoPolicyId: this.wfoPolicy.id};
+    },
     onCancel() {
       navigate('/pim/viewEmployeeList');
     },
@@ -274,6 +309,7 @@ export default {
       this.http
         .create({
           ...this.employee,
+          ...this.wfoPayload(),
         })
         .then((response) => {
           const {data} = response;

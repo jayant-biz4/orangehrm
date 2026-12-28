@@ -38,13 +38,17 @@ export default {
     );
     onBeforeMount(() => {
       http.getAll().then(({data}) => {
-        options.value = data.data.map((item) => {
-          return {
-            id: item.id,
-            label: item.name,
-            _indent: item.level ? item.level + 1 : 1,
-          };
-        });
+        // Fork patch: the top sub-unit is the organisation itself, which as a filter means "everyone"
+        // like -- Select --, so it is not offered
+        options.value = data.data
+          .filter((item) => item.level !== 0)
+          .map((item) => {
+            return {
+              id: item.id,
+              label: item.name,
+              _indent: item.level ? item.level + 1 : 1,
+            };
+          });
       });
     });
     return {
