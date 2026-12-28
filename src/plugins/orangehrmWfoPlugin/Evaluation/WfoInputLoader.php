@@ -23,6 +23,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use OrangeHRM\Attendance\Service\AttendanceSourceService;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Dao\WfoHometownDao;
 use OrangeHRM\Wfo\Dao\WfoInputDao;
 use OrangeHRM\Wfo\Dao\WfoPolicyDao;
 use OrangeHRM\Wfo\Service\WfoSettingsService;
@@ -44,6 +45,7 @@ class WfoInputLoader
 
     private ?WfoInputDao $wfoInputDao = null;
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
+    private ?WfoHometownDao $wfoHometownDao = null;
     private ?WfoPolicyDao $wfoPolicyDao = null;
     private ?WfoSettingsService $wfoSettingsService = null;
     private ?AttendanceSourceService $attendanceSourceService = null;
@@ -51,6 +53,11 @@ class WfoInputLoader
     public function getWfoInputDao(): WfoInputDao
     {
         return $this->wfoInputDao ??= new WfoInputDao();
+    }
+
+    public function getWfoHometownDao(): WfoHometownDao
+    {
+        return $this->wfoHometownDao ??= new WfoHometownDao();
     }
 
     public function getWfoEmployeeSetupDao(): WfoEmployeeSetupDao
@@ -159,6 +166,8 @@ class WfoInputLoader
             ];
         }
 
+        $hometown = $this->getWfoHometownDao()->getApprovedPeriodsOf($empNumbers);
+
         $dao = $this->getWfoInputDao();
         $facts = $dao->getEmployeeFacts($empNumbers);
         $gaps = $dao->getGaps($empNumbers);
@@ -195,6 +204,7 @@ class WfoInputLoader
                 $this->withDecisionDates($exceptions[$empNumber] ?? []),
                 $shared['settings'],
                 $shared['noPresenceSourceSince'],
+                $hometown[$empNumber] ?? [],
             );
         }
         return $inputs;

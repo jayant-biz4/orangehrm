@@ -63,7 +63,7 @@ final class MakeUpMatcher
 
     /**
      * Step 5 (FR-5.4, FR-1.6): Sunday of the miss's week + makeup_weeks, then, until stable, + 1 calendar day
-     * per module-off day and + 1 work day per excused or posted work day inside (miss, end]. Ruling 7: stops
+     * per module-off day and + 1 work day per excused, home-town or posted work day inside (miss, end]. Ruling 7: stops
      * once the end passes the range end.
      */
     private function windowEnd(EmployeeInputs $in, array $calendar, string $miss, string $rangeEnd): string
@@ -82,7 +82,7 @@ final class MakeUpMatcher
                 if (!$day['moduleOn']) {
                     $offDays++;
                 } elseif ($day['workWeek'] !== WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY
-                    && ($day['posting'] || $this->isWholeDayOff($in, $date))) {
+                    && ($day['posting'] || $this->isWholeDayOff($in, $date) || EngineSupport::inHometown($in, $date))) {
                     $workDays++;
                 } else {
                     continue;

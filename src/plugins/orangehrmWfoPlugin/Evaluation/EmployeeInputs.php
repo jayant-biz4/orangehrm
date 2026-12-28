@@ -44,6 +44,7 @@ final class EmployeeInputs
      * @param array $corrections date => bool present
      * @param array $exceptions date => ['status' => WfoException status, 'makeupDate' => ?date,
      *     'decidedOn' => ?local date of the decision]; active ones only (PENDING / APPROVED_*), one per date
+     * @param array $hometown approved home-town periods [['from' => date, 'to' => date]]
      * @param array $settings name => [['from' => date, 'value' => string]]
      */
     public function __construct(
@@ -64,6 +65,7 @@ final class EmployeeInputs
         public readonly array $exceptions,
         public readonly array $settings,
         public readonly ?string $noPresenceSourceSince,
+        public readonly array $hometown = [],
     ) {
     }
 }

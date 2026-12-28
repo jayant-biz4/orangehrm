@@ -142,6 +142,11 @@ final class WfoEngine
             return $row;
         }
         if ($date > $asOf) {
+            if (EngineSupport::inHometown($in, $date)) {
+                $row->status = WfoDayResult::STATUS_EXCUSED;
+                $row->reason = WfoDayResult::REASON_HOMETOWN;
+                return $row;
+            }
             $row->status = WfoDayResult::STATUS_NOT_YET;
             return $row;
         }
@@ -160,7 +165,7 @@ final class WfoEngine
     }
 
     /**
-     * Step 4: holiday → full-day leave → approved-waived exception (ruling 4); half days only with
+     * Step 4: holiday → full-day leave → approved-waived exception (ruling 4); approved home-town period; half days only with
      * `half_day_excuses`, but a half holiday plus a half leave is a whole day off (ruling I); pending leave last.
      */
     private function applyExcuse(EmployeeInputs $in, DayResult $row): bool
@@ -185,6 +190,11 @@ final class WfoEngine
         if (($in->exceptions[$date]['status'] ?? null) === WfoException::STATUS_APPROVED_WAIVED) {
             $row->status = WfoDayResult::STATUS_EXCUSED;
             $row->reason = WfoDayResult::REASON_WAIVED;
+            return true;
+        }
+        if (EngineSupport::inHometown($in, $date)) {
+            $row->status = WfoDayResult::STATUS_EXCUSED;
+            $row->reason = WfoDayResult::REASON_HOMETOWN;
             return true;
         }
         if ($leave === EmployeeInputs::LEAVE_PENDING) {

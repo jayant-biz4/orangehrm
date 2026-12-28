@@ -51,6 +51,7 @@ class EmployeeInputsBuilder
     private array $presence = [];
     private array $corrections = [];
     private array $exceptions = [];
+    private array $hometown = [];
     private array $settings = [
         'makeup_weeks' => [['from' => '1970-01-01', 'value' => '2']],
         'settling_work_days' => [['from' => '1970-01-01', 'value' => '2']],
@@ -106,6 +107,12 @@ class EmployeeInputsBuilder
     {
         $this->exceptions[$date] = ['status' => $status, 'makeupDate' => $makeupDate, 'decidedOn' => $decidedOn];
         ksort($this->exceptions);
+        return $this;
+    }
+
+    public function hometown(string $from, string $to): self
+    {
+        $this->hometown[] = ['from' => $from, 'to' => $to];
         return $this;
     }
 
@@ -222,6 +229,7 @@ class EmployeeInputsBuilder
             $this->exceptions,
             $this->settings,
             $this->noPresenceSourceSince,
+            $this->hometown,
         );
     }
 

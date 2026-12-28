@@ -62,6 +62,19 @@ final class EngineSupport
     }
 
     /**
+     * The date is inside an approved home-town period.
+     */
+    public static function inHometown(EmployeeInputs $in, string $date): bool
+    {
+        foreach ($in->hometown as $period) {
+            if ($date >= $period['from'] && $date <= $period['to']) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * A work-week working day (full or half).
      */
     public static function isWorkDay(EmployeeInputs $in, string $date): bool
