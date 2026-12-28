@@ -20,9 +20,9 @@ apiv2_wfo_default_policy:
     update: true
     delete: false
   permissions:
-    - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoHr, permission: { read: true, create: false, update: true, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: true, delete: false } }
 apiv2_wfo_policies:
   description: 'API-v2 WFO - Policies'
   api: OrangeHRM\Wfo\Api\WfoPolicyAPI
@@ -35,7 +35,7 @@ apiv2_wfo_policies:
   permissions:
     - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 apiv2_wfo_policy_versions:
   description: 'API-v2 WFO - Policy Versions'
   api: OrangeHRM\Wfo\Api\WfoPolicyVersionAPI
@@ -84,7 +84,7 @@ apiv2_wfo_schedule_uploads:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: true, update: true, delete: false } }
 apiv2_wfo_bulk_assignments:
   description: 'API-v2 WFO - Bulk Assignment Runs'
   api: OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI
@@ -96,7 +96,7 @@ apiv2_wfo_bulk_assignments:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 apiv2_wfo_schedules:
   description: 'API-v2 WFO - Schedules'
   api: OrangeHRM\Wfo\Api\WfoScheduleAPI
@@ -109,7 +109,7 @@ apiv2_wfo_schedules:
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 apiv2_wfo_schedule_employees:
   description: 'API-v2 WFO - Schedule Employees'
   api: OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI
@@ -121,7 +121,7 @@ apiv2_wfo_schedule_employees:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 apiv2_wfo_schedules_bulk:
   description: 'API-v2 WFO - Schedules Bulk Save'
   api: OrangeHRM\Wfo\Api\WfoScheduleBulkAPI
@@ -235,7 +235,7 @@ apiv2_wfo_lookups:
     - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 apiv2_wfo_employees:
   description: 'API-v2 WFO - Employees'
   api: OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI
@@ -249,7 +249,7 @@ apiv2_wfo_employees:
     - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 apiv2_wfo_corrections:
   description: 'API-v2 WFO - Corrections'
   api: OrangeHRM\Wfo\Api\WfoCorrectionAPI
@@ -284,9 +284,8 @@ apiv2_wfo_assignment_rules:
     update: true
     delete: true
   permissions:
-    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
-
+    - { role: WfoPlanner, permission: { read: true, create: true, update: true, delete: true } }
 apiv2_wfo_assignment_rules_apply:
   description: 'API-v2 WFO - Apply Assignment Rules'
   api: OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI
@@ -298,7 +297,7 @@ apiv2_wfo_assignment_rules_apply:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: false, delete: false } }
-
+    - { role: WfoPlanner, permission: { read: true, create: true, update: false, delete: false } }
 apiv2_wfo_my_exceptions:
   description: 'API-v2 WFO - My Exceptions'
   api: OrangeHRM\Wfo\Api\WfoMyExceptionAPI

@@ -127,6 +127,17 @@ class ScheduleUploadFileControllerTest extends KernelTestCase
         $this->assertSame(404, $this->download($id + 100)->getStatusCode());
     }
 
+    public function testPlannerUsesTheScheduleFiles(): void
+    {
+        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_PLANNER]);
+        $this->assertSame(200, $this->download($this->insertUpload('plan.xlsx', 'PK-bytes'))->getStatusCode());
+        $template = (new ScheduleTemplateController())->handle(
+            new Request(['locationId' => '1', 'subunitId' => '1', 'effectiveFrom' => '2026-12-14'])
+        );
+        $this->assertSame(200, $template->getStatusCode());
+        $this->assertSame(200, (new CurrentScheduleExportController())->handle(new Request())->getStatusCode());
+    }
+
     public function testMissingStoredFileIsNotFound(): void
     {
         AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_HR]);

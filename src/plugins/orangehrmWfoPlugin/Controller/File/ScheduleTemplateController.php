@@ -54,7 +54,9 @@ class ScheduleTemplateController extends AbstractFileController
     {
         $response = $this->getResponse();
         $userId = $this->getAuthUser()->getUserId();
-        if ($userId === null || !$this->getWfoRoleResolver()->isHr($userId)) {
+        $resolver = $this->getWfoRoleResolver();
+        // WFO HR and WFO Planner (schedule uploads)
+        if ($userId === null || !($resolver->isHr($userId) || $resolver->isPlanner($userId))) {
             $response->setStatusCode(Response::HTTP_FORBIDDEN);
             return $response;
         }

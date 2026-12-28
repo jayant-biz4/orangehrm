@@ -154,6 +154,15 @@ class SchemaUpdate
      */
     private const REMOVED_DATA_GROUPS = ['apiv2_wfo_job_title_defaults'];
 
+    /**
+     * Grants taken back (seeding only ever adds flags): data group => role => keep read. Admin no longer edits
+     * the assignment rules or the default policy (WFO HR and WFO Planner do); WFO Policies still reads the default.
+     */
+    private const REVOKED_GRANTS = [
+        'apiv2_wfo_assignment_rules' => ['Admin' => false],
+        'apiv2_wfo_default_policy' => ['Admin' => true],
+    ];
+
     private Connection $connection;
     private SchemaHelper $schemaHelper;
     private DataGroupHelper $dataGroupHelper;
@@ -196,6 +205,7 @@ class SchemaUpdate
         $this->renameChangedLangStrings();
         (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, self::MODULE);
         $this->seedPermissions();
+        $this->revokeGrants();
         $this->removeDataGroups(self::REMOVED_DATA_GROUPS);
         $this->seedMenu();
         $this->seedSettings();
@@ -957,6 +967,22 @@ class SchemaUpdate
      * Checked per entry, so data groups, screens and role permissions added to the yaml files later are
      * inserted on the next run. Each entry is inserted in its own transaction.
      */
+    private function revokeGrants(): void
+    {
+        foreach (self::REVOKED_GRANTS as $dataGroup => $roles) {
+            foreach ($roles as $role => $keepRead) {
+                $where = ' WHERE data_group_id = (SELECT id FROM ohrm_data_group WHERE name = :dataGroup)'
+                    . ' AND user_role_id = (SELECT id FROM ohrm_user_role WHERE name = :role)';
+                $this->connection->executeStatement(
+                    $keepRead
+                        ? 'UPDATE ohrm_user_role_data_group SET can_create = 0, can_update = 0, can_delete = 0' . $where
+                        : 'DELETE FROM ohrm_user_role_data_group' . $where,
+                    ['dataGroup' => $dataGroup, 'role' => $role]
+                );
+            }
+        }
+    }
+
     private function seedPermissions(): void
     {
         foreach (Yaml::parseFile(__DIR__ . '/permission/api.yaml') as $name => $definition) {

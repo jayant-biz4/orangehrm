@@ -155,6 +155,14 @@ describe('orangehrmWfoPlugin/components/SetScheduleTab.vue', () => {
     jest.clearAllMocks();
   });
 
+  test('read-only for a WFO Planner: no selection, no new schedule panel', async () => {
+    const wrapper = await mountTab({canEdit: false});
+    expect(wrapper.findAll('tbody tr')).toHaveLength(4);
+    expect(wrapper.find('.wfo-select-all').exists()).toBe(false);
+    expect(wrapper.find('.wfo-select-row').exists()).toBe(false);
+    expect(wrapper.find('.wfo-set-panel').exists()).toBe(false);
+  });
+
   test('lists the employees with who set their days', async () => {
     const wrapper = await mountTab();
     expect(wrapper.findAll('tbody tr')).toHaveLength(4);

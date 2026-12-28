@@ -28,7 +28,7 @@ use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 
 /**
  * Fork patch (WFO)
- * GET /wfo/export/current-schedule.xlsx: the office days in force for every current employee. HR only (403 otherwise).
+ * GET /wfo/export/current-schedule.xlsx: the office days in force for every current employee. WFO HR and WFO Planner only (403 otherwise).
  */
 class CurrentScheduleExportController extends AbstractFileController
 {
@@ -48,7 +48,9 @@ class CurrentScheduleExportController extends AbstractFileController
     {
         $response = $this->getResponse();
         $userId = $this->getAuthUser()->getUserId();
-        if ($userId === null || !$this->getWfoRoleResolver()->isHr($userId)) {
+        $resolver = $this->getWfoRoleResolver();
+        // WFO HR and WFO Planner (schedule uploads)
+        if ($userId === null || !($resolver->isHr($userId) || $resolver->isPlanner($userId))) {
             $response->setStatusCode(Response::HTTP_FORBIDDEN);
             return $response;
         }

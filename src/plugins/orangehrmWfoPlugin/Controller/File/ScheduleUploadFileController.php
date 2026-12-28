@@ -30,7 +30,7 @@ use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 /**
  * Fork patch (WFO)
  * GET /wfo/export/schedule-uploads/{id}/file: the original file of an upload, under its own file name. The stored
- * files are not reachable from the web, so this is the only way to them. HR only (403 otherwise).
+ * files are not reachable from the web, so this is the only way to them. WFO HR and WFO Planner only (403 otherwise).
  */
 class ScheduleUploadFileController extends AbstractFileController
 {
@@ -64,7 +64,9 @@ class ScheduleUploadFileController extends AbstractFileController
     {
         $response = $this->getResponse();
         $userId = $this->getAuthUser()->getUserId();
-        if ($userId === null || !$this->getWfoRoleResolver()->isHr($userId)) {
+        $resolver = $this->getWfoRoleResolver();
+        // WFO HR and WFO Planner (schedule uploads)
+        if ($userId === null || !($resolver->isHr($userId) || $resolver->isPlanner($userId))) {
             $response->setStatusCode(Response::HTTP_FORBIDDEN);
             return $response;
         }

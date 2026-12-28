@@ -42,6 +42,7 @@
   url: viewBulkAssignments
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 # Opened from Bulk Assignments; no menu item
 'WFO Apply Assignment Rules':
@@ -49,18 +50,21 @@
   url: applyAssignmentRules
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 'WFO Schedules':
   module: wfo
   url: viewSchedules
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 'WFO Schedule Upload':
   module: wfo
   url: scheduleUpload
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 'WFO Needs Setup':
   module: wfo

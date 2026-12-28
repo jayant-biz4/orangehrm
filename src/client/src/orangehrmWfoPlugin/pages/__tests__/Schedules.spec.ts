@@ -67,6 +67,15 @@ describe('orangehrmWfoPlugin/pages/Schedules.vue', () => {
     expect(tab.props()).toMatchObject({empNumber: 7, empName: 'Ann Lee'});
   });
 
+  test('a WFO Planner gets no Client postings tab, even from the address', () => {
+    const wrapper = mountPage('?tab=postings', {canEdit: false});
+    expect(wrapper.findComponent(ClientPostingsTab).exists()).toBe(false);
+    expect(wrapper.findComponent(SetScheduleTab).props('canEdit')).toBe(false);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tabs = (wrapper.vm as any).tabs.map((tab: {id: string}) => tab.id);
+    expect(tabs).toEqual(['set', 'uploads']);
+  });
+
   test('choosing a tab shows it and keeps it in the address', async () => {
     const wrapper = mountPage('');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
