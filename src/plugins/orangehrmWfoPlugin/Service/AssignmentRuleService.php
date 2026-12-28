@@ -190,13 +190,16 @@ class AssignmentRuleService
      * as they are under `unchanged`. An employee is left as they are when the rules give nothing. The caller's own record, an employee with an assignment after
      * the date, a rule's inactive policy and an employee whose new assignment can't start on the date (the rules of
      * AssignmentService::assign()) are skipped, with the reason. Bulk loaded: no query per employee.
+     * When the date is before the first version of the policy the rules give, the employee starts on that version
+     * instead (effectiveFrom per row). An assignment dated after the chosen date is never overwritten: the employee
+     * is skipped, unless it is already that policy from its start (unchanged).
      *
      * @return array{
      *     counts: array{total: int, changing: int, unchanged: int, skipped: int},
      *     employees: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
-     *         currentPolicy: ?array, newPolicy: array, rule: ?array}[],
+     *         currentPolicy: ?array, newPolicy: array, rule: ?array, effectiveFrom: string}[],
      *     unchanged: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
-     *         currentPolicy: ?array, newPolicy: ?array, rule: ?array}[],
+     *         currentPolicy: ?array, newPolicy: ?array, rule: ?array, effectiveFrom: string}[],
      *     skipped: array{empNumber: int, name: string, reason: string}[]
      * } a policy is {id, name}, with a null id and name for Exempt; currentPolicy is null when there is no
      *     assignment; rule is {id, sortOrder}, null for the default policy ("Everyone else");
@@ -262,18 +265,23 @@ class AssignmentRuleService
             if ($firstVersion !== null && $firstVersion > $start) {
                 $start = $firstVersion;
             }
+            // previous: before the start (what the check sees as replaced); current: in force on the chosen date
+            // ("Now"); later: the first one after the chosen date, which is never overwritten, even when the start
+            // moves past it
             $previous = null;
             $current = null;
             $later = null;
+            $last = null;
             foreach ($assignments[$empNumber] ?? [] as $assignment) {
                 if ($assignment['date'] < $start) {
                     $previous = $assignment;
                 }
-                if ($assignment['date'] <= $start) {
+                if ($assignment['date'] <= $date) {
                     $current = $assignment;
                 } elseif ($later === null) {
                     $later = $assignment;
                 }
+                $last = $assignment;
             }
             $row += [
                 'currentPolicy' => $current === null
@@ -283,7 +291,10 @@ class AssignmentRuleService
                 'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
                 'effectiveFrom' => $start,
             ];
-            if ($current !== null && $current['policyId'] === $policyId) {
+            // Already planned onto this policy from its start, with nothing after
+            $plannedFromStart = $later !== null && $later === $last && $later['date'] === $start
+                && $later['policyId'] === $policyId;
+            if (($current !== null && $current['policyId'] === $policyId) || $plannedFromStart) {
                 $unchanged[] = $row;
                 continue;
             }

@@ -590,7 +590,9 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   **Start date per employee** (2026-12-28): when the chosen date is before the first version of the policy the
   rules give, that employee's assignment starts on the policy's first version instead of being skipped ("no version
   in force"). The preview's `effectiveFrom` per row (the "Starts" column) shows it; the run's date stays the chosen
-  one. Apply Rules re-evaluates every rule for every current employee each time; only those whose result differs
+  one, and the bulk run lists that date. An assignment already dated after the chosen date is never overwritten
+  (skipped, "Has a later assignment"), unless it is already that policy from its start (unchanged); "Now" is the
+  policy on the chosen date. Apply Rules re-evaluates every rule for every current employee each time; only those whose result differs
   change. The page's Cancel / Preview / Assign buttons sit above the list.
 - **After a rule is saved** the list asks "Apply the rules now?": yes opens Apply rules (preview first); "Not now"
   says they can be applied later from Bulk Assignments > Apply rules. A saved rule changes nobody until applied

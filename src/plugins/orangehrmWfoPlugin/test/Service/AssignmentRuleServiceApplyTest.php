@@ -160,7 +160,7 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
     /**
      * A date before the policy's first version: each employee starts when the policy does, not skipped
      */
-    public function testStartMovesToThePolicysFirstVersion(): void
+    private function givePolicyFiveToEngineering(): void
     {
         $connection = $this->getEntityManager()->getConnection();
         $connection->insert('ohrm_wfo_policy', ['id' => 5, 'name' => 'Later', 'is_active' => 1, 'created_at' => '2026-12-01 00:00:00']);
@@ -182,19 +182,61 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
             'locationIds' => [],
         ]);
         $this->getEntityManager()->clear();
+    }
+
+    public function testStartMovesToThePolicysFirstVersion(): void
+    {
+        $this->givePolicyFiveToEngineering();
 
         // 2027-01-01 is a Friday before the policy exists
         $preview = (new AssignmentRuleService())->preview(new DateTime('2027-01-01'));
         $this->assertEquals([], $preview['skipped']);
-        $this->assertEquals([5, 3], array_column($preview['employees'], 'empNumber'));
-        $this->assertEquals(['2027-01-04', '2027-01-04'], array_column($preview['employees'], 'effectiveFrom'));
+        // 7 is on Standard in Engineering: moves to Later too, from its start
+        $this->assertEquals([5, 7, 3], array_column($preview['employees'], 'empNumber'));
+        $this->assertEquals(
+            ['2027-01-04', '2027-01-04', '2027-01-04'],
+            array_column($preview['employees'], 'effectiveFrom')
+        );
+        $this->assertEquals(['id' => 1, 'name' => 'Standard'], $preview['employees'][1]['currentPolicy']);
 
         $result = (new AssignmentRuleService())->apply(new DateTime('2027-01-01'));
         $this->assertEquals([], $result['skipped']);
         $this->assertEquals(
-            ['2027-01-04', '2027-01-04'],
+            ['2027-01-04', '2027-01-04', '2027-01-04'],
             array_map(fn (WfoAssignment $a) => $a->getEffectiveFrom()->format('Y-m-d'), $result['assigned'])
         );
+    }
+
+    /**
+     * Review: a later start never overwrites what is planned after the chosen date. Employee 5 planned onto
+     * Managers from the policy's start, employee 3 from a date in between: both skipped. Planned onto the very
+     * policy the rules give, from its start: unchanged.
+     */
+    public function testShiftedStartKeepsPlannedAssignments(): void
+    {
+        $this->givePolicyFiveToEngineering();
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('ohrm_wfo_assignment', ['emp_number' => 5, 'policy_id' => 2, 'effective_from' => '2027-01-04', 'created_at' => '2026-12-01 00:00:00']);
+        $connection->insert('ohrm_wfo_assignment', ['emp_number' => 3, 'policy_id' => 2, 'effective_from' => '2027-01-02', 'created_at' => '2026-12-01 00:00:00']);
+        $this->getEntityManager()->clear();
+
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2027-01-01'));
+        // 7 has nothing planned: changes
+        $this->assertEquals([7], array_column($preview['employees'], 'empNumber'));
+        $this->assertEquals([5, 3], array_column($preview['skipped'], 'empNumber'));
+        $this->assertEquals(
+            [sprintf(AssignmentRuleService::LATER_ASSIGNMENT_MESSAGE, '2027-01-04'), sprintf(AssignmentRuleService::LATER_ASSIGNMENT_MESSAGE, '2027-01-02')],
+            array_column($preview['skipped'], 'reason')
+        );
+
+        $connection->update('ohrm_wfo_assignment', ['policy_id' => 5], ['emp_number' => 5, 'effective_from' => '2027-01-04']);
+        $this->getEntityManager()->clear();
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2027-01-01'));
+        $unchanged = array_column($preview['unchanged'], null, 'empNumber');
+        $this->assertArrayHasKey(5, $unchanged);
+        // "Now" is the chosen date: no policy yet
+        $this->assertNull($unchanged[5]['currentPolicy']);
+        $this->assertEquals([3], array_column($preview['skipped'], 'empNumber'));
     }
 
     public function testPreviewUsesTheDefaultAndSkipsTheOwnRecord(): void
