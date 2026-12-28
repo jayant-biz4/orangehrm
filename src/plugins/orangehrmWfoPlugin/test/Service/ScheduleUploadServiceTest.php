@@ -146,8 +146,8 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
             4 => ['No current employee has this Employee Id'],
             5 => ['Employee Id appears more than once in the file'],
             6 => ['You can not change your own WFO records'],
-            7 => ['Weekdays is required'],
-            8 => ['Weekdays: use day names such as Tue,Thu'],
+            7 => ['Office days are required (Day 1, Day 2 ... or Weekdays)'],
+            8 => ['Office days: use day names such as Tuesday or Tue'],
         ], $this->errorsByLine($result));
         $this->assertSame('Plain Engineer', $result['rows'][0]['employeeName']);
         $this->assertFalse($result['rows'][0]['saved']);
@@ -504,6 +504,22 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $uploadId = $service->upload('template.xlsx', $content, 1, 4, new DateTime('2026-12-14'))['uploadId'];
         $service->save($uploadId, true);
         $this->assertSame(['Mon', 'Wed'], $this->schedules(7)[1]->getWeekdayNames());
+    }
+
+    /**
+     * Review: a schedule that no longer fits the policy is not cut to fit: the day cells stay empty, so HR chooses
+     */
+    public function testTemplateLeavesDaysEmptyWhenTheScheduleNoLongerFits(): void
+    {
+        (new ScheduleService())->save(7, ['Tue', 'Thu'], new DateTime('2026-12-07'), 'Set');
+        // Standard now needs 3 days
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE ohrm_wfo_policy_version SET required_days = 3 WHERE policy_id = 1'
+        );
+        $this->getEntityManager()->clear();
+        $rows = $this->templateRows($this->service()->getTemplate(1, 4, new DateTime('2026-12-14')));
+        $this->assertSame('Tue,Thu', $rows[1][6]);
+        $this->assertSame([null, null, null], [$rows[1][7], $rows[1][8], $rows[1][9]]);
     }
 
     public function testTemplateLeavesOutNarrowerCovered(): void

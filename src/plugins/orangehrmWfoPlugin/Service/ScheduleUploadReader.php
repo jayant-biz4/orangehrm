@@ -254,6 +254,9 @@ class ScheduleUploadReader
                 continue;
             }
             if (preg_match('/^day ([1-' . self::MAX_DAY_COLUMNS . '])$/', $name, $match) === 1) {
+                if (isset($dayColumns[(int)$match[1]])) {
+                    throw $this->invalidFile("Duplicate column '$name'");
+                }
                 $dayColumns[(int)$match[1]] = $index;
                 continue;
             }

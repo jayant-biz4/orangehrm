@@ -80,7 +80,7 @@ class ScheduleUploadService
     public const NOW_CHANGED_BY_UPLOAD = 'CHANGED_BY_UPLOAD';
     public const NOW_NOT_SAVED = 'NOT_SAVED';
     private const CACHE_PREFIX = 'wfo_schedule_upload_';
-    /** The template's day dropdown, Monday to Saturday as HR uses it; the reader also takes short names */
+    /** The template's day dropdown (full names, as HR writes them); the reader also takes short names */
     private const TEMPLATE_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     private const SHORT_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     private const CACHE_SECONDS = 3600;
@@ -185,7 +185,6 @@ class ScheduleUploadService
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Schedules');
         $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
-        $firstDayColumn = Coordinate::stringFromColumnIndex($firstDayIndex);
         $lastInfoColumn = Coordinate::stringFromColumnIndex($firstDayIndex - 1);
         $lastRow = max(count($employees), 1) + 1;
         // Text, so Excel keeps Employee Ids as typed
@@ -212,6 +211,9 @@ class ScheduleUploadService
             $needed = $policy['requiredDays'];
             $policyName = $policy['name'];
             $current = isset($schedules[$empNumber]) ? $schedules[$empNumber]->getWeekdayNames() : [];
+            // A schedule that no longer fits the policy is not cut to fit: the day cells stay empty, so HR chooses
+            $prefill = $needed !== null && count($current) === (int)$needed ? $current : [];
+            $fullNames = array_combine(self::SHORT_WEEKDAYS, self::TEMPLATE_WEEKDAYS);
             $cells = [
                 $employee['employeeId'] ?? '',
                 trim($employee['firstName'] . ' ' . $employee['lastName']),
@@ -235,9 +237,9 @@ class ScheduleUploadService
                     $sheet->getStyle($cell)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('DDDDDD');
                     continue;
                 }
-                $name = $current[$day - 1] ?? null;
+                $name = $prefill[$day - 1] ?? null;
                 if ($name !== null) {
-                    $sheet->setCellValueExplicit($cell, self::TEMPLATE_WEEKDAYS[array_search($name, self::SHORT_WEEKDAYS, true)] ?? $name, DataType::TYPE_STRING);
+                    $sheet->setCellValueExplicit($cell, $fullNames[$name] ?? $name, DataType::TYPE_STRING);
                 }
                 $sheet->getStyle($cell)->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
                 $sheet->getCell($cell)->setDataValidation(clone $dropdown);
@@ -251,7 +253,6 @@ class ScheduleUploadService
         $sheet->getProtection()->setAutoFilter(false);
         $sheet->getProtection()->setSort(false);
         $sheet->getProtection()->setFormatColumns(false);
-        unset($firstDayColumn);
 
         $stream = fopen('php://temp', 'r+');
         (new XlsxWriter($spreadsheet))->save($stream);
@@ -552,12 +553,12 @@ class ScheduleUploadService
             }
             $weekdays = null;
             if ($row[ScheduleUploadReader::COLUMN_WEEKDAYS] === '') {
-                $errors[] = 'Weekdays is required';
+                $errors[] = 'Office days are required (Day 1, Day 2 ... or Weekdays)';
             } else {
                 $weekdays = $reader->parseWeekdays($row[ScheduleUploadReader::COLUMN_WEEKDAYS]);
                 if ($weekdays === null || $weekdays === []) {
                     $weekdays = null;
-                    $errors[] = 'Weekdays: use day names such as Tue,Thu';
+                    $errors[] = 'Office days: use day names such as Tuesday or Tue';
                 }
             }
             if ($employee !== null) {

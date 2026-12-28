@@ -262,10 +262,10 @@ langStrings:
     value: '{saved} rows saved, {failed} not saved'
     unitId: upload_saved_summary
   -
-    value: 'Columns: Employee Id and Weekdays (such as Tue,Thu). The template also lists Name, Job title, Sub-unit, Policy and the current office days for reference; they are ignored.'
+    value: 'Columns: Employee Id and the office days, picked in Day 1, Day 2 ... (a Weekdays column such as Tue,Thu also works). The template also lists Name, Job title, Sub-unit, Policy and the current office days for reference; they are ignored.'
     unitId: upload_note_columns
   -
-    value: 'Every row needs its Weekdays. The schedule starts on the Monday chosen above.'
+    value: 'Every row needs its office days. The schedule starts on the Monday chosen above.'
     unitId: upload_note_dates
   -
     value: 'Each row is saved completely or not at all. At most 2,000 rows in a .xlsx or .csv file of up to 2 MB.'

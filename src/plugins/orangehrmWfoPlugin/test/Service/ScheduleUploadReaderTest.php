@@ -168,6 +168,10 @@ class ScheduleUploadReaderTest extends TestCase
             $this->fileError(fn () => $reader->readCsv("Employee Id,Weekdays,Day 1\nE1,Mon,Tue\n"))
         );
         $this->assertSame(
+            "Duplicate column 'day 1'",
+            $this->fileError(fn () => $reader->readCsv("Employee Id,Day 1,Day 1\nE1,Mon,Tue\n"))
+        );
+        $this->assertSame(
             "The 'Weekdays' (or 'Day 1', 'Day 2' ...) columns are missing",
             $this->fileError(fn () => $reader->readCsv("Employee Id,Name\nE1,Ann\n"))
         );

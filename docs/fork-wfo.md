@@ -248,7 +248,8 @@ same Monday replaces the row, its remark and its upload.
 
 - An upload is scoped to a location and a sub-unit (the top sub-unit means all) and has one effective date
   (a Monday).
-- The file has two columns that count, `Employee Id` and `Weekdays`. `Name`, `Location`, `Sub-unit`, `Job
+- The columns that count are `Employee Id` and the office days: `Day 1`, `Day 2` ... (one weekday each, as in the
+  template; up to 7) or a single `Weekdays` column such as `Tue,Thu` (not both; a repeated Day column is refused). `Name`, `Location`, `Sub-unit`, `Job
   title`, `Policy`, `Office days needed` and `Current office days` are read and ignored. Any other column is
   refused, including the old `Client`, `Client from`, `Client to` and `Effective from`. Policy is never set
   by a file: it comes from the assignment rules, and each row is checked against it.
@@ -256,7 +257,7 @@ same Monday replaces the row, its remark and its upload.
   - an employee outside the scope (one of their locations must be the upload's, and their sub-unit must be
     inside the scope's);
   - an Employee Id that appears twice;
-  - blank Weekdays;
+  - no office days;
   - weekdays that don't fit the policy;
   - **covered by a narrower upload**: once a sub-unit inside the scope has its own upload at the same
     location, effective on or before this one, its people are refused here ("Covered by the … upload").
@@ -285,8 +286,10 @@ same Monday replaces the row, its remark and its upload.
   - Not saved (with the error).
 - Files: the template, `/wfo/export/schedule-template.xlsx?locationId=&subunitId=&effectiveFrom=`, lists the
   scope's current employees who aren't covered by a narrower upload. It carries their policy, the office days
-  it needs and their current days pre-filled in Weekdays; only Weekdays is unlocked (the sheet protection has
-  no password).
+  it needs and one weekday dropdown per office day (`Day 1` ... as many columns as anyone in it needs, at least 3),
+  pre-filled with their current days when those still fit the policy (else empty, so HR chooses). Only the day cells
+  a person's policy needs are unlocked; the others are greyed (the sheet protection has no password). Added
+  2026-12-28, matching the sheet HR uses.
   The original file is downloaded from `/wfo/export/schedule-uploads/{id}/file`.
 
 ### Stored files
