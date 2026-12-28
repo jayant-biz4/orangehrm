@@ -101,6 +101,7 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
             'newPolicy' => $new,
             'rule' => $rule,
             'effectiveFrom' => $effectiveFrom,
+            'replaces' => [],
         ];
     }
 
@@ -343,6 +344,100 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
     /**
      * Review Focus 3: an assignment dated after effectiveFrom is not overwritten
      */
+    /**
+     * An assignment with a history entry whose source is given (rule, default) or none (set by hand)
+     */
+    private function addAssignment(int $empNumber, int $policyId, string $date, ?string $source): int
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('ohrm_wfo_assignment', [
+            'emp_number' => $empNumber,
+            'policy_id' => $policyId,
+            'effective_from' => $date,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $id = (int)$connection->lastInsertId();
+        $new = ['policyId' => $policyId, 'effectiveFrom' => $date] + ($source === null ? [] : ['source' => $source]);
+        $connection->insert('ohrm_wfo_history', [
+            'entity' => 'assignment',
+            'entity_id' => $id,
+            'emp_number' => $empNumber,
+            'action' => 'CREATE',
+            'new_value' => json_encode($new),
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        return $id;
+    }
+
+    private function assignmentsOf(int $empNumber): array
+    {
+        $this->getEntityManager()->clear();
+        return array_map(
+            fn (WfoAssignment $a) => $a->getEffectiveFrom()->format('Y-m-d') . ' ' . $a->getPolicy()->getId(),
+            $this->getEntityManager()->getRepository(WfoAssignment::class)->findBy(['employee' => $empNumber], ['effectiveFrom' => 'ASC'])
+        );
+    }
+
+    /**
+     * A later assignment the rules made is replaced: deleted (audited in the run), then the new one is made
+     */
+    public function testLaterAssignmentMadeByTheRulesIsReplaced(): void
+    {
+        $this->addAssignment(3, 2, '2027-01-04', 'rule');
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $byEmp = array_column($preview['employees'], null, 'empNumber');
+        $this->assertArrayHasKey(3, $byEmp);
+        $this->assertEquals([['date' => '2027-01-04', 'policy' => ['id' => 2, 'name' => 'Managers']]], $byEmp[3]['replaces']);
+        $this->assertEquals([], $preview['skipped']);
+
+        $result = (new AssignmentRuleService())->apply(new DateTime('2026-12-21'));
+        $this->assertEquals([], $result['skipped']);
+        $this->assertEquals(['2026-12-21 1'], $this->assignmentsOf(3));
+        $deleted = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findBy(['entity' => 'assignment', 'action' => WfoHistory::ACTION_DELETE]);
+        $this->assertCount(1, $deleted);
+        $this->assertEquals($result['bulkAssignment']->getId(), $deleted[0]->getBulkAssignmentId());
+    }
+
+    public function testLaterAssignmentByTheDefaultIsReplacedButOneSetByHandIsNot(): void
+    {
+        $this->addAssignment(3, 2, '2027-01-04', 'default');
+        $this->addAssignment(5, 2, '2027-01-04', null);
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $this->assertEquals([3], array_column($preview['employees'], 'empNumber'));
+        $this->assertEquals([5], array_column($preview['skipped'], 'empNumber'));
+    }
+
+    /**
+     * Review Focus 4: a hand-set plan after a rule-made one protects both
+     */
+    public function testHandSetPlanAfterARuleMadeOneProtectsBoth(): void
+    {
+        $this->addAssignment(3, 2, '2027-01-04', 'rule');
+        $this->addAssignment(3, 4, '2027-02-01', null);
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $this->assertEquals([3], array_column($preview['skipped'], 'empNumber'));
+        (new AssignmentRuleService())->apply(new DateTime('2026-12-21'));
+        $this->assertEquals(['2027-01-04 2', '2027-02-01 4'], $this->assignmentsOf(3));
+    }
+
+    /**
+     * Already on the rules' policy, but the rules had planned another one later: that one is removed only
+     */
+    public function testRuleMadeLaterChangeIsRemovedWhenTheCurrentPolicyIsRight(): void
+    {
+        // 7 is on Standard (1) and in Engineering, which gives Standard
+        $this->addAssignment(7, 2, '2027-01-04', 'rule');
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $byEmp = array_column($preview['employees'], null, 'empNumber');
+        $this->assertArrayHasKey(7, $byEmp);
+        $this->assertEquals(['id' => 1, 'name' => 'Standard'], $byEmp[7]['currentPolicy']);
+        $this->assertCount(1, $byEmp[7]['replaces']);
+
+        (new AssignmentRuleService())->apply(new DateTime('2026-12-21'));
+        $this->assertEquals(['2026-12-07 1'], $this->assignmentsOf(7));
+    }
+
     public function testAnEmployeeWithALaterAssignmentIsSkipped(): void
     {
         $this->getEntityManager()->getConnection()->executeStatement(

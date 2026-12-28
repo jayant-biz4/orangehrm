@@ -1164,3 +1164,6 @@ langStrings:
   -
     value: 'Choose a location and a Monday to download the template'
     unitId: template_needs_scope
+  -
+    value: 'Replaces {policy} from {date}'
+    unitId: replaces_from

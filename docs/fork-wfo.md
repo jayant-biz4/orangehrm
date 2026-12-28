@@ -572,6 +572,7 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   `empNumbers` and `employees` `[{empNumber, name, isPastEmployee}]`. A purged employee still on a list blocks
   saving the rule (422) until the chip is removed.
 - No rule matches: the default policy ("Everyone else": a policy, Exempt, or not set) applies.
+  Its row shows how many current employees no rule matches (`GET /default-policy` `matches`; null when not set).
 - A policy named by a rule can't be deactivated or deleted. Job titles are validated against
   `ohrm_job_title`; a new or changed rule needs an active policy.
 - In the rule dialog, once sub-units are chosen, only job titles mapped to them are offered. Job titles are
@@ -590,8 +591,11 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   **Start date per employee** (2026-12-28): when the chosen date is before the first version of the policy the
   rules give, that employee's assignment starts on the policy's first version instead of being skipped ("no version
   in force"). The preview's `effectiveFrom` per row (the "Starts" column) shows it; the run's date stays the chosen
-  one, and the bulk run lists that date. An assignment already dated after the chosen date is never overwritten
-  (skipped, "Has a later assignment"), unless it is already that policy from its start (unchanged); "Now" is the
+  one, and the bulk run lists that date. An assignment already dated after the chosen date that was set by hand is never
+  overwritten (skipped, "Has a later assignment"); later assignments the rules made (history `source` `rule` or
+  `default`) are replaced: deleted in the run (history DELETE with the run id), shown as "Replaces <policy> from
+  <date>" (`replaces` per row). Someone already on the rules' policy whose later rule-made assignment differs only has
+  that one removed. A plan already on that policy from its start is unchanged; "Now" is the
   policy on the chosen date. Apply Rules re-evaluates every rule for every current employee each time; only those whose result differs
   change. The page's Cancel / Preview / Assign buttons sit above the list.
 - **After a rule is saved** the list asks "Apply the rules now?": yes opens Apply rules (preview first); "Not now"

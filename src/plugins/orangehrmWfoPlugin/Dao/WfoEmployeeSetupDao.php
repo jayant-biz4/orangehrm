@@ -456,6 +456,11 @@ class WfoEmployeeSetupDao extends BaseDao
         $this->remove($posting);
     }
 
+    public function deleteAssignment(WfoAssignment $assignment): void
+    {
+        $this->remove($assignment);
+    }
+
     /**
      * @return WfoCorrection[] newest first, within the dates when given
      */

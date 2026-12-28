@@ -147,8 +147,10 @@ class AssignmentService
         ?int $policyId,
         DateTimeInterface $effectiveFrom,
         ?int $bulkAssignmentId,
-        array $origin = []
-    ): WfoAssignment {
+        array $origin = [],
+        array $replaceDates = [],
+        bool $assign = true
+    ): ?WfoAssignment {
         if ($this->getAuthUser()->getEmpNumber() === $empNumber) {
             throw new ForbiddenException(self::SELF_CHANGE_MESSAGE);
         }
@@ -164,8 +166,17 @@ class AssignmentService
             $policy,
             $date,
             $bulkAssignmentId,
-            $origin
+            $origin,
+            $replaceDates,
+            $assign
         ) {
+            // Later assignments the rules made give way first, so the new one is checked against what stays
+            foreach ($replaceDates as $replaceDate) {
+                $this->deleteAssignment($employee, new DateTime($replaceDate), $bulkAssignmentId);
+            }
+            if (!$assign) {
+                return $this->getWfoEmployeeSetupDao()->getAssignmentOn($employee->getEmpNumber(), $date);
+            }
             $this->assertValidEffectiveFrom($employee, $policy, $date);
             return $this->saveAssignment($employee, $policy, $date, $bulkAssignmentId, $origin);
         });
@@ -337,9 +348,10 @@ class AssignmentService
      * ASSIGNMENT_RULES_FILTERS). The caller's own record, employees the assignment is invalid for and employees whose
      * setup is locked by another request are skipped and reported. The assigned employees are evaluated once, at
      * the end.
-     * @param array<int, array{policyId: ?int, ruleId: ?int, effectiveFrom?: DateTimeInterface}> $choices by
-     *     employee number; a null ruleId means the default policy; effectiveFrom (default: the run's date) is when
-     *     that employee's assignment starts
+     * @param array<int, array{policyId: ?int, ruleId: ?int, effectiveFrom?: DateTimeInterface,
+     *     replaceDates?: string[], assign?: bool}> $choices by employee number; a null ruleId means the default
+     *     policy; effectiveFrom (default: the run's date) is when that employee's assignment starts; replaceDates
+     *     (Y-m-d) are later assignments the rules made, deleted first; assign false: only those are deleted
      * @param array{empNumber: int, name: string, reason: string}[] $skipped employees the caller skipped
      * @return array{
      *     bulkAssignment: WfoBulkAssignment,
@@ -354,6 +366,8 @@ class AssignmentService
                 'policyId' => $choice['policyId'],
                 'origin' => $this->getRuleOrigin($choice['ruleId']),
                 'effectiveFrom' => $choice['effectiveFrom'] ?? null,
+                'replaceDates' => $choice['replaceDates'] ?? [],
+                'assign' => $choice['assign'] ?? true,
             ],
             $choices
         );
@@ -415,6 +429,30 @@ class AssignmentService
     /**
      * @param int|null $ruleId the rule that chose the policy; null for the default policy
      */
+    /**
+     * Deletes the employee's assignment starting on the date, if any, audited (in the run, when given)
+     */
+    private function deleteAssignment(Employee $employee, DateTime $date, ?int $bulkAssignmentId): void
+    {
+        $dao = $this->getWfoEmployeeSetupDao();
+        $assignment = $dao->getAssignmentFrom($employee->getEmpNumber(), $date);
+        if ($assignment === null) {
+            return;
+        }
+        $id = $assignment->getId();
+        $snapshot = $this->getSnapshot($assignment);
+        $dao->deleteAssignment($assignment);
+        $this->getWfoHistoryService()->record(
+            self::HISTORY_ENTITY,
+            $id,
+            $employee->getEmpNumber(),
+            WfoHistory::ACTION_DELETE,
+            $snapshot,
+            null,
+            $bulkAssignmentId
+        );
+    }
+
     private function getRuleOrigin(?int $ruleId): array
     {
         return $ruleId === null
@@ -442,16 +480,23 @@ class AssignmentService
         $this->getWfoBulkAssignmentDao()->saveBulkAssignment($run);
 
         $assigned = [];
+        $changed = [];
         foreach ($choices as $empNumber => $choice) {
             try {
-                $assigned[] = $this->assignWithoutEvaluating(
+                $assignment = $this->assignWithoutEvaluating(
                     $empNumber,
                     $choice['policyId'],
                     // Apply Rules may start an employee later: on their policy's first version
                     $choice['effectiveFrom'] ?? $effectiveFrom,
                     $run->getId(),
-                    $choice['origin']
+                    $choice['origin'],
+                    $choice['replaceDates'] ?? [],
+                    $choice['assign'] ?? true
                 );
+                if ($assignment !== null) {
+                    $assigned[] = $assignment;
+                }
+                $changed[] = $empNumber;
             } catch (ForbiddenException | WfoEmployeeLockedException $e) {
                 $skipped[] = [
                     'empNumber' => $empNumber,
@@ -471,10 +516,7 @@ class AssignmentService
         $run->setAssignedCount(count($assigned));
         $run->setSkippedCount(count($skipped));
         $this->getWfoBulkAssignmentDao()->saveBulkAssignment($run, $skipped);
-        $this->evaluateAfterWrite(array_map(
-            fn (WfoAssignment $assignment) => $assignment->getEmployee()->getEmpNumber(),
-            $assigned
-        ));
+        $this->evaluateAfterWrite($changed);
         return ['bulkAssignment' => $run, 'assigned' => $assigned, 'skipped' => $skipped];
     }
 

@@ -218,7 +218,18 @@ export default {
           : this.$t('wfo.reason_no_policy'),
         willBe: this.policyName(item.newPolicy),
         // The chosen date, or the policy's first version when that is later
-        starts: item.effectiveFrom ? this.formatDate(item.effectiveFrom) : '',
+        starts: [
+          item.effectiveFrom ? this.formatDate(item.effectiveFrom) : '',
+          // Later assignments the rules made, which this run replaces
+          ...(item.replaces ?? []).map((replaced) =>
+            this.$t('wfo.replaces_from', {
+              policy: this.policyName(replaced.policy),
+              date: this.formatDate(replaced.date),
+            }),
+          ),
+        ]
+          .filter((part) => part !== '')
+          .join(' · '),
         because: item.rule
           ? this.$t('wfo.rule_n', {n: item.rule.sortOrder})
           : this.$t('wfo.everyone_else'),
