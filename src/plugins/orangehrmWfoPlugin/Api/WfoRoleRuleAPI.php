@@ -48,7 +48,7 @@ class WfoRoleRuleAPI extends Endpoint implements CollectionEndpoint
     public const PARAMETER_REF_ID = 'refId';
     public const META_HR_BOOTSTRAP_OPEN = 'hrBootstrapOpen';
 
-    public const ROLES = [WfoRoleRule::ROLE_HR, WfoRoleRule::ROLE_VIEWER];
+    public const ROLES = [WfoRoleRule::ROLE_HR, WfoRoleRule::ROLE_VIEWER, WfoRoleRule::ROLE_PLANNER];
     public const RULE_TYPES = [
         WfoRoleRule::RULE_TYPE_SUBUNIT,
         WfoRoleRule::RULE_TYPE_JOB_TITLE,
@@ -68,7 +68,7 @@ class WfoRoleRuleAPI extends Endpoint implements CollectionEndpoint
      *     tags={"WFO/Role Rules"},
      *     summary="List WFO role rules",
      *     operationId="list-wfo-role-rules",
-     *     @OA\Parameter(name="role", in="query", required=false, @OA\Schema(type="string", enum={"HR", "VIEWER"})),
+     *     @OA\Parameter(name="role", in="query", required=false, @OA\Schema(type="string", enum={"HR", "VIEWER", "PLANNER"})),
      *     @OA\Parameter(name="sortField", in="query", required=false, @OA\Schema(type="string", enum={"roleRule.id"})),
      *     @OA\Parameter(ref="#/components/parameters/sortOrder"),
      *     @OA\Parameter(ref="#/components/parameters/limit"),
@@ -118,13 +118,13 @@ class WfoRoleRuleAPI extends Endpoint implements CollectionEndpoint
      *     path="/api/v2/wfo/role-rules",
      *     tags={"WFO/Role Rules"},
      *     summary="Add a WFO role rule",
-     *     description="HR rules: WfoHr, or Admin while no HR rule exists. VIEWER rules: Admin.",
+     *     description="HR rules: WfoHr, or Admin while no HR rule exists. VIEWER and PLANNER rules: Admin.",
      *     operationId="add-wfo-role-rule",
      *     @OA\RequestBody(
      *         @OA\JsonContent(
      *             type="object",
      *             required={"role", "ruleType", "refId"},
-     *             @OA\Property(property="role", type="string", enum={"HR", "VIEWER"}),
+     *             @OA\Property(property="role", type="string", enum={"HR", "VIEWER", "PLANNER"}),
      *             @OA\Property(property="ruleType", type="string", enum={"SUBUNIT", "JOB_TITLE", "USER"}),
      *             @OA\Property(property="refId", type="integer")
      *         )

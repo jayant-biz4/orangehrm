@@ -26,9 +26,10 @@
         v-if="tab === 'set'"
         :emp-number="empNumber"
         :emp-name="empName"
+        :can-edit="canEdit"
       />
       <uploads-tab v-else-if="tab === 'uploads'" />
-      <client-postings-tab v-else />
+      <client-postings-tab v-else-if="canEdit" />
     </div>
   </div>
 </template>
@@ -59,6 +60,11 @@ export default {
       type: String,
       default: '',
     },
+    // False for a WFO Planner: schedules read-only, no client postings
+    canEdit: {
+      type: Boolean,
+      default: true,
+    },
   },
 
   data() {
@@ -67,7 +73,7 @@ export default {
       // An employee from Needs Setup always opens Set schedule
       tab: this.empNumber
         ? 'set'
-        : TABS.includes(requested)
+        : TABS.includes(requested) && (this.canEdit || requested !== 'postings')
         ? requested
         : 'set',
     };
@@ -75,11 +81,14 @@ export default {
 
   computed: {
     tabs() {
-      return [
+      const tabs = [
         {id: 'set', label: this.$t('wfo.tab_set_schedule')},
         {id: 'uploads', label: this.$t('wfo.tab_uploads')},
-        {id: 'postings', label: this.$t('wfo.client_postings')},
       ];
+      if (this.canEdit) {
+        tabs.push({id: 'postings', label: this.$t('wfo.client_postings')});
+      }
+      return tabs;
     },
   },
 

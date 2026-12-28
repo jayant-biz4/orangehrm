@@ -20,10 +20,12 @@
 namespace OrangeHRM\Wfo\Controller;
 
 use OrangeHRM\Core\Controller\AbstractVueController;
+use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Vue\Component;
 use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
+use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait;
 
 /**
  * Fork patch (WFO)
@@ -31,6 +33,9 @@ use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
  */
 class SchedulesController extends AbstractVueController
 {
+    use AuthUserTrait;
+    use WfoRoleResolverTrait;
+
     /**
      * @inheritDoc
      */
@@ -47,6 +52,13 @@ class SchedulesController extends AbstractVueController
                 );
             }
         }
+        // WFO HR sets schedules; a WFO Planner reads them and uploads
+        $userId = $this->getAuthUser()->getUserId();
+        $component->addProp(new Prop(
+            'can-edit',
+            Prop::TYPE_BOOLEAN,
+            $userId !== null && $this->getWfoRoleResolver()->isHr($userId)
+        ));
         $this->setComponent($component);
     }
 }

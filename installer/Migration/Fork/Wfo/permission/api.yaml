@@ -20,8 +20,9 @@ apiv2_wfo_default_policy:
     update: true
     delete: false
   permissions:
-    - { role: Admin, permission: { read: true, create: false, update: true, delete: false } }
+    - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoHr, permission: { read: true, create: false, update: true, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: true, delete: false } }
 
 apiv2_wfo_policies:
   description: 'API-v2 WFO - Policies'
@@ -35,6 +36,7 @@ apiv2_wfo_policies:
   permissions:
     - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_policy_versions:
   description: 'API-v2 WFO - Policy Versions'
@@ -84,6 +86,7 @@ apiv2_wfo_schedule_uploads:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: true, update: true, delete: false } }
 
 apiv2_wfo_bulk_assignments:
   description: 'API-v2 WFO - Bulk Assignment Runs'
@@ -96,6 +99,7 @@ apiv2_wfo_bulk_assignments:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_schedules:
   description: 'API-v2 WFO - Schedules'
@@ -109,6 +113,7 @@ apiv2_wfo_schedules:
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_schedule_employees:
   description: 'API-v2 WFO - Schedule Employees'
@@ -121,6 +126,7 @@ apiv2_wfo_schedule_employees:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_schedules_bulk:
   description: 'API-v2 WFO - Schedules Bulk Save'
@@ -235,6 +241,7 @@ apiv2_wfo_lookups:
     - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_employees:
   description: 'API-v2 WFO - Employees'
@@ -249,6 +256,7 @@ apiv2_wfo_employees:
     - { role: Admin, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
 apiv2_wfo_corrections:
   description: 'API-v2 WFO - Corrections'
@@ -284,8 +292,8 @@ apiv2_wfo_assignment_rules:
     update: true
     delete: true
   permissions:
-    - { role: Admin, permission: { read: true, create: true, update: true, delete: true } }
     - { role: WfoHr, permission: { read: true, create: true, update: true, delete: true } }
+    - { role: WfoPlanner, permission: { read: true, create: true, update: true, delete: true } }
 
 apiv2_wfo_assignment_rules_apply:
   description: 'API-v2 WFO - Apply Assignment Rules'
@@ -298,6 +306,7 @@ apiv2_wfo_assignment_rules_apply:
     delete: false
   permissions:
     - { role: WfoHr, permission: { read: true, create: true, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: true, update: false, delete: false } }
 
 apiv2_wfo_my_exceptions:
   description: 'API-v2 WFO - My Exceptions'

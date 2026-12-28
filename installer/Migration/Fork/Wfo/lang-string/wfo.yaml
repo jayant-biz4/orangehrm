@@ -364,6 +364,9 @@ langStrings:
     value: 'Viewer Rules'
     unitId: viewer_rules
   -
+    value: 'Planner Rules'
+    unitId: planner_rules
+  -
     value: 'The weekdays are not allowed. Choose exactly the required number of full working days.'
     unitId: weekdays_not_allowed
   -

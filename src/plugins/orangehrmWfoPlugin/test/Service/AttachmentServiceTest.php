@@ -111,9 +111,10 @@ class AttachmentServiceTest extends KernelTestCase
         $authUser->method('getEmpNumber')->willReturn($empNumber);
         $helper = $test->getMockBuilder(DateTimeHelperService::class)->onlyMethods(['getNow'])->getMock();
         $helper->method('getNow')->willReturn(new DateTime(self::NOW_UTC, new DateTimeZone('UTC')));
-        $resolver = $test->getMockBuilder(WfoRoleResolver::class)->onlyMethods(['isHr', 'isViewer'])->getMock();
+        $resolver = $test->getMockBuilder(WfoRoleResolver::class)->onlyMethods(['isHr', 'isViewer', 'isPlanner'])->getMock();
         $resolver->method('isHr')->willReturn(in_array(WfoRoleResolver::ROLE_HR, $wfoRoles, true));
         $resolver->method('isViewer')->willReturn(in_array(WfoRoleResolver::ROLE_VIEWER, $wfoRoles, true));
+        $resolver->method('isPlanner')->willReturn(in_array(WfoRoleResolver::ROLE_PLANNER, $wfoRoles, true));
         $test->createKernelWithMockServices([
             Services::AUTH_USER => $authUser,
             Services::DATETIME_HELPER_SERVICE => $helper,

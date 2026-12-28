@@ -40,6 +40,15 @@ Create:
     data: {"id": 3, "role": "VIEWER", "ruleType": "SUBUNIT", "refId": 4, "refName": "Platform", "employeeName": null}
     meta: [ ]
 
+  'Admin adds a planner user rule':
+    userId: 5
+    now:
+      datetime: '2026-12-12 10:00:00'
+      timezone: 'UTC'
+    body: {"role": "PLANNER", "ruleType": "USER", "refId": 5}
+    data: {"id": 3, "role": "PLANNER", "ruleType": "USER", "refId": 5, "refName": "ada", "employeeName": "Ada Admin"}
+    meta: [ ]
+
   'Admin cannot add an HR rule once one exists':
     userId: 5
     body: {"role": "HR", "ruleType": "USER", "refId": 5}

@@ -34,6 +34,7 @@ class WfoRoleResolver
 
     public const ROLE_HR = 'WfoHr';
     public const ROLE_VIEWER = 'WfoViewer';
+    public const ROLE_PLANNER = 'WfoPlanner';
 
     /**
      * Rule role => user role name, in the order role names are returned
@@ -41,6 +42,7 @@ class WfoRoleResolver
     private const ROLE_NAMES = [
         WfoRoleRule::ROLE_HR => self::ROLE_HR,
         WfoRoleRule::ROLE_VIEWER => self::ROLE_VIEWER,
+        WfoRoleRule::ROLE_PLANNER => self::ROLE_PLANNER,
     ];
 
     private ?WfoRoleRuleDao $wfoRoleRuleDao = null;
@@ -56,7 +58,7 @@ class WfoRoleResolver
     }
 
     /**
-     * @return string[] subset of [ROLE_HR, ROLE_VIEWER]
+     * @return string[] subset of [ROLE_HR, ROLE_VIEWER, ROLE_PLANNER]
      */
     public function getRoleNames(User $user): array
     {
@@ -81,6 +83,11 @@ class WfoRoleResolver
     public function isViewer(int $userId): bool
     {
         return $this->hasRole($userId, self::ROLE_VIEWER);
+    }
+
+    public function isPlanner(int $userId): bool
+    {
+        return $this->hasRole($userId, self::ROLE_PLANNER);
     }
 
     private function hasRole(int $userId, string $role): bool

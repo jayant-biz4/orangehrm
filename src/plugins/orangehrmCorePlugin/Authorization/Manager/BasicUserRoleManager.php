@@ -46,6 +46,7 @@ use OrangeHRM\Time\Traits\Service\ProjectServiceTrait;
 use OrangeHRM\Wfo\Authorization\WfoHrUserRole; // Fork patch (WFO)
 use OrangeHRM\Wfo\Authorization\WfoRoleResolver; // Fork patch (WFO)
 use OrangeHRM\Wfo\Authorization\WfoViewerUserRole; // Fork patch (WFO)
+use OrangeHRM\Wfo\Authorization\WfoPlannerUserRole; // Fork patch (WFO)
 use OrangeHRM\Wfo\Traits\Service\WfoRoleResolverTrait; // Fork patch (WFO)
 
 class BasicUserRoleManager extends AbstractUserRoleManager
@@ -117,6 +118,9 @@ class BasicUserRoleManager extends AbstractUserRoleManager
             ],
             WfoRoleResolver::ROLE_VIEWER => [
                 'class' => WfoViewerUserRole::class,
+            ],
+            WfoRoleResolver::ROLE_PLANNER => [
+                'class' => WfoPlannerUserRole::class,
             ],
         ];
 

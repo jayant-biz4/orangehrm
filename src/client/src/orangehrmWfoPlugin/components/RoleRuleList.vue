@@ -126,7 +126,7 @@ const REF_TYPES = {
 };
 
 /**
- * The rules of one WFO role (HR or VIEWER): list, add, delete
+ * The rules of one WFO role (HR, VIEWER or PLANNER): list, add, delete
  */
 export default {
   name: 'WfoRoleRuleList',

@@ -71,11 +71,44 @@ class SchemaUpdateTest extends KernelTestCase
 
         $this->assertEquals(1, $this->countRows("SELECT COUNT(*) FROM ohrm_module WHERE name = 'wfo'"));
         $this->assertEquals(
-            2,
-            $this->countRows("SELECT COUNT(*) FROM ohrm_user_role WHERE name IN ('WfoHr', 'WfoViewer')")
+            3,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_user_role WHERE name IN ('WfoHr', 'WfoViewer', 'WfoPlanner')")
         );
         $this->assertEquals(1, $this->countRows("SELECT COUNT(*) FROM ohrm_i18n_group WHERE name = 'wfo'"));
         $this->assertEquals(3, $this->countRows('SELECT COUNT(*) FROM ohrm_wfo_policy'));
+    }
+
+    public function testRevocationIsIdempotent(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        $grant = 'UPDATE ohrm_user_role_data_group urdg JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+            . " JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id SET urdg.can_create = 1, urdg.can_update = 1"
+            . " WHERE ur.name = 'Admin' AND dg.name = 'apiv2_wfo_default_policy'";
+        $c->executeStatement($grant);
+        $c->executeStatement(
+            "INSERT INTO ohrm_user_role_data_group (user_role_id, data_group_id, can_read, can_create, can_update, can_delete, self)"
+            . " SELECT ur.id, dg.id, 1, 1, 1, 1, 0 FROM ohrm_user_role ur, ohrm_data_group dg"
+            . " WHERE ur.name = 'Admin' AND dg.name = 'apiv2_wfo_assignment_rules'"
+        );
+        $this->apply();
+        $rows = 'SELECT COUNT(*) FROM ohrm_user_role_data_group urdg JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
+            . " JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id WHERE ur.name = 'Admin' AND dg.name = :name";
+        $this->assertEquals(0, $this->countRows($rows, ['name' => 'apiv2_wfo_assignment_rules']));
+        $this->assertEquals(1, $this->countRows($rows . ' AND urdg.can_read = 1 AND urdg.can_create = 0'
+            . ' AND urdg.can_update = 0 AND urdg.can_delete = 0', ['name' => 'apiv2_wfo_default_policy']));
+    }
+
+    public function testPlannerScreens(): void
+    {
+        $this->apply();
+        $planner = 'SELECT s.action_url FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
+            . " JOIN ohrm_user_role ur ON ur.id = urs.user_role_id WHERE ur.name = 'WfoPlanner' AND urs.can_read = 1"
+            . ' ORDER BY s.action_url';
+        $this->assertSame(
+            ['applyAssignmentRules', 'scheduleUpload', 'viewBulkAssignments', 'viewSchedules'],
+            $this->connection()->fetchFirstColumn($planner)
+        );
     }
 
     public function testRenamedMenuItemIsRenamedNotAddedAgain(): void
@@ -442,7 +475,7 @@ class SchemaUpdateTest extends KernelTestCase
         $this->apply();
 
         $this->assertEquals(
-            2,
+            3,
             $this->countRows(
                 'SELECT COUNT(*) FROM ohrm_user_role_data_group urdg'
                 . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id'
@@ -531,11 +564,11 @@ class SchemaUpdateTest extends KernelTestCase
             $this->countRows("SELECT COUNT(*) FROM ohrm_screen WHERE action_url = 'applyAssignmentRules'")
         );
         $this->assertSame(
-            ['WfoHr'],
+            ['WfoHr', 'WfoPlanner'],
             $this->connection()->fetchFirstColumn(
                 'SELECT r.name FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
                 . ' JOIN ohrm_user_role r ON r.id = urs.user_role_id'
-                . " WHERE s.action_url = 'applyAssignmentRules' AND urs.can_read = 1"
+                . " WHERE s.action_url = 'applyAssignmentRules' AND urs.can_read = 1 ORDER BY r.name"
             )
         );
         $this->assertEquals(
@@ -637,20 +670,24 @@ class SchemaUpdateTest extends KernelTestCase
         );
         $this->assertEquals(
             [
-                ['name' => 'Admin', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1],
                 ['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1],
+                ['name' => 'WfoPlanner', 'can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 1],
             ],
             $permissions('apiv2_wfo_assignment_rules')
         );
         $this->assertEquals(
             [
-                ['name' => 'Admin', 'can_read' => 1, 'can_create' => 0, 'can_update' => 1, 'can_delete' => 0],
+                ['name' => 'Admin', 'can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0],
                 ['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 0, 'can_update' => 1, 'can_delete' => 0],
+                ['name' => 'WfoPlanner', 'can_read' => 1, 'can_create' => 0, 'can_update' => 1, 'can_delete' => 0],
             ],
             $permissions('apiv2_wfo_default_policy')
         );
         $this->assertEquals(
-            [['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 0]],
+            [
+                ['name' => 'WfoHr', 'can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 0],
+                ['name' => 'WfoPlanner', 'can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 0],
+            ],
             $permissions('apiv2_wfo_assignment_rules_apply')
         );
     }

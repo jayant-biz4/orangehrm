@@ -201,6 +201,8 @@
     </div>
     <br />
     <role-rule-list role="VIEWER" :title="$t('wfo.viewer_rules')" />
+    <br />
+    <role-rule-list role="PLANNER" :title="$t('wfo.planner_rules')" />
   </div>
 </template>
 

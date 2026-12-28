@@ -62,7 +62,7 @@ class WfoVisibilityService
             return true;
         }
         $resolver = $this->getWfoRoleResolver();
-        if ($resolver->isHr($userId) || $resolver->isViewer($userId)) {
+        if ($resolver->isHr($userId) || $resolver->isViewer($userId) || $resolver->isPlanner($userId)) {
             return true;
         }
         $employee = $user->getEmployee();

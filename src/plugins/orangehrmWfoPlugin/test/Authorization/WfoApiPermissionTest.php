@@ -40,6 +40,13 @@ use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 use OrangeHRM\Time\Service\ProjectService;
 use OrangeHRM\Wfo\Api\WfoAssignmentAPI;
+use OrangeHRM\Wfo\Api\WfoAssignmentRuleAPI;
+use OrangeHRM\Wfo\Api\WfoAssignmentRuleApplyAPI;
+use OrangeHRM\Wfo\Api\WfoBulkAssignmentAPI;
+use OrangeHRM\Wfo\Api\WfoDailyReportAPI;
+use OrangeHRM\Wfo\Api\WfoDefaultPolicyAPI;
+use OrangeHRM\Wfo\Api\WfoNeedsSetupAPI;
+use OrangeHRM\Wfo\Api\WfoScheduleUploadAPI;
 use OrangeHRM\Wfo\Api\WfoClientPostingAPI;
 use OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI;
 use OrangeHRM\Wfo\Api\WfoExceptionAPI;
@@ -178,6 +185,52 @@ class WfoApiPermissionTest extends KernelTestCase
     {
         $permissions = $this->getPermissions($userId, $apiClass);
         return [$permissions->canRead(), $permissions->canCreate(), $permissions->canUpdate(), $permissions->canDelete()];
+    }
+
+    private function makePlanner(int $userId): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_role_rule', [
+            'role' => 'PLANNER', 'rule_type' => 'USER', 'ref_id' => $userId, 'created_at' => '2026-12-28 00:00:00',
+        ]);
+    }
+
+    public function testPlannerGrants(): void
+    {
+        $this->makePlanner(7);
+        $expected = [
+            WfoAssignmentRuleAPI::class => [true, true, true, true],
+            WfoDefaultPolicyAPI::class => [true, false, true, false],
+            WfoAssignmentRuleApplyAPI::class => [true, true, false, false],
+            WfoBulkAssignmentAPI::class => [true, false, false, false],
+            WfoScheduleUploadAPI::class => [true, true, true, false],
+            WfoScheduleAPI::class => [true, false, false, false],
+            WfoScheduleEmployeeAPI::class => [true, false, false, false],
+            WfoLookupAPI::class => [true, false, false, false],
+            WfoEmployeeLookupAPI::class => [true, false, false, false],
+            WfoPolicyAPI::class => [true, false, false, false],
+            // HR's alone
+            WfoScheduleBulkAPI::class => [false, false, false, false],
+            WfoAssignmentAPI::class => [false, false, false, false],
+            WfoClientPostingAPI::class => [false, false, false, false],
+            WfoExceptionAPI::class => [false, false, false, false],
+            WfoNeedsSetupAPI::class => [false, false, false, false],
+            WfoDailyReportAPI::class => [false, false, false, false],
+            WfoRoleRuleAPI::class => [false, false, false, false],
+        ];
+        foreach ($expected as $apiClass => $crud) {
+            $this->assertSame($crud, $this->getCrud(7, $apiClass), $apiClass);
+        }
+    }
+
+    public function testAdminCannotWriteAssignmentRules(): void
+    {
+        $this->assertSame([false, false, false, false], $this->getCrud(5, WfoAssignmentRuleAPI::class));
+    }
+
+    public function testAdminCannotUpdateDefaultPolicy(): void
+    {
+        // WFO Policies (Admin) still reads it to mark the default policy
+        $this->assertSame([true, false, false, false], $this->getCrud(5, WfoDefaultPolicyAPI::class));
     }
 
     public function testExceptionDataGroups(): void

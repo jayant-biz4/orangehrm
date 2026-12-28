@@ -193,10 +193,31 @@ class WfoApiGateTest extends KernelTestCase
         $this->addToAssertionCount(1);
     }
 
-    public function testAdminSetsTheDefaultPolicy(): void
+    /**
+     * Admin only reads it (WFO Policies marks the default); WFO HR and WFO Planner set it
+     */
+    public function testAdminReadsButCanNotSetTheDefaultPolicy(): void
     {
+        $this->dispatchApiRequest(5, 'GET', '/api/v2/wfo/default-policy');
+        $this->expectException(ForbiddenException::class);
         $this->dispatchApiRequest(5, 'PUT', '/api/v2/wfo/default-policy');
+    }
+
+    public function testPlannerSetsTheDefaultPolicyAndUploadsSchedules(): void
+    {
+        $this->makePlanner(7);
+        $this->dispatchApiRequest(7, 'PUT', '/api/v2/wfo/default-policy');
+        $this->dispatchApiRequest(7, 'GET', '/api/v2/wfo/bulk-assignments');
+        $this->dispatchApiRequest(7, 'POST', '/api/v2/wfo/schedule-uploads');
+        $this->dispatchApiRequest(7, 'PUT', '/api/v2/wfo/schedule-uploads');
         $this->addToAssertionCount(1);
+    }
+
+    private function makePlanner(int $userId): void
+    {
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_role_rule', [
+            'role' => 'PLANNER', 'rule_type' => 'USER', 'ref_id' => $userId, 'created_at' => '2026-12-28 00:00:00',
+        ]);
     }
 
     public function testWfoHrReadsTheDefaultPolicy(): void
@@ -242,11 +263,12 @@ class WfoApiGateTest extends KernelTestCase
     }
 
     /**
-     * Assignment rules are edited by Admin and WfoHr (they live on Bulk Assignments, a WfoHr page)
+     * Assignment rules are edited by WfoHr and WfoPlanner (Bulk Assignments); Admin no longer
      * @dataProvider dataProviderForRuleEditors
      */
-    public function testAdminAndWfoHrManageAssignmentRules(int $userId): void
+    public function testWfoHrAndPlannerManageAssignmentRules(int $userId): void
     {
+        $this->makePlanner(7);
         foreach (self::ASSIGNMENT_RULE_REQUESTS as [$method, $path]) {
             $this->dispatchApiRequest($userId, $method, $path);
         }
@@ -255,7 +277,16 @@ class WfoApiGateTest extends KernelTestCase
 
     public function dataProviderForRuleEditors(): array
     {
-        return ['Admin' => [5], 'WfoHr' => [1]];
+        return ['WfoHr' => [1], 'WfoPlanner' => [7]];
+    }
+
+    /**
+     * @dataProvider dataProviderForAssignmentRuleRequests
+     */
+    public function testAdminCanNotTouchAssignmentRules(string $method, string $path): void
+    {
+        $this->expectException(ForbiddenException::class);
+        $this->dispatchApiRequest(5, $method, $path);
     }
 
     /**

@@ -48,6 +48,7 @@ class SchemaUpdate
     public const MODULE = 'wfo';
     public const ROLE_HR = 'WfoHr';
     public const ROLE_VIEWER = 'WfoViewer';
+    public const ROLE_PLANNER = 'WfoPlanner';
     public const MY_WFO_SCREEN_URL = 'viewMyWfo';
 
     public const SETTING_TABLE = 'ohrm_wfo_setting';
@@ -153,6 +154,15 @@ class SchemaUpdate
      */
     private const REMOVED_DATA_GROUPS = ['apiv2_wfo_job_title_defaults'];
 
+    /**
+     * Grants taken back (seeding only ever adds flags): data group => role => keep read. Admin no longer edits
+     * the assignment rules or the default policy (WFO HR and WFO Planner do); WFO Policies still reads the default.
+     */
+    private const REVOKED_GRANTS = [
+        'apiv2_wfo_assignment_rules' => ['Admin' => false],
+        'apiv2_wfo_default_policy' => ['Admin' => true],
+    ];
+
     private Connection $connection;
     private SchemaHelper $schemaHelper;
     private DataGroupHelper $dataGroupHelper;
@@ -195,6 +205,7 @@ class SchemaUpdate
         $this->renameChangedLangStrings();
         (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, self::MODULE);
         $this->seedPermissions();
+        $this->revokeGrants();
         $this->removeDataGroups(self::REMOVED_DATA_GROUPS);
         $this->seedMenu();
         $this->seedSettings();
@@ -873,7 +884,7 @@ class SchemaUpdate
 
     private function seedUserRoles(): void
     {
-        foreach ([self::ROLE_HR => 'WFO HR', self::ROLE_VIEWER => 'WFO Viewer'] as $name => $displayName) {
+        foreach ([self::ROLE_HR => 'WFO HR', self::ROLE_VIEWER => 'WFO Viewer', self::ROLE_PLANNER => 'WFO Planner'] as $name => $displayName) {
             $exists = $this->connection->createQueryBuilder()
                 ->select('userRole.id')
                 ->from('ohrm_user_role', 'userRole')
@@ -950,6 +961,22 @@ class SchemaUpdate
             ->setParameter('name', self::MODULE)
             ->setParameter('title', 'WFO')
             ->executeStatement();
+    }
+
+    private function revokeGrants(): void
+    {
+        foreach (self::REVOKED_GRANTS as $dataGroup => $roles) {
+            foreach ($roles as $role => $keepRead) {
+                $where = ' WHERE data_group_id = (SELECT id FROM ohrm_data_group WHERE name = :dataGroup)'
+                    . ' AND user_role_id = (SELECT id FROM ohrm_user_role WHERE name = :role)';
+                $this->connection->executeStatement(
+                    $keepRead
+                        ? 'UPDATE ohrm_user_role_data_group SET can_create = 0, can_update = 0, can_delete = 0' . $where
+                        : 'DELETE FROM ohrm_user_role_data_group' . $where,
+                    ['dataGroup' => $dataGroup, 'role' => $role]
+                );
+            }
+        }
     }
 
     /**

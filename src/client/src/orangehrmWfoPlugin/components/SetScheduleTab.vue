@@ -80,7 +80,7 @@
           <oxd-text tag="h6" class="orangehrm-main-title">
             {{ $t('wfo.employees_count', {count: employees.length}) }}
           </oxd-text>
-          <span class="wfo-hint">
+          <span v-if="canEdit" class="wfo-hint">
             {{ $t('wfo.selected_count', {count: selected.length}) }}
           </span>
         </div>
@@ -91,7 +91,7 @@
           <table class="wfo-rule-table">
             <thead>
               <tr>
-                <th>
+                <th v-if="canEdit">
                   <input
                     type="checkbox"
                     class="wfo-select-all"
@@ -111,7 +111,7 @@
             </thead>
             <tbody>
               <tr v-for="item in employees" :key="item.empNumber">
-                <td>
+                <td v-if="canEdit">
                   <input
                     type="checkbox"
                     class="wfo-select-row"
@@ -140,7 +140,7 @@
           </table>
         </div>
       </div>
-      <div class="orangehrm-paper-container wfo-set-panel">
+      <div v-if="canEdit" class="orangehrm-paper-container wfo-set-panel">
         <oxd-text tag="h6" class="orangehrm-main-title">
           {{ $t('wfo.new_schedule_for', {count: selected.length}) }}
         </oxd-text>
@@ -239,6 +239,11 @@ export default {
     empName: {
       type: String,
       default: '',
+    },
+    // WFO HR sets schedules; a WFO Planner only reads them
+    canEdit: {
+      type: Boolean,
+      default: true,
     },
   },
 

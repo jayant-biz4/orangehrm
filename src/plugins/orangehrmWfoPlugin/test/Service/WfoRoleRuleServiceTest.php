@@ -354,6 +354,36 @@ class WfoRoleRuleServiceTest extends KernelTestCase
         $this->assertEquals(0, $this->countRules(WfoRoleRule::ROLE_VIEWER));
     }
 
+    public function testAdminAddsPlannerRule(): void
+    {
+        $this->actAs(5);
+        $this->service->addRule(WfoRoleRule::ROLE_PLANNER, WfoRoleRule::RULE_TYPE_USER, 3);
+        $this->assertEquals(1, $this->countRules(WfoRoleRule::ROLE_PLANNER));
+    }
+
+    public function testHrCannotAddPlannerRule(): void
+    {
+        $this->actAs(1);
+        $this->expectException(ForbiddenException::class);
+        $this->service->addRule(WfoRoleRule::ROLE_PLANNER, WfoRoleRule::RULE_TYPE_USER, 3);
+    }
+
+    public function testHrCannotDeletePlannerRule(): void
+    {
+        $id = $this->addRuleBySql(WfoRoleRule::ROLE_PLANNER, WfoRoleRule::RULE_TYPE_USER, 3);
+        $this->actAs(1);
+        $this->expectException(ForbiddenException::class);
+        $this->service->deleteRule($id);
+    }
+
+    public function testAdminDeletesPlannerRule(): void
+    {
+        $id = $this->addRuleBySql(WfoRoleRule::ROLE_PLANNER, WfoRoleRule::RULE_TYPE_USER, 3);
+        $this->actAs(5);
+        $this->service->deleteRule($id);
+        $this->assertEquals(0, $this->countRules(WfoRoleRule::ROLE_PLANNER));
+    }
+
     public function testDeleteUnknownRule(): void
     {
         $this->actAs(5);

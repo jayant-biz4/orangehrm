@@ -140,6 +140,28 @@ class WfoRoleResolverTest extends KernelTestCase
         );
     }
 
+    public function testPlannerRuleByUser(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "INSERT INTO ohrm_wfo_role_rule (role, rule_type, ref_id, created_at) VALUES ('PLANNER', 'USER', 6, NOW())"
+        );
+        $this->assertEquals([WfoRoleResolver::ROLE_PLANNER], $this->resolver->getRoleNames($this->getUser(6)));
+        $this->assertTrue($this->resolver->isPlanner(6));
+        $this->assertFalse($this->resolver->isHr(6));
+        $this->assertFalse($this->resolver->isPlanner(2));
+    }
+
+    public function testViewerAndPlannerRoles(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "INSERT INTO ohrm_wfo_role_rule (role, rule_type, ref_id, created_at) VALUES ('PLANNER', 'USER', 2, NOW())"
+        );
+        $this->assertEquals(
+            [WfoRoleResolver::ROLE_VIEWER, WfoRoleResolver::ROLE_PLANNER],
+            $this->resolver->getRoleNames($this->getUser(2))
+        );
+    }
+
     public function testEmptyRuleTable(): void
     {
         TestDataService::truncateSpecificTables([WfoRoleRule::class]);

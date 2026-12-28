@@ -115,6 +115,18 @@ class WfoVisibilitySubscriberTest extends AbstractWfoEmployeeSetupTestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testPlannerSeesWfo(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "INSERT INTO ohrm_wfo_role_rule (role, rule_type, ref_id, created_at) VALUES ('PLANNER', 'USER', 9, NOW())"
+        );
+        $this->actAs(9, 3);
+        foreach (['/wfo/viewBulkAssignments', '/api/v2/wfo/assignment-rules'] as $path) {
+            $this->dispatch($path);
+        }
+        $this->addToAssertionCount(1);
+    }
+
     public function testAdminKeepsTheConfigurationPages(): void
     {
         $this->actAs(5, 5);
