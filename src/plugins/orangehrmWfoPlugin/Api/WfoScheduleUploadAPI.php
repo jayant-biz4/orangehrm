@@ -80,8 +80,9 @@ class WfoScheduleUploadAPI extends Endpoint implements CrudEndpoint
      *     tags={"WFO/Schedules"},
      *     summary="Check a schedule upload",
      *     description="Reads the file (.xlsx or .csv, at most 2 MB, 2,000 rows) and checks every row without saving.
-     *         Required columns: Employee Id, Weekdays. The template's Name, Location, Sub-unit, Job title, Policy,
-     *         Office days needed and Current office days are accepted and ignored. Every employee must be in the
+     *         Required columns: Employee Id, and either Day 1, Day 2 ... (one weekday each, as in the template) or
+     *         Weekdays (such as Tue,Thu). The template's Name, Location, Sub-unit, Job title, Policy, Office days needed
+     *         and Current office days are accepted and ignored. Every employee must be in the
      *         location and sub-unit (and its sub-units) and not covered by a narrower upload.",
      *     operationId="check-wfo-schedule-upload",
      *     @OA\RequestBody(

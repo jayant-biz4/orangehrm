@@ -50,6 +50,9 @@ class ScheduleUploadReader
     public const INFORMATIONAL_HEADERS = [
         'Name', 'Location', 'Sub-unit', 'Job title', 'Policy', 'Office days needed', 'Current office days',
     ];
+    /** The template's per-day dropdown columns: 'Day 1' ... 'Day 7', instead of Weekdays */
+    public const DAY_HEADER_PREFIX = 'Day ';
+    public const MAX_DAY_COLUMNS = 7;
     public const MAX_ROWS = 2000;
     // Zip-bomb guard: the unpacked size of the sheets and shared strings
     public const MAX_XLSX_UNPACKED_BYTES = 20 * 1024 * 1024;
@@ -74,12 +77,22 @@ class ScheduleUploadReader
      */
     public function read(string $fileName, string $content): array
     {
+        return $this->toRows($this->readLines($fileName, $content));
+    }
+
+    /**
+     * The file's lines as cell texts, the header line first (also used by the client postings upload)
+     * @return array<int, array<int, string|null>>
+     * @throws InvalidParamException
+     */
+    public function readLines(string $fileName, string $content): array
+    {
         $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
         if ($extension === self::EXTENSION_XLSX) {
-            return $this->readXlsx($content);
+            return $this->readXlsxLines($content);
         }
         if ($extension === self::EXTENSION_CSV) {
-            return $this->readCsv($content);
+            return $this->readCsvLines($content);
         }
         throw $this->invalidFile('Upload a .xlsx or .csv file');
     }
@@ -90,6 +103,15 @@ class ScheduleUploadReader
      * @throws InvalidParamException
      */
     public function readXlsx(string $content): array
+    {
+        return $this->toRows($this->readXlsxLines($content));
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     * @throws InvalidParamException
+     */
+    private function readXlsxLines(string $content): array
     {
         WfoLibraries::load();
         $path = tempnam(sys_get_temp_dir(), 'wfo-upload-');
@@ -126,7 +148,7 @@ class ScheduleUploadReader
                 }
                 $lines[] = $cells;
             }
-            return $this->toRows($lines);
+            return $lines;
         } finally {
             @unlink($path);
         }
@@ -183,6 +205,14 @@ class ScheduleUploadReader
      */
     public function readCsv(string $content): array
     {
+        return $this->toRows($this->readCsvLines($content));
+    }
+
+    /**
+     * @return array<int, array<int, string|null>>
+     */
+    private function readCsvLines(string $content): array
+    {
         if (str_starts_with($content, "\xEF\xBB\xBF")) {
             $content = substr($content, 3);
         } elseif (preg_match('//u', $content) !== 1) {
@@ -200,7 +230,7 @@ class ScheduleUploadReader
             }
         }
         fclose($handle);
-        return $this->toRows($lines);
+        return $lines;
     }
 
     /**
@@ -217,9 +247,17 @@ class ScheduleUploadReader
         $headers = array_change_key_case(self::HEADERS);
         $informational = array_map('strtolower', self::INFORMATIONAL_HEADERS);
         $columns = [];
+        $dayColumns = [];
         foreach ($header as $index => $name) {
             $name = strtolower(trim((string)$name));
             if ($name === '' || in_array($name, $informational, true)) {
+                continue;
+            }
+            if (preg_match('/^day ([1-' . self::MAX_DAY_COLUMNS . '])$/', $name, $match) === 1) {
+                if (isset($dayColumns[(int)$match[1]])) {
+                    throw $this->invalidFile("Duplicate column '$name'");
+                }
+                $dayColumns[(int)$match[1]] = $index;
                 continue;
             }
             if (!isset($headers[$name])) {
@@ -227,11 +265,17 @@ class ScheduleUploadReader
             }
             $columns[$index] = $headers[$name];
         }
-        foreach (self::HEADERS as $title => $column) {
-            if (!in_array($column, $columns, true)) {
-                throw $this->invalidFile("The '$title' column is missing");
-            }
+        if (!in_array(self::COLUMN_EMPLOYEE_ID, $columns, true)) {
+            throw $this->invalidFile("The 'Employee Id' column is missing");
         }
+        $hasWeekdays = in_array(self::COLUMN_WEEKDAYS, $columns, true);
+        if ($hasWeekdays && $dayColumns !== []) {
+            throw $this->invalidFile('Use either the Weekdays column or the Day 1, Day 2 ... columns, not both');
+        }
+        if (!$hasWeekdays && $dayColumns === []) {
+            throw $this->invalidFile("The 'Weekdays' (or 'Day 1', 'Day 2' ...) columns are missing");
+        }
+        ksort($dayColumns);
         if (count($lines) > self::MAX_ROWS) {
             throw $this->invalidFile('A file can have at most ' . self::MAX_ROWS . ' rows');
         }
@@ -241,6 +285,13 @@ class ScheduleUploadReader
             $row = array_fill_keys(self::HEADERS, '');
             foreach ($columns as $index => $column) {
                 $row[$column] = mb_substr(trim((string)($cells[$index] ?? '')), 0, self::MAX_CELL_LENGTH);
+            }
+            if ($dayColumns !== []) {
+                $days = array_filter(
+                    array_map(fn (int $index) => trim((string)($cells[$index] ?? '')), $dayColumns),
+                    fn (string $day) => $day !== ''
+                );
+                $row[self::COLUMN_WEEKDAYS] = mb_substr(implode(',', $days), 0, self::MAX_CELL_LENGTH);
             }
             if (implode('', $row) !== '') {
                 $rows[$i + 2] = $row;

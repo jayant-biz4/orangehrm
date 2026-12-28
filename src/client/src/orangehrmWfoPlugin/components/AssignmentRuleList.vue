@@ -114,7 +114,7 @@
               <td>
                 <span class="wfo-chip">{{ defaultLabel }}</span>
               </td>
-              <td></td>
+              <td>{{ defaultMatches ?? '' }}</td>
               <td class="wfo-rule-actions">
                 <oxd-icon-button name="pencil-fill" @click="onEditDefault" />
               </td>
@@ -244,6 +244,8 @@ export default {
       dragIndex: null,
       // The saved default: {id, label} (EXEMPT for Exempt), or null for none
       defaultPolicy: null,
+      // Current employees no rule matches; null while no default is set
+      defaultMatches: null,
       // The choice being edited
       defaultChoice: null,
       isEditingDefault: false,
@@ -310,6 +312,7 @@ export default {
         .then(({data}) => this.setDefault(data.data));
     },
     setDefault(value) {
+      this.defaultMatches = value.matches ?? null;
       if (value.exempt) {
         this.defaultPolicy = {id: EXEMPT, label: this.$t('wfo.exempt')};
       } else {
@@ -438,6 +441,8 @@ export default {
     onSaved() {
       this.dialog = null;
       this.loadRules();
+      // The Everyone else count moves with the rules
+      this.loadDefault();
       this.$refs.applyDialog.showDialog().then((confirmation) => {
         if (confirmation === 'ok') {
           navigate('/wfo/applyAssignmentRules');
@@ -457,6 +462,7 @@ export default {
           .deleteAll({ids: [row.id]})
           .then(() => {
             this.$toast.deleteSuccess();
+            this.loadDefault();
             // Renumbered, so "Rule n" in Apply rules matches the # shown here
             const ids = this.rules
               .map((rule) => rule.id)

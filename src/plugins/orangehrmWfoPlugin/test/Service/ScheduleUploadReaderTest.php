@@ -145,4 +145,35 @@ class ScheduleUploadReaderTest extends TestCase
             $this->fileError(fn () => (new ScheduleUploadReader())->read('plan.xlsx', $content))
         );
     }
+
+    /**
+     * The template's Day 1, Day 2 ... dropdowns, combined into the row's weekdays
+     */
+    public function testDayColumnsAreCombined(): void
+    {
+        $rows = (new ScheduleUploadReader())->readCsv(
+            "Employee Id,Name,Day 1,Day 2,Day 3\nE1,Ann,Tuesday,Thursday,\nE2,Bo,Monday,,Friday\nE3,Cy,,,\n"
+        );
+        $this->assertSame('Tuesday,Thursday', $rows[2]['weekdays']);
+        $this->assertSame('Monday,Friday', $rows[3]['weekdays']);
+        $this->assertSame('', $rows[4]['weekdays']);
+        $this->assertSame(['employeeId', 'weekdays'], array_keys($rows[2]));
+    }
+
+    public function testWeekdaysOrDayColumnsNotBoth(): void
+    {
+        $reader = new ScheduleUploadReader();
+        $this->assertSame(
+            'Use either the Weekdays column or the Day 1, Day 2 ... columns, not both',
+            $this->fileError(fn () => $reader->readCsv("Employee Id,Weekdays,Day 1\nE1,Mon,Tue\n"))
+        );
+        $this->assertSame(
+            "Duplicate column 'day 1'",
+            $this->fileError(fn () => $reader->readCsv("Employee Id,Day 1,Day 1\nE1,Mon,Tue\n"))
+        );
+        $this->assertSame(
+            "The 'Weekdays' (or 'Day 1', 'Day 2' ...) columns are missing",
+            $this->fileError(fn () => $reader->readCsv("Employee Id,Name\nE1,Ann\n"))
+        );
+    }
 }

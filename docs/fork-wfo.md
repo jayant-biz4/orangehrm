@@ -248,7 +248,8 @@ same Monday replaces the row, its remark and its upload.
 
 - An upload is scoped to a location and a sub-unit (the top sub-unit means all) and has one effective date
   (a Monday).
-- The file has two columns that count, `Employee Id` and `Weekdays`. `Name`, `Location`, `Sub-unit`, `Job
+- The columns that count are `Employee Id` and the office days: `Day 1`, `Day 2` ... (one weekday each, as in the
+  template; up to 7) or a single `Weekdays` column such as `Tue,Thu` (not both; a repeated Day column is refused). `Name`, `Location`, `Sub-unit`, `Job
   title`, `Policy`, `Office days needed` and `Current office days` are read and ignored. Any other column is
   refused, including the old `Client`, `Client from`, `Client to` and `Effective from`. Policy is never set
   by a file: it comes from the assignment rules, and each row is checked against it.
@@ -256,7 +257,7 @@ same Monday replaces the row, its remark and its upload.
   - an employee outside the scope (one of their locations must be the upload's, and their sub-unit must be
     inside the scope's);
   - an Employee Id that appears twice;
-  - blank Weekdays;
+  - no office days;
   - weekdays that don't fit the policy;
   - **covered by a narrower upload**: once a sub-unit inside the scope has its own upload at the same
     location, effective on or before this one, its people are refused here ("Covered by the … upload").
@@ -285,8 +286,10 @@ same Monday replaces the row, its remark and its upload.
   - Not saved (with the error).
 - Files: the template, `/wfo/export/schedule-template.xlsx?locationId=&subunitId=&effectiveFrom=`, lists the
   scope's current employees who aren't covered by a narrower upload. It carries their policy, the office days
-  it needs and their current days pre-filled in Weekdays; only Weekdays is unlocked (the sheet protection has
-  no password).
+  it needs and one weekday dropdown per office day (`Day 1` ... as many columns as anyone in it needs, at least 3),
+  pre-filled with their current days when those still fit the policy (else empty, so HR chooses). Only the day cells
+  a person's policy needs are unlocked; the others are greyed (the sheet protection has no password). Added
+  2026-12-28, matching the sheet HR uses.
   The original file is downloaded from `/wfo/export/schedule-uploads/{id}/file`.
 
 ### Stored files
@@ -317,7 +320,26 @@ sheet can be filtered in Excel. Every cell is written as text.
 - The employee is exempt for those dates: posted days are not office days (`WfoEngine`).
 - The tab lists postings across employees, filtered by employee and Current / Upcoming / Past / All. It uses
   `GET /api/v2/wfo/client-postings` without `empNumber`, with `status` and paging.
-- Postings are no longer set by an upload.
+- Postings are not set by the schedule upload. They have their own upload (below).
+
+**Client postings upload** (added 2026-12-28, WfoHr only; Client postings tab > Upload postings):
+- File: .xlsx (first sheet) or .csv, at most 2 MB and 2,000 rows; columns by header, any order: Employee Id,
+  Client, From, To, optional Note; Name is ignored; any other column is refused. Dates: `yyyy-mm-dd`, `dd-mm-yyyy`,
+  `dd/mm/yyyy` or an Excel date cell. Template: `/wfo/export/client-posting-template.xlsx` (the columns as text and
+  an Employees sheet with Employee Id, Name, Sub-unit, Job title of current employees).
+- `POST /api/v2/wfo/client-posting-uploads` (`file`) checks every row, keeps the rows in the cache for an hour for
+  the uploader only, and returns `uploadId`, `counts {total, valid, warnings, errors}` and `rows` (`status`
+  OK / WARNING / ERROR, `errors`, `overwrites`). Errors: unknown or terminated employee, own record, client missing
+  or over 100 characters, invalid dates, To before From, note over 255, two rows of one employee overlapping.
+- A row overlapping existing postings of the employee is a WARNING: the new posting wins for its own dates only;
+  an existing posting inside them is deleted, one starting before is ended the day before From, one running past
+  To starts the day after To, one around the new dates is split (an open-ended one stays open-ended after).
+- `PUT /api/v2/wfo/client-posting-uploads` `{uploadId, saveValidRows}` checks again and saves each valid row under
+  the employee lock (all of a row or nothing), audited with `source: upload`; with errors present `saveValidRows`
+  must be true (422); a used or expired upload is 404. A row that fails while saving becomes an ERROR; after a
+  database failure the rest are not attempted, `retry` is true and the rows not saved can be saved again with the
+  same `uploadId`. Dates must be in 2000-2100; an Employee Id matching more than one employee is an error. Affected employees are evaluated once at the end. No upload
+  record or file is kept. Data group `apiv2_wfo_client_posting_uploads` (WfoHr create, update).
 
 ## Exceptions (step 3)
 
@@ -572,6 +594,7 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   `empNumbers` and `employees` `[{empNumber, name, isPastEmployee}]`. A purged employee still on a list blocks
   saving the rule (422) until the chip is removed.
 - No rule matches: the default policy ("Everyone else": a policy, Exempt, or not set) applies.
+  Its row shows how many current employees no rule matches (`GET /default-policy` `matches`; null when not set).
 - A policy named by a rule can't be deactivated or deleted. Job titles are validated against
   `ohrm_job_title`; a new or changed rule needs an active policy.
 - In the rule dialog, once sub-units are chosen, only job titles mapped to them are offered. Job titles are
@@ -590,8 +613,11 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   **Start date per employee** (2026-12-28): when the chosen date is before the first version of the policy the
   rules give, that employee's assignment starts on the policy's first version instead of being skipped ("no version
   in force"). The preview's `effectiveFrom` per row (the "Starts" column) shows it; the run's date stays the chosen
-  one, and the bulk run lists that date. An assignment already dated after the chosen date is never overwritten
-  (skipped, "Has a later assignment"), unless it is already that policy from its start (unchanged); "Now" is the
+  one, and the bulk run lists that date. An assignment already dated after the chosen date that was set by hand is never
+  overwritten (skipped, "Has a later assignment"); later assignments the rules made (history `source` `rule` or
+  `default`) are replaced: deleted in the run (history DELETE with the run id), shown as "Replaces <policy> from
+  <date>" (`replaces` per row). Someone already on the rules' policy whose later rule-made assignment differs only has
+  that one removed. A plan already on that policy from its start is unchanged; "Now" is the
   policy on the chosen date. Apply Rules re-evaluates every rule for every current employee each time; only those whose result differs
   change. The page's Cancel / Preview / Assign buttons sit above the list.
 - **After a rule is saved** the list asks "Apply the rules now?": yes opens Apply rules (preview first); "Not now"

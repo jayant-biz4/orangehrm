@@ -262,10 +262,10 @@ langStrings:
     value: '{saved} rows saved, {failed} not saved'
     unitId: upload_saved_summary
   -
-    value: 'Columns: Employee Id and Weekdays (such as Tue,Thu). The template also lists Name, Job title, Sub-unit, Policy and the current office days for reference; they are ignored.'
+    value: 'Columns: Employee Id and the office days, picked in Day 1, Day 2 ... (a Weekdays column such as Tue,Thu also works). The template also lists Name, Job title, Sub-unit, Policy and the current office days for reference; they are ignored.'
     unitId: upload_note_columns
   -
-    value: 'Every row needs its Weekdays. The schedule starts on the Monday chosen above.'
+    value: 'Every row needs its office days. The schedule starts on the Monday chosen above.'
     unitId: upload_note_dates
   -
     value: 'Each row is saved completely or not at all. At most 2,000 rows in a .xlsx or .csv file of up to 2 MB.'
@@ -1161,3 +1161,57 @@ langStrings:
   -
     value: 'You can apply the rules later from Bulk Assignments > Apply rules.'
     unitId: apply_rules_later
+  -
+    value: 'Choose a location and a Monday to download the template'
+    unitId: template_needs_scope
+  -
+    value: 'Replaces {policy} from {date}'
+    unitId: replaces_from
+  -
+    value: 'Upload postings'
+    unitId: upload_postings
+  -
+    value: 'A .xlsx or .csv with Employee Id, Client, From, To and an optional Note. A posting overlapping an existing one of the employee replaces it for its own dates; the rest of the existing posting stays.'
+    unitId: posting_upload_hint
+  -
+    value: '{total} rows: {valid} can be saved, {errors} with errors'
+    unitId: posting_upload_counts
+  -
+    value: '{warnings} rows change existing postings: check "What happens" before saving.'
+    unitId: posting_upload_overwrite_warning
+  -
+    value: 'Line'
+    unitId: line
+  -
+    value: 'What happens'
+    unitId: what_happens
+  -
+    value: 'New'
+    unitId: posting_row_ok
+  -
+    value: 'Overwrites'
+    unitId: posting_row_warning
+  -
+    value: 'Has errors'
+    unitId: posting_row_error
+  -
+    value: 'Deletes {client}'
+    unitId: posting_overwrite_delete
+  -
+    value: '{client} ends on {end}'
+    unitId: posting_overwrite_end
+  -
+    value: '{client} starts on {start}'
+    unitId: posting_overwrite_start
+  -
+    value: '{client} ends on {end} and resumes on {start}'
+    unitId: posting_overwrite_split
+  -
+    value: 'Saving stopped after an error. The rows not saved can be saved again.'
+    unitId: posting_upload_retry
+  -
+    value: '{saved} of {total} rows saved. Check the rows not saved.'
+    unitId: posting_upload_saved_some
+  -
+    value: 'This check has expired or was already saved: check the file again.'
+    unitId: posting_upload_expired

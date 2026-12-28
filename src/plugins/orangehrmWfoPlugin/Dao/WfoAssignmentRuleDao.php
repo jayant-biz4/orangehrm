@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Dao;
 
+use Doctrine\DBAL\Connection;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\EmpLocations;
 use OrangeHRM\Entity\Employee;
@@ -219,6 +220,36 @@ class WfoAssignmentRuleDao extends BaseDao
     }
 
     /**
+     * How each assignment was made, from its latest history entry: 'rule' or 'default' when the assignment rules
+     * made it (Apply Rules, a new employee's automatic policy), another source, or null when set by hand
+     * @param int[] $assignmentIds
+     * @return array<int, ?string> by assignment id; an id with no history is absent
+     */
+    public function getAssignmentSources(array $assignmentIds): array
+    {
+        if ($assignmentIds === []) {
+            return [];
+        }
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            "SELECT history.entity_id AS id, JSON_UNQUOTE(JSON_EXTRACT(history.new_value, '$.source')) AS source
+             FROM ohrm_wfo_history history
+             JOIN (
+                 SELECT MAX(latest.id) AS id FROM ohrm_wfo_history latest
+                 WHERE latest.entity = 'assignment' AND latest.entity_id IN (:ids) AND latest.new_value IS NOT NULL
+                 GROUP BY latest.entity_id
+             ) newest ON newest.id = history.id",
+            ['ids' => array_values($assignmentIds)],
+            ['ids' => Connection::PARAM_INT_ARRAY]
+        );
+        $sources = [];
+        foreach ($rows as $row) {
+            $source = $row['source'];
+            $sources[(int)$row['id']] = $source === null || $source === 'null' ? null : $source;
+        }
+        return $sources;
+    }
+
+    /**
      * Every assignment of the current employees, ascending by date
      * @return array<int, array{date: string, policyId: ?int, policyName: ?string}[]> by employee number; date is
      *     Y-m-d, a null policy is Exempt
@@ -230,6 +261,7 @@ class WfoAssignmentRuleDao extends BaseDao
             ->leftJoin('assignment.policy', 'policy')
             ->select(
                 'employee.empNumber AS empNumber',
+                'assignment.id AS id',
                 'assignment.effectiveFrom AS effectiveFrom',
                 'policy.id AS policyId',
                 'policy.name AS policyName'
@@ -241,6 +273,7 @@ class WfoAssignmentRuleDao extends BaseDao
         $assignments = [];
         foreach ($rows as $row) {
             $assignments[(int)$row['empNumber']][] = [
+                'id' => (int)$row['id'],
                 'date' => $row['effectiveFrom']->format('Y-m-d'),
                 'policyId' => $row['policyId'] === null ? null : (int)$row['policyId'],
                 'policyName' => $row['policyName'],

@@ -23,6 +23,7 @@ use OrangeHRM\Framework\Http\Request;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Wfo\Service\AttachmentServiceTest;
 use OrangeHRM\Wfo\Authorization\WfoRoleResolver;
+use OrangeHRM\Wfo\Controller\File\ClientPostingTemplateController;
 use OrangeHRM\Wfo\Controller\File\CurrentScheduleExportController;
 use OrangeHRM\Wfo\Controller\File\ScheduleTemplateController;
 use OrangeHRM\Wfo\Controller\File\ScheduleUploadFileController;
@@ -175,5 +176,18 @@ class ScheduleUploadFileControllerTest extends KernelTestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertStringContainsString('wfo-current-schedule-', $response->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string)$response->getContent());
+    }
+
+    public function testClientPostingTemplateIsForHrOnly(): void
+    {
+        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_PLANNER]);
+        $this->assertSame(403, (new ClientPostingTemplateController())->handle(new Request())->getStatusCode());
+
+        AttachmentServiceTest::actAs($this, 6, 90, [WfoRoleResolver::ROLE_HR]);
+        $response = (new ClientPostingTemplateController())->handle(new Request());
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringStartsWith('PK', $response->getContent());
+        $this->assertStringContainsString('wfo-client-posting-template.xlsx', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
     }
 }

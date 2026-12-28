@@ -87,6 +87,9 @@ class WfoBulkAssignmentDao extends BaseDao
             ->innerJoin('history.employee', 'employee')
             ->andWhere('history.bulkAssignmentId = :id')
             ->setParameter('id', $bulkAssignmentId)
+            // A rules run also deletes later assignments the rules made: those are not assignments of the run
+            ->andWhere('history.action != :delete')
+            ->setParameter('delete', WfoHistory::ACTION_DELETE)
             ->addOrderBy('employee.lastName', 'ASC')
             ->addOrderBy('employee.firstName', 'ASC')
             ->getQuery()

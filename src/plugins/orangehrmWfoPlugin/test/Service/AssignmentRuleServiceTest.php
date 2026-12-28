@@ -445,6 +445,18 @@ class AssignmentRuleServiceTest extends KernelTestCase
         $this->assertSame([], $this->service->getEmployeeSummaries([]));
     }
 
+    /**
+     * Everyone else: the current employees no rule matches, while a default is set
+     */
+    public function testDefaultMatchCount(): void
+    {
+        $this->engineeringRule();
+        $this->assertNull($this->service->getDefaultMatchCount());
+        $this->service->getPolicyService()->setDefaultPolicy(null, true);
+        // 3, 4, 5 are in Engineering; 1 and 2 are left; 6 is terminated
+        $this->assertSame(2, $this->service->getDefaultMatchCount());
+    }
+
     public function testDeleteAllOrNone(): void
     {
         $engineering = $this->engineeringRule();

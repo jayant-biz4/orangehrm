@@ -121,6 +121,7 @@ class WfoAssignmentRuleApplyAPI extends Endpoint implements CollectionEndpoint
         $effectiveFrom = $this->getRequestParams()
             ->getDateTime(RequestParams::PARAM_TYPE_QUERY, self::PARAMETER_EFFECTIVE_FROM);
         $preview = $this->getAssignmentRuleService()->preview($effectiveFrom);
+        unset($preview['replaceIds']);
         return new EndpointResourceResult(
             ArrayModel::class,
             array_merge(['effectiveFrom' => $effectiveFrom->format('Y-m-d')], $preview)

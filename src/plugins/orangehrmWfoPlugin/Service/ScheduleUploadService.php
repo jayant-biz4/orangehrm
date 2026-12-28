@@ -45,6 +45,7 @@ use OrangeHRM\Wfo\Traits\Service\ScheduleServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
@@ -79,6 +80,9 @@ class ScheduleUploadService
     public const NOW_CHANGED_BY_UPLOAD = 'CHANGED_BY_UPLOAD';
     public const NOW_NOT_SAVED = 'NOT_SAVED';
     private const CACHE_PREFIX = 'wfo_schedule_upload_';
+    /** The template's day dropdown (full names, as HR writes them); the reader also takes short names */
+    private const TEMPLATE_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    private const SHORT_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     private const CACHE_SECONDS = 3600;
     private const SCOPE_SEPARATOR = ' · ';
     private const DELETED = '(deleted)';
@@ -166,11 +170,22 @@ class ScheduleUploadService
         $schedules = $bulk->getSchedulesInForce($empNumbers, $date);
 
         WfoLibraries::load();
-        $headers = ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days', 'Weekdays'];
+        // One weekday dropdown per office day: as many columns as anyone in the file needs, at least 3
+        $dayCount = max(3, ...array_map(
+            fn (array $employee) => (int)($policies[$employee['empNumber']]['requiredDays'] ?? 0),
+            $employees ?: [['empNumber' => 0]]
+        ));
+        $dayCount = min($dayCount, ScheduleUploadReader::MAX_DAY_COLUMNS);
+        $headers = ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days'];
+        $firstDayIndex = count($headers) + 1;
+        for ($day = 1; $day <= $dayCount; $day++) {
+            $headers[] = ScheduleUploadReader::DAY_HEADER_PREFIX . $day;
+        }
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Schedules');
         $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
+        $lastInfoColumn = Coordinate::stringFromColumnIndex($firstDayIndex - 1);
         $lastRow = max(count($employees), 1) + 1;
         // Text, so Excel keeps Employee Ids as typed
         $sheet->getStyle("A1:$lastColumn" . ScheduleUploadReader::MAX_ROWS)->getNumberFormat()
@@ -178,8 +193,16 @@ class ScheduleUploadService
         foreach ($headers as $index => $header) {
             $column = Coordinate::stringFromColumnIndex($index + 1);
             $sheet->setCellValueExplicit("{$column}1", $header, DataType::TYPE_STRING);
-            $sheet->getColumnDimension($column)->setWidth(18);
+            $sheet->getColumnDimension($column)->setWidth($index + 1 >= $firstDayIndex ? 14 : 18);
         }
+        $dropdown = new DataValidation();
+        $dropdown->setType(DataValidation::TYPE_LIST)
+            ->setAllowBlank(true)
+            ->setShowDropDown(true)
+            ->setShowErrorMessage(true)
+            ->setErrorTitle('Office day')
+            ->setError('Pick a weekday from the list')
+            ->setFormula1('"' . implode(',', self::TEMPLATE_WEEKDAYS) . '"');
         $row = 1;
         foreach ($employees as $employee) {
             $row++;
@@ -187,7 +210,10 @@ class ScheduleUploadService
             $policy = $policies[$empNumber];
             $needed = $policy['requiredDays'];
             $policyName = $policy['name'];
-            $days = isset($schedules[$empNumber]) ? implode(',', $schedules[$empNumber]->getWeekdayNames()) : '';
+            $current = isset($schedules[$empNumber]) ? $schedules[$empNumber]->getWeekdayNames() : [];
+            // A schedule that no longer fits the policy is not cut to fit: the day cells stay empty, so HR chooses
+            $prefill = $needed !== null && count($current) === (int)$needed ? $current : [];
+            $fullNames = array_combine(self::SHORT_WEEKDAYS, self::TEMPLATE_WEEKDAYS);
             $cells = [
                 $employee['employeeId'] ?? '',
                 trim($employee['firstName'] . ' ' . $employee['lastName']),
@@ -195,8 +221,7 @@ class ScheduleUploadService
                 $employee['subunit'] ?? '',
                 $policyName,
                 $needed === null ? '' : (string)$needed,
-                $days,
-                $days,
+                implode(',', $current),
             ];
             foreach ($cells as $index => $value) {
                 $sheet->setCellValueExplicit(
@@ -205,12 +230,25 @@ class ScheduleUploadService
                     DataType::TYPE_STRING
                 );
             }
+            for ($day = 1; $day <= $dayCount; $day++) {
+                $cell = Coordinate::stringFromColumnIndex($firstDayIndex + $day - 1) . $row;
+                if ($needed !== null && $day > (int)$needed) {
+                    // Not needed for this policy: greyed and locked
+                    $sheet->getStyle($cell)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('DDDDDD');
+                    continue;
+                }
+                $name = $prefill[$day - 1] ?? null;
+                if ($name !== null) {
+                    $sheet->setCellValueExplicit($cell, $fullNames[$name] ?? $name, DataType::TYPE_STRING);
+                }
+                $sheet->getStyle($cell)->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
+                $sheet->getCell($cell)->setDataValidation(clone $dropdown);
+            }
         }
         $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        // Informational columns are greyed and locked; only Weekdays can be edited (no password)
-        $sheet->getStyle("A2:G$lastRow")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EEEEEE');
-        $sheet->getStyle("H2:H$lastRow")->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
+        // Informational columns are greyed and locked; only the needed Day cells can be edited (no password)
+        $sheet->getStyle("A2:$lastInfoColumn$lastRow")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EEEEEE');
         $sheet->getProtection()->setSheet(true);
         $sheet->getProtection()->setAutoFilter(false);
         $sheet->getProtection()->setSort(false);
@@ -515,12 +553,12 @@ class ScheduleUploadService
             }
             $weekdays = null;
             if ($row[ScheduleUploadReader::COLUMN_WEEKDAYS] === '') {
-                $errors[] = 'Weekdays is required';
+                $errors[] = 'Office days are required (Day 1, Day 2 ... or Weekdays)';
             } else {
                 $weekdays = $reader->parseWeekdays($row[ScheduleUploadReader::COLUMN_WEEKDAYS]);
                 if ($weekdays === null || $weekdays === []) {
                     $weekdays = null;
-                    $errors[] = 'Weekdays: use day names such as Tue,Thu';
+                    $errors[] = 'Office days: use day names such as Tuesday or Tue';
                 }
             }
             if ($employee !== null) {

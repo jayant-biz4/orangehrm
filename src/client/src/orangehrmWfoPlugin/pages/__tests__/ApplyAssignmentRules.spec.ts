@@ -76,6 +76,7 @@ const PREVIEW = {
       newPolicy: {id: 2, name: 'Managers'},
       rule: {id: 11, sortOrder: 1},
       effectiveFrom: '2027-01-04',
+      replaces: [{date: '2027-01-11', policy: {id: 3, name: 'Flex'}}],
     },
     {
       empNumber: 6,
@@ -162,7 +163,8 @@ describe('orangehrmWfoPlugin/pages/ApplyAssignmentRules.vue', () => {
         jobTitle: 'Architect',
         now: 'Standard',
         willBe: 'Managers',
-        starts: 'd:2027-01-04',
+        starts:
+          'd:2027-01-04 · wfo.replaces_from {"policy":"Flex","date":"d:2027-01-11"}',
         because: 'wfo.rule_n {"n":1}',
       },
       {

@@ -187,4 +187,74 @@ class ClientPostingServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals('E006', $postings[0]->getEmployee()->getEmployeeId());
         $this->assertNotNull($postings[0]->getEmployee()->getEmployeeTerminationRecord());
     }
+
+    private function postingsOf(int $empNumber): array
+    {
+        $this->getEntityManager()->clear();
+        return array_map(
+            fn (WfoClientPosting $p) => $p->getClientName() . ' ' . $p->getFromDate()->format('Y-m-d') . '..'
+                . ($p->getToDate() === null ? 'open' : $p->getToDate()->format('Y-m-d')),
+            $this->getEntityManager()->getRepository(WfoClientPosting::class)
+                ->findBy(['employee' => $empNumber], ['fromDate' => 'ASC'])
+        );
+    }
+
+    private function plan(array $existing, string $from, string $to): array
+    {
+        $postings = [];
+        foreach ($existing as $i => [$pFrom, $pTo]) {
+            $postings[] = (new WfoClientPosting())
+                ->setClientName('P' . $i)
+                ->setFromDate(new DateTime($pFrom))
+                ->setToDate($pTo === null ? null : new DateTime($pTo));
+        }
+        return array_map(
+            fn (array $step) => [$step['posting']->getClientName(), $step['action'], $step['endDate'], $step['startDate']],
+            (new ClientPostingService())->planOverwrites($postings, $from, $to)
+        );
+    }
+
+    /**
+     * Review Focus 1: the five shapes, open-ended included; touching postings are left alone
+     */
+    public function testPlanOverwrites(): void
+    {
+        $this->assertSame([], $this->plan([['2027-01-01', '2027-01-03'], ['2027-02-01', null]], '2027-01-04', '2027-01-31'));
+        $this->assertSame(
+            [['P0', 'DELETE', null, null]],
+            $this->plan([['2027-01-10', '2027-01-20']], '2027-01-04', '2027-01-31')
+        );
+        $this->assertSame(
+            [['P0', 'END', '2027-01-03', null]],
+            $this->plan([['2026-12-01', '2027-01-10']], '2027-01-04', '2027-01-31')
+        );
+        $this->assertSame(
+            [['P0', 'START', null, '2027-02-01']],
+            $this->plan([['2027-01-10', null]], '2027-01-04', '2027-01-31')
+        );
+        $this->assertSame(
+            [['P0', 'SPLIT', '2027-01-03', '2027-02-01']],
+            $this->plan([['2026-12-01', null]], '2027-01-04', '2027-01-31')
+        );
+    }
+
+    public function testSaveUploadedPostingOverwritesByTrimming(): void
+    {
+        // Employee 1 is the caller: use 4, with an open-ended posting from 2026-12-01
+        $this->create(4, '2026-12-01', null, 'Globex');
+        $service = new ClientPostingService();
+        $steps = $service->saveUploadedPosting(4, '2027-01-04', '2027-01-31', 'Acme', null);
+        $this->assertSame(['SPLIT'], array_column($steps, 'action'));
+        $this->assertSame(
+            ['Globex 2026-12-01..2027-01-03', 'Acme 2027-01-04..2027-01-31', 'Globex 2027-02-01..open'],
+            $this->postingsOf(4)
+        );
+        $created = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findBy(['entity' => ClientPostingService::HISTORY_ENTITY, 'action' => WfoHistory::ACTION_CREATE], ['id' => 'DESC'], 1);
+        $this->assertSame('upload', $created[0]->getNewValue()['source']);
+
+        $this->assertInvalid(fn () => $service->saveUploadedPosting(4, '2027-03-01', '2027-03-31', ' ', null), 'clientName');
+        $this->expectException(\OrangeHRM\Core\Api\V2\Exception\ForbiddenException::class);
+        $service->saveUploadedPosting(1, '2027-03-01', '2027-03-31', 'Acme', null);
+    }
 }

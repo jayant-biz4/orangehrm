@@ -101,6 +101,27 @@ class AssignmentRuleService
     }
 
     /**
+     * How many current employees no rule matches, so the default policy ("Everyone else") decides for them;
+     * null while no default is set
+     */
+    public function getDefaultMatchCount(): ?int
+    {
+        if (!$this->getPolicyService()->getDefaultPolicy()['set']) {
+            return null;
+        }
+        $dao = $this->getWfoAssignmentRuleDao();
+        $rules = $dao->getRules();
+        $subunits = $dao->getSubunitBounds();
+        $count = 0;
+        foreach ($dao->getEmployeeFacts() as $facts) {
+            if ($this->getAssignmentRuleMatcher()->match($rules, $facts, $subunits) === null) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
      * How many current employees each rule decides: an employee counts only for the first rule that matches
      * @return array<int, int> by rule id, in rule order
      */
@@ -227,9 +248,26 @@ class AssignmentRuleService
             return $firstVersions[$policyId];
         };
 
+        // How the assignments after the date were made: those the rules made may be replaced
+        $laterIds = [];
+        foreach ($assignments as $rows) {
+            foreach ($rows as $assignment) {
+                if ($assignment['date'] > $date) {
+                    $laterIds[] = $assignment['id'];
+                }
+            }
+        }
+        $sources = $dao->getAssignmentSources($laterIds);
+        $madeByRules = fn (array $assignment) => in_array(
+            $sources[$assignment['id']] ?? null,
+            [AssignmentService::SOURCE_RULE, AssignmentService::SOURCE_DEFAULT],
+            true
+        );
+
         $employees = [];
         $skipped = [];
         $unchanged = [];
+        $replaceIdsByEmp = [];
         $details = $dao->getCurrentEmployeeDetails();
         foreach ($details as $empNumber => $employee) {
             $rule = $this->getAssignmentRuleMatcher()->match($rules, $facts[$empNumber], $subunits);
@@ -255,6 +293,7 @@ class AssignmentRuleService
                     'newPolicy' => null,
                     'rule' => null,
                     'effectiveFrom' => $date,
+                    'replaces' => [],
                 ];
                 continue;
             }
@@ -265,24 +304,37 @@ class AssignmentRuleService
             if ($firstVersion !== null && $firstVersion > $start) {
                 $start = $firstVersion;
             }
-            // previous: before the start (what the check sees as replaced); current: in force on the chosen date
-            // ("Now"); later: the first one after the chosen date, which is never overwritten, even when the start
-            // moves past it
-            $previous = null;
+            // current: in force on the chosen date ("Now"); later: the first one after it. Assignments after the date
+            // that the rules made are replaced; one set by hand is never overwritten, even when the start moves past
+            // it. previous: the one before the start that stays (what the check sees as replaced).
             $current = null;
             $later = null;
             $last = null;
+            $laters = [];
             foreach ($assignments[$empNumber] ?? [] as $assignment) {
-                if ($assignment['date'] < $start) {
-                    $previous = $assignment;
-                }
                 if ($assignment['date'] <= $date) {
                     $current = $assignment;
-                } elseif ($later === null) {
-                    $later = $assignment;
+                } else {
+                    $later ??= $assignment;
+                    $laters[] = $assignment;
                 }
                 $last = $assignment;
             }
+            $replaceable = $laters !== [] && count(array_filter($laters, $madeByRules)) === count($laters);
+            $previous = null;
+            foreach ($assignments[$empNumber] ?? [] as $assignment) {
+                if ($assignment['date'] < $start && ($assignment['date'] <= $date || !$replaceable)) {
+                    $previous = $assignment;
+                }
+            }
+            $replaceIds = $replaceable ? array_column($laters, 'id') : [];
+            $replaces = $replaceable ? array_map(
+                fn (array $assignment) => [
+                    'date' => $assignment['date'],
+                    'policy' => ['id' => $assignment['policyId'], 'name' => $assignment['policyName']],
+                ],
+                $laters
+            ) : [];
             $row += [
                 'currentPolicy' => $current === null
                     ? null
@@ -291,19 +343,42 @@ class AssignmentRuleService
                 'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
                 'effectiveFrom' => $start,
             ];
+            $alreadyOnIt = $current !== null && $current['policyId'] === $policyId;
             // Already planned onto this policy from its start, with nothing after
             $plannedFromStart = $later !== null && $later === $last && $later['date'] === $start
                 && $later['policyId'] === $policyId;
-            if (($current !== null && $current['policyId'] === $policyId) || $plannedFromStart) {
-                $unchanged[] = $row;
+            // On the right policy, but the rules had planned a different one later: only that is removed
+            $removesOnly = $alreadyOnIt && $replaceable
+                && array_filter($laters, fn (array $assignment) => $assignment['policyId'] !== $policyId) !== [];
+            // A future joiner whose automatic policy already is the rules' one
+            $joinerOnIt = $current === null && $replaceable
+                && $employee['joinedDate'] !== null && $employee['joinedDate'] > $date
+                && array_filter($laters, fn (array $assignment) => $assignment['policyId'] !== $policyId) === [];
+            if (($alreadyOnIt && !$removesOnly) || $plannedFromStart || $joinerOnIt) {
+                $unchanged[] = $row + ['replaces' => []];
+                continue;
+            }
+            $row += ['replaces' => $replaces];
+            $replaceIdsByEmp[$empNumber] = $replaceIds;
+            if ($removesOnly) {
+                if ($empNumber === $ownEmpNumber) {
+                    $skipped[] = [
+                        'empNumber' => $empNumber,
+                        'name' => $employee['name'],
+                        'reason' => AssignmentService::SELF_CHANGE_MESSAGE,
+                    ];
+                } else {
+                    $employees[] = $row;
+                }
                 continue;
             }
 
             $reason = null;
             if ($empNumber === $ownEmpNumber) {
                 $reason = AssignmentService::SELF_CHANGE_MESSAGE;
-            } elseif ($later !== null) {
-                $reason = sprintf(self::LATER_ASSIGNMENT_MESSAGE, $later['date']);
+            } elseif ($later !== null && !$replaceable) {
+                $handSet = array_values(array_filter($laters, fn (array $assignment) => !$madeByRules($assignment)));
+                $reason = sprintf(self::LATER_ASSIGNMENT_MESSAGE, $handSet[0]['date']);
             } elseif ($policy !== null && !$policy->isActive()) {
                 $reason = AssignmentService::INACTIVE_POLICY_MESSAGE;
             } else {
@@ -333,6 +408,8 @@ class AssignmentRuleService
             'employees' => $employees,
             'unchanged' => $unchanged,
             'skipped' => $skipped,
+            // Internal, for apply(): the ids of the later assignments each changing employee's run deletes
+            'replaceIds' => $replaceIdsByEmp,
         ];
     }
 
@@ -351,6 +428,10 @@ class AssignmentRuleService
                 'policyId' => $employee['newPolicy']['id'],
                 'ruleId' => $employee['rule'] === null ? null : $employee['rule']['id'],
                 'effectiveFrom' => new DateTime($employee['effectiveFrom']),
+                'replaceIds' => $preview['replaceIds'][$employee['empNumber']] ?? [],
+                // On the right policy already: the rules' later assignments are removed, nothing is added
+                'assign' => !($employee['currentPolicy'] !== null
+                    && $employee['currentPolicy']['id'] === $employee['newPolicy']['id']),
             ];
         }
         return $this->getAssignmentService()->assignByRules($choices, $from, $preview['skipped']);

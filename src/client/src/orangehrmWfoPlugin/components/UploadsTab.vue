@@ -74,6 +74,9 @@
           "
           @click="onDownloadTemplate"
         />
+        <oxd-text v-if="!scopeLabel" tag="p" class="wfo-hint wfo-template-hint">
+          {{ $t('wfo.template_needs_scope') }}
+        </oxd-text>
         <oxd-button
           class="wfo-upload-check"
           display-type="secondary"
