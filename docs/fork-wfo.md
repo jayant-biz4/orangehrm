@@ -117,8 +117,8 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   may instead start on their joining date or the go-live date.
 - Dates are local (`Asia/Kolkata`, `WfoClock`); timestamps are stored in UTC.
 - Assignment rules and the **default policy** ("Everyone else": a policy, Exempt or none,
-  `wfo.default_policy`) are edited on WFO > Bulk Assignments, next to Apply Rules, by `WfoHr` (the API also
-  lets Admin edit them). WFO Policies only marks the default; it can't be deactivated or deleted while it is
+  `wfo.default_policy`) are edited on WFO > Bulk Assignments, next to Apply Rules, by `WfoHr` and `WfoPlanner`
+  (Admin only reads the default policy, for WFO Policies). WFO Policies only marks the default; it can't be deactivated or deleted while it is
   the default. In the rule dialog, once sub-units are chosen, the job titles listed are those mapped to them
   (`ohrm_job_title_subunit`, sub-units under them too when included) and those used everywhere; the rule's own
   job titles stay listed. While the module is on, every new employee (Add Employee, PIM API, CSV import) gets
@@ -552,7 +552,7 @@ entity `exception`.
 ## Assignment rules
 
 Edited on **WFO > Bulk Assignments** (not on WFO Policies), next to Apply Rules and the "Everyone else"
-default policy. Admin and `WfoHr` can both edit rules and the default policy (API:
+default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admin no longer does (API:
 `/api/v2/wfo/assignment-rules`, `/assignment-rules/order`, `/default-policy`).
 
 - Rules are ordered; **the first matching rule wins**. Table `ohrm_wfo_assignment_rule`.
@@ -572,7 +572,7 @@ default policy. Admin and `WfoHr` can both edit rules and the default policy (AP
 - **New hires** (Add Employee, PIM API, CSV import) get the first matching rule's policy, else the default,
   unless a `WfoHr` user picks one on Add Employee. History `source`: `rule` (with `ruleId`), `default` or
   `add_employee`.
-- **Apply rules** (WFO > Bulk Assignments > Apply rules, `WfoHr`): `GET /assignment-rule-preview?effectiveFrom=`
+- **Apply rules** (WFO > Bulk Assignments > Apply rules, `WfoHr` and `WfoPlanner`): `GET /assignment-rule-preview?effectiveFrom=`
   lists only the employees who would change, with counts `total/changing/unchanged/skipped`.
   `POST /assignment-rule-runs {effectiveFrom}` applies them as one bulk run (filter `{"assignmentRules": true}`)
   through `AssignmentService`, so validation, lock and history apply, and each employee is evaluated once at
@@ -590,6 +590,7 @@ default policy. Admin and `WfoHr` can both edit rules and the default policy (AP
 |---|---|---|
 | `WfoHr` | Users matched by an HR rule in `ohrm_wfo_role_rule` (sub-unit, job title or user) | Operate setup data |
 | `WfoViewer` | Users matched by a VIEWER rule | Read-only views |
+| `WfoPlanner` | Users matched by a PLANNER rule (added and removed by Admin only, on WFO Settings) | Bulk Assignments (rules, default policy, Apply Rules, runs); Schedules read-only (no selection, no new schedule, no Client postings); Schedule Upload, its template and the current-schedule export |
 | Admin | OrangeHRM Admin role | Configure; may add HR rules **while no active user is `WfoHr`** (bootstrap) |
 
 The last HR rule cannot be removed. Roles are computed per request, never assigned on a user.
@@ -600,7 +601,7 @@ The WFO side-panel item, the `/wfo/...` pages and the `/api/v2/wfo/...` endpoint
 module concerns (`Service/WfoVisibilityService::canSeeWfo`). A user sees WFO when any of these holds:
 
 1. they have the OrangeHRM Admin role;
-2. they are `WfoHr` or `WfoViewer` (HR rules);
+2. they are `WfoHr`, `WfoViewer` or `WfoPlanner` (role rules);
 3. their employee's policy has started: the assignment in force today (the latest with `effective_from <= today`)
    names a policy (not Exempt) and that policy has a version in force today. An employee whose assignment or policy
    starts later sees WFO from that day (at their next login).
@@ -799,3 +800,12 @@ DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated';
 
 Move the `Wfo` migration to the new top version's entry in `MIGRATIONS_MAP`, after
 `AttendanceDeviceImport`.
+
+## WFO Planner (2026-12-28)
+
+A third role rule kind, `PLANNER` (user role `WfoPlanner`, "WFO Planner"), so named people can manage bulk
+assignment rules and schedule uploads without being WFO HR and without the Admin role. Admin adds and removes
+Planner (and Viewer) rules; HR cannot. Admin lost its grants on `apiv2_wfo_assignment_rules` and its update on
+`apiv2_wfo_default_policy` (read kept for WFO Policies): `orangehrm:wfo:schema` revokes them on every run
+(`REVOKED_GRANTS`), since the seeding only ever adds flags. Apply Rules skips the caller's own record whatever
+their role. Deploy: code, `orangehrm:wfo:schema`, `cache:clear`; menus show at the next login.
