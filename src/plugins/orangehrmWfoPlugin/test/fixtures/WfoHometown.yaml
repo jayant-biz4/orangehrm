@@ -1,0 +1,14 @@
+UserRole:
+  - {id: 2, name: 'ESS', display_name: 'ESS', is_assignable: 1, is_predefined: 1}
+
+Employee:
+  - {empNumber: 1, firstName: 'Hana', lastName: 'Home', employeeId: 'E001'}
+  - {empNumber: 2, firstName: 'Omar', lastName: 'Other', employeeId: 'E002'}
+  - {empNumber: 3, firstName: 'Nia', lastName: 'Nothing', employeeId: 'E003'}
+
+WfoHometownRequest:
+  - {id: 1, emp_number: 1, requested_from: '2026-12-01', requested_to: '2026-12-10', from_date: '2026-12-01', to_date: '2026-12-10', home_town: 'Pune', reason: 'Family', status: 'PENDING', source: 'EMPLOYEE', created_at: '2026-11-20 00:00:00'}
+  - {id: 2, emp_number: 1, requested_from: '2026-11-01', requested_to: '2026-11-30', from_date: '2026-11-05', to_date: '2026-11-20', home_town: 'Pune', reason: 'Family', status: 'APPROVED', source: 'EMPLOYEE', consulted: '[5,6]', created_at: '2026-10-20 00:00:00'}
+  - {id: 3, emp_number: 1, requested_from: '2026-12-20', requested_to: '2026-12-31', from_date: '2026-12-20', to_date: '2026-12-31', home_town: 'Pune', reason: 'Family', status: 'REJECTED', source: 'EMPLOYEE', created_at: '2026-11-20 00:00:00'}
+  - {id: 4, emp_number: 1, requested_from: '2026-10-01', requested_to: '2026-10-10', from_date: '2026-10-01', to_date: '2026-10-10', home_town: 'Pune', reason: 'Family', status: 'CANCELLED', source: 'HR', created_at: '2026-09-20 00:00:00'}
+  - {id: 5, emp_number: 2, requested_from: '2026-12-05', requested_to: '2026-12-15', from_date: '2026-12-05', to_date: '2026-12-15', home_town: 'Goa', reason: 'Illness', status: 'APPROVED', source: 'HR', created_at: '2026-11-25 00:00:00'}

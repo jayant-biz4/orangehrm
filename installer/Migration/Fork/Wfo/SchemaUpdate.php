@@ -74,6 +74,7 @@ class SchemaUpdate
     public const RESULT_CODE_LENGTH = 32;
     public const ASSIGNMENT_RULE_TABLE = 'ohrm_wfo_assignment_rule';
     public const EXCEPTION_TABLE = 'ohrm_wfo_exception';
+    public const HOMETOWN_TABLE = 'ohrm_wfo_hometown_request';
     public const ATTACHMENT_TABLE = 'ohrm_wfo_attachment';
     public const ATTACHMENT_ACCESS_TABLE = 'ohrm_wfo_attachment_access';
     public const REMINDER_TABLE = 'ohrm_wfo_reminder';
@@ -104,7 +105,7 @@ class SchemaUpdate
 
     /**
      * Emails of this step (plan ruling 5): name => recipient role => [subject, body], paths under the plugins dir.
-     * Home-town, block-plan and roles emails come in later steps
+     * Block-plan and roles emails come in later steps
      */
     public const EMAILS = [
         'wfo.exception.submitted' => [
@@ -117,6 +118,18 @@ class SchemaUpdate
             'employee' => [
                 '/orangehrmWfoPlugin/Mail/templates/en_US/exceptionDecidedSubject.txt.twig',
                 '/orangehrmWfoPlugin/Mail/templates/en_US/exceptionDecidedBody.html.twig',
+            ],
+        ],
+        'wfo.hometown.submitted' => [
+            'hr' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownSubmittedSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownSubmittedBody.html.twig',
+            ],
+        ],
+        'wfo.hometown.decided' => [
+            'employee' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownDecidedSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownDecidedBody.html.twig',
             ],
         ],
         'wfo.makeup.reminder' => [
@@ -197,6 +210,7 @@ class SchemaUpdate
         $this->createAssignmentRuleTable();
         $this->addRuleEmpNumbersColumn();
         $this->createExceptionTable();
+        $this->createHometownRequestTable();
         $this->createAttachmentTables();
         $this->createReminderTable();
 
@@ -741,6 +755,45 @@ class SchemaUpdate
                 $this->foreignKey('wfo_exception_decided_by', 'decided_by', 'ohrm_user', 'id', 'SET NULL'),
             ],
             $this->auditForeignKeys('wfo_exception')
+        ));
+    }
+
+    /**
+     * Home-town period requests (FR-8): from_date/to_date are in force, requested_* as applied for
+     */
+    private function createHometownRequestTable(): void
+    {
+        if (!$this->schemaHelper->tableExists([self::HOMETOWN_TABLE])) {
+            $table = $this->newTable(self::HOMETOWN_TABLE)
+                ->addColumn('emp_number', Types::INTEGER)
+                ->addColumn('requested_from', Types::DATE_MUTABLE)
+                ->addColumn('requested_to', Types::DATE_MUTABLE)
+                ->addColumn('from_date', Types::DATE_MUTABLE)
+                ->addColumn('to_date', Types::DATE_MUTABLE)
+                ->addColumn('home_town', Types::STRING, ['Length' => 100])
+                ->addColumn('reason', Types::TEXT)
+                ->addColumn('status', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
+                ->addColumn('source', Types::STRING, ['Length' => self::RESULT_CODE_LENGTH])
+                // emp numbers of the managers HR consulted
+                ->addColumn('consulted', Types::JSON, ['Notnull' => false, 'Default' => null])
+                ->addColumn('decision_comment', Types::TEXT, ['Notnull' => false, 'Default' => null])
+                ->addColumn('decided_by', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // UTC
+                ->addColumn('decided_at', Types::DATETIME_MUTABLE, ['Notnull' => false, 'Default' => null])
+                ->addColumn('cancelled_by', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // UTC
+                ->addColumn('cancelled_at', Types::DATETIME_MUTABLE, ['Notnull' => false, 'Default' => null]);
+            $table->addIndex(['emp_number', 'from_date'], 'wfo_hometown_emp_from');
+            $table->addIndex(['status'], 'wfo_hometown_status');
+            $this->createWithAuditColumns($table);
+        }
+        $this->addForeignKeys(self::HOMETOWN_TABLE, array_merge(
+            [
+                $this->employeeForeignKey('wfo_hometown_emp_number'),
+                $this->foreignKey('wfo_hometown_decided_by', 'decided_by', 'ohrm_user', 'id', 'SET NULL'),
+                $this->foreignKey('wfo_hometown_cancelled_by', 'cancelled_by', 'ohrm_user', 'id', 'SET NULL'),
+            ],
+            $this->auditForeignKeys('wfo_hometown')
         ));
     }
 

@@ -412,7 +412,13 @@ class SchemaUpdateTest extends KernelTestCase
         $this->apply();
         $this->apply();
 
-        $names = ['wfo.exception.submitted', 'wfo.exception.decided', 'wfo.makeup.reminder'];
+        $names = [
+            'wfo.exception.submitted',
+            'wfo.exception.decided',
+            'wfo.hometown.submitted',
+            'wfo.hometown.decided',
+            'wfo.makeup.reminder',
+        ];
         foreach ($names as $name) {
             $this->assertEquals(1, $this->countRows('SELECT COUNT(*) FROM ohrm_email WHERE name = ?', [$name]));
             $this->assertEquals(1, $this->countRows(
@@ -431,6 +437,49 @@ class SchemaUpdateTest extends KernelTestCase
                 $this->assertFileExists(Config::get(Config::PLUGINS_DIR) . $templates[0][$file]);
             }
         }
+    }
+
+    public function testHometownRequestTableAndPermissions(): void
+    {
+        $this->apply();
+        $this->apply();
+
+        $schemaManager = $this->connection()->createSchemaManager();
+        $columns = $schemaManager->listTableColumns('ohrm_wfo_hometown_request');
+        foreach (['emp_number', 'requested_from', 'requested_to', 'from_date', 'to_date', 'home_town', 'reason',
+            'status', 'source', 'consulted', 'decision_comment', 'decided_by', 'decided_at', 'cancelled_by',
+            'cancelled_at', 'created_by', 'created_at'] as $name) {
+            $this->assertArrayHasKey($name, $columns);
+        }
+        $this->assertSame(100, $columns['home_town']->getLength());
+        $this->assertTrue($columns['consulted']->getNotnull() === false);
+        $foreignKeys = [];
+        foreach ($schemaManager->listTableForeignKeys('ohrm_wfo_hometown_request') as $foreignKey) {
+            $foreignKeys[] = [$foreignKey->getForeignTableName(), $foreignKey->getOption('onDelete')];
+        }
+        $this->assertContains(['hs_hr_employee', 'CASCADE'], $foreignKeys);
+        $this->assertCount(5, $foreignKeys);
+
+        $grant = fn (string $group, string $role) => $this->connection()->fetchAssociative(
+            'SELECT urdg.can_read, urdg.can_create, urdg.can_update, urdg.can_delete FROM ohrm_user_role_data_group urdg'
+            . ' JOIN ohrm_data_group dg ON dg.id = urdg.data_group_id JOIN ohrm_user_role ur ON ur.id = urdg.user_role_id'
+            . ' WHERE dg.name = ? AND ur.name = ?',
+            [$group, $role]
+        );
+        $this->assertEquals(['can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0], $grant('apiv2_wfo_hometown_requests', 'Supervisor'));
+        $this->assertEquals(['can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 0], $grant('apiv2_wfo_hometown_requests', 'WfoHr'));
+        $this->assertEquals(['can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0], $grant('apiv2_wfo_hometown_request_attachments', 'Supervisor'));
+        $this->assertEquals(['can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 0], $grant('apiv2_wfo_my_hometown_requests', 'ESS'));
+        $this->assertEquals(['can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 1], $grant('apiv2_wfo_my_hometown_request_attachments', 'ESS'));
+        $this->assertFalse($grant('apiv2_wfo_hometown_requests', 'ESS'));
+        $this->assertEquals(
+            1,
+            $this->countRows(
+                'SELECT COUNT(*) FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
+                . " JOIN ohrm_user_role ur ON ur.id = urs.user_role_id WHERE s.action_url = 'viewRequests'"
+                . " AND ur.name = 'Supervisor' AND urs.can_read = 1"
+            )
+        );
     }
 
     /**
@@ -516,8 +565,8 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            // + apiv2_wfo_client_posting_uploads
-            30,
+            // + apiv2_wfo_client_posting_uploads, + 4 home-town request groups
+            34,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(
@@ -554,8 +603,9 @@ class SchemaUpdateTest extends KernelTestCase
         $this->apply();
 
         foreach (['viewRequests', 'complianceReport', 'dailyReport'] as $url) {
+            // supervisors also open Requests (their direct reportees' home-town requests)
             $this->assertSame(
-                ['WfoHr', 'WfoViewer'],
+                $url === 'viewRequests' ? ['Supervisor', 'WfoHr', 'WfoViewer'] : ['WfoHr', 'WfoViewer'],
                 $this->connection()->fetchFirstColumn(
                     'SELECT r.name FROM ohrm_user_role_screen urs JOIN ohrm_screen s ON s.id = urs.screen_id'
                     . ' JOIN ohrm_user_role r ON r.id = urs.user_role_id'

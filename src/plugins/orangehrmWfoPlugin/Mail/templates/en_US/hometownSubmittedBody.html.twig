@@ -1,0 +1,14 @@
+<p>Hi {{ recipientFirstName }},</p>
+<p>{{ employeeName }} applied to work from their home town.</p>
+<p>
+    From: {{ fromDate }}<br>
+    To: {{ toDate }}<br>
+    Home town: {{ homeTown }}<br>
+    Status: {{ status }}
+</p>
+{% if link %}
+<p><a href="{{ link }}">Open WFO Requests</a></p>
+{% else %}
+<p>Open WFO &gt; Requests in OrangeHRM to decide it.</p>
+{% endif %}
+<p>This is an automated notification.</p>
