@@ -96,6 +96,13 @@ class WfoAssignmentRule
      */
     private array $empStatusIds = [];
 
+    /**
+     * NULL = an organisation rule (sub-units, job titles, locations); a list = a rule naming these employees only
+     * @var int[]|null
+     * @ORM\Column(name="emp_numbers", type="json", nullable=true)
+     */
+    private ?array $empNumbers = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -194,5 +201,30 @@ class WfoAssignmentRule
     {
         $this->locationIds = $locationIds;
         return $this;
+    }
+
+    /**
+     * @return int[]|null
+     */
+    public function getEmpNumbers(): ?array
+    {
+        return $this->empNumbers;
+    }
+
+    /**
+     * @param int[]|null $empNumbers
+     */
+    public function setEmpNumbers(?array $empNumbers): self
+    {
+        $this->empNumbers = $empNumbers;
+        return $this;
+    }
+
+    /**
+     * Whether the rule names employees instead of matching on organisation criteria
+     */
+    public function isNamed(): bool
+    {
+        return $this->empNumbers !== null;
     }
 }
