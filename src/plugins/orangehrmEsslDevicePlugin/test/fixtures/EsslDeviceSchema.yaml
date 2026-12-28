@@ -1,5 +1,5 @@
 Employee:
-  - { empNumber: 1, firstName: 'Sanket', lastName: 'Joshi', employeeId: '1123' }
+  - { empNumber: 1, firstName: 'Arjun', lastName: 'Mehta', employeeId: '1123' }
 
 AttendanceRecord:
   # Device record punched out by the device: no punch-out note
