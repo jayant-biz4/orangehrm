@@ -121,6 +121,34 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals($preview['unchanged'][0]['currentPolicy'], $preview['unchanged'][0]['newPolicy']);
     }
 
+    public function testPreviewUsesANamedRuleAboveTheOthers(): void
+    {
+        $service = new AssignmentRuleService();
+        $named = $service->createRule([
+            'policyId' => 2,
+            'subunitIds' => [],
+            'includeChildren' => true,
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
+            'jobTitleIds' => [],
+            'locationIds' => [],
+            'empNumbers' => [3],
+        ]);
+        $service->reorder(array_merge(
+            [$named->getId()],
+            array_values(array_filter(
+                array_map(fn (WfoAssignmentRule $rule) => $rule->getId(), $service->getRules()),
+                fn (int $id) => $id !== $named->getId()
+            ))
+        ));
+        $this->getEntityManager()->clear();
+
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $byEmp = array_column($preview['employees'], null, 'empNumber');
+        $this->assertEquals(['id' => 2, 'name' => 'Managers'], $byEmp[3]['newPolicy']);
+        $this->assertEquals(['id' => $named->getId(), 'sortOrder' => 1], $byEmp[3]['rule']);
+        $this->assertEquals(['id' => 1, 'name' => 'Standard'], $byEmp[5]['newPolicy']);
+    }
+
     public function testPreviewUsesTheDefaultAndSkipsTheOwnRecord(): void
     {
         $this->setDefault('2');

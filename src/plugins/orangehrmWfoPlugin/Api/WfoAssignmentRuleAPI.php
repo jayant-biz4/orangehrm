@@ -54,6 +54,7 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_JOB_TITLE_MODE = 'jobTitleMode';
     public const PARAMETER_JOB_TITLE_IDS = 'jobTitleIds';
     public const PARAMETER_LOCATION_IDS = 'locationIds';
+    public const PARAMETER_EMP_NUMBERS = 'empNumbers';
 
     private const ID_LIST_PARAMETERS = [
         self::PARAMETER_SUBUNIT_IDS,
@@ -123,7 +124,16 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
      *         @OA\Property(property="includeChildren", type="boolean", default=true),
      *         @OA\Property(property="jobTitleMode", type="string", enum={"ANY", "ONLY", "EXCEPT"}),
      *         @OA\Property(property="jobTitleIds", type="array", @OA\Items(type="integer")),
-     *         @OA\Property(property="locationIds", type="array", @OA\Items(type="integer"))
+     *         @OA\Property(property="locationIds", type="array", @OA\Items(type="integer")),
+     *         @OA\Property(
+     *             property="empNumbers",
+     *             type="array",
+     *             nullable=true,
+     *             @OA\Items(type="integer"),
+     *             description="null or absent: an organisation rule. A list (1-500): a rule naming these employees
+     *                 only; the other id lists must then be empty and jobTitleMode ANY. New names must be current
+     *                 employees, never the caller (422)."
+     *         )
      *     )
      * )
      *
@@ -259,12 +269,18 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
 
     /**
      * @param WfoAssignmentRule[] $rules
-     * @return array{0: WfoAssignmentRule, 1: int}[]
+     * @return array{0: WfoAssignmentRule, 1: int, 2: array<int, array{name: string, isPastEmployee: bool}>}[]
      */
     private function getRuleRows(array $rules): array
     {
-        $matches = $this->getAssignmentRuleService()->getMatchCounts();
-        return array_map(fn (WfoAssignmentRule $rule) => [$rule, $matches[$rule->getId()] ?? 0], $rules);
+        $service = $this->getAssignmentRuleService();
+        $matches = $service->getMatchCounts();
+        $named = array_merge([], ...array_map(fn (WfoAssignmentRule $rule) => $rule->getEmpNumbers() ?? [], $rules));
+        $summaries = $service->getEmployeeSummaries(array_values(array_unique($named)));
+        return array_map(
+            fn (WfoAssignmentRule $rule) => [$rule, $matches[$rule->getId()] ?? 0, $summaries],
+            $rules
+        );
     }
 
     /**
@@ -290,6 +306,7 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
             // null (or no value) is no list
             $values[$key] = $params->getArrayOrNull($body, $key) ?? [];
         }
+        $values['empNumbers'] = $params->getArrayOrNull($body, self::PARAMETER_EMP_NUMBERS);
         return $values;
     }
 
@@ -316,6 +333,10 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
             // an empty string is validated (and refused), not read as null
             $rules[] = $decorator->notRequiredParamRule(new ParamRule($key, new Rule(Rules::INT_ARRAY)), true);
         }
+        $rules[] = $decorator->notRequiredParamRule(
+            new ParamRule(self::PARAMETER_EMP_NUMBERS, new Rule(Rules::INT_ARRAY)),
+            true
+        );
         return $rules;
     }
 }

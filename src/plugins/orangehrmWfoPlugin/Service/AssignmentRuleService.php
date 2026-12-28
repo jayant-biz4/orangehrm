@@ -56,6 +56,7 @@ class AssignmentRuleService
 
     public const HISTORY_ENTITY = 'assignment_rule';
     public const LATER_ASSIGNMENT_MESSAGE = 'Has a later assignment, from %s';
+    public const MAX_NAMED_EMPLOYEES = 500;
     public const JOB_TITLE_MODES = [
         WfoAssignmentRule::JOB_TITLES_ANY,
         WfoAssignmentRule::JOB_TITLES_ONLY,
@@ -310,9 +311,19 @@ class AssignmentRuleService
     }
 
     /**
-     * Adds the rule last
+     * Name and past-employee flag of the employees that exist, by employee number
+     * @param int[] $empNumbers
+     * @return array<int, array{name: string, isPastEmployee: bool}>
+     */
+    public function getEmployeeSummaries(array $empNumbers): array
+    {
+        return $this->getWfoAssignmentRuleDao()->getEmployeeSummaries($empNumbers);
+    }
+
+    /**
+     * Adds the rule last. empNumbers null: an organisation rule; a list: a rule naming those employees only
      * @param array{policyId: ?int, subunitIds: int[], includeChildren: bool, jobTitleMode: string,
-     *     jobTitleIds: int[], locationIds: int[]} $values
+     *     jobTitleIds: int[], locationIds: int[], empNumbers?: ?int[]} $values
      * @throws InvalidParamException
      */
     public function createRule(array $values): WfoAssignmentRule
@@ -440,6 +451,12 @@ class AssignmentRuleService
      */
     private function setValues(WfoAssignmentRule $rule, array $values, ?WfoPolicy $policy): void
     {
+        $empNumbers = $values['empNumbers'] ?? null;
+        if ($empNumbers !== null) {
+            $this->setNamedValues($rule, $values, array_values(array_unique(array_map('intval', $empNumbers))));
+            $rule->setPolicy($policy);
+            return;
+        }
         $mode = $values['jobTitleMode'];
         if (!in_array($mode, self::JOB_TITLE_MODES, true)) {
             throw $this->invalidParam('jobTitleMode', 'Unknown job title mode');
@@ -466,6 +483,55 @@ class AssignmentRuleService
         $rule->setJobTitleMode($mode);
         $rule->setJobTitleIds($lists['jobTitleIds']);
         $rule->setLocationIds($lists['locationIds']);
+        $rule->setEmpNumbers(null);
+    }
+
+    /**
+     * A named rule has no organisation criteria. Every employee must exist; one not already on the rule must be
+     * current; the caller can't name themselves.
+     * @param int[] $empNumbers unique
+     * @throws InvalidParamException
+     */
+    private function setNamedValues(WfoAssignmentRule $rule, array $values, array $empNumbers): void
+    {
+        if ($values['jobTitleMode'] !== WfoAssignmentRule::JOB_TITLES_ANY) {
+            throw $this->invalidParam('jobTitleMode', 'A rule that names employees has no other criteria');
+        }
+        foreach (array_keys(self::ID_LISTS) as $key) {
+            if (($values[$key] ?? []) !== []) {
+                throw $this->invalidParam($key, 'A rule that names employees has no other criteria');
+            }
+        }
+        if ($empNumbers === []) {
+            throw $this->invalidParam('empNumbers', 'Choose at least one employee');
+        }
+        if (count($empNumbers) > self::MAX_NAMED_EMPLOYEES) {
+            throw $this->invalidParam('empNumbers', 'At most ' . self::MAX_NAMED_EMPLOYEES . ' employees');
+        }
+        $ownEmpNumber = $this->getAuthUser()->getEmpNumber();
+        if ($ownEmpNumber !== null && in_array($ownEmpNumber, $empNumbers, true)) {
+            throw $this->invalidParam('empNumbers', "You can't name yourself in a rule");
+        }
+        $summaries = $this->getEmployeeSummaries($empNumbers);
+        $missing = array_diff($empNumbers, array_keys($summaries));
+        if ($missing !== []) {
+            throw $this->invalidParam('empNumbers', 'No such record: ' . implode(', ', $missing));
+        }
+        $already = $rule->getEmpNumbers() ?? [];
+        $past = array_filter(
+            $empNumbers,
+            fn (int $empNumber) => $summaries[$empNumber]['isPastEmployee'] && !in_array($empNumber, $already, true)
+        );
+        if ($past !== []) {
+            throw $this->invalidParam('empNumbers', 'Only current employees can be added: ' . implode(', ', $past));
+        }
+
+        $rule->setSubunitIds([]);
+        $rule->setIncludeChildren(true);
+        $rule->setJobTitleMode(WfoAssignmentRule::JOB_TITLES_ANY);
+        $rule->setJobTitleIds([]);
+        $rule->setLocationIds([]);
+        $rule->setEmpNumbers($empNumbers);
     }
 
     private function getSnapshot(WfoAssignmentRule $rule): array
@@ -478,6 +544,7 @@ class AssignmentRuleService
             'jobTitleMode' => $rule->getJobTitleMode(),
             'jobTitleIds' => $rule->getJobTitleIds(),
             'locationIds' => $rule->getLocationIds(),
+            'empNumbers' => $rule->getEmpNumbers(),
         ];
     }
 

@@ -59,10 +59,11 @@ class AssignmentRuleServiceTest extends KernelTestCase
         );
         TestDataService::truncateSpecificTables([WfoAssignmentRule::class, WfoHistory::class]);
         $authUser = $this->getMockBuilder(MockAuthUser::class)
-            ->onlyMethods(['getUserId'])
+            ->onlyMethods(['getUserId', 'getEmpNumber'])
             ->disableOriginalConstructor()
             ->getMock();
         $authUser->method('getUserId')->willReturn(1);
+        $authUser->method('getEmpNumber')->willReturn(1);
         $helper = $this->getMockBuilder(DateTimeHelperService::class)
             ->onlyMethods(['getNow'])
             ->getMock();
@@ -104,6 +105,7 @@ class AssignmentRuleServiceTest extends KernelTestCase
             'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ANY,
             'jobTitleIds' => [],
             'locationIds' => [],
+            'empNumbers' => null,
         ], $values);
     }
 
@@ -340,6 +342,107 @@ class AssignmentRuleServiceTest extends KernelTestCase
             [$engineer->getId() => 2, $engineering->getId() => 1, $noDeliveryManager->getId() => 1],
             $this->service->getMatchCounts()
         );
+    }
+
+    private function lastHistoryNewValue(): array
+    {
+        $rows = $this->getEntityManager()->getRepository(WfoHistory::class)
+            ->findBy(['entity' => 'assignment_rule'], ['id' => 'DESC'], 1);
+        return $rows[0]->getNewValue();
+    }
+
+    public function testNamedRuleCreated(): void
+    {
+        $rule = $this->service->createRule($this->values(['policyId' => 2, 'empNumbers' => [3, '4', 3]]));
+        $this->assertSame([3, 4], $rule->getEmpNumbers());
+        $this->assertTrue($rule->isNamed());
+        $this->assertTrue($rule->isIncludeChildren());
+        $this->assertSame([3, 4], $this->lastHistoryNewValue()['empNumbers']);
+
+        $organisation = $this->engineeringRule();
+        $this->assertNull($organisation->getEmpNumbers());
+        $this->assertNull($this->lastHistoryNewValue()['empNumbers']);
+    }
+
+    public function testNamedRuleValidation(): void
+    {
+        $this->assertInvalid('empNumbers', fn () => $this->service->createRule($this->values(['empNumbers' => []])));
+        $this->assertInvalid('subunitIds', fn () => $this->service->createRule($this->values([
+            'empNumbers' => [3],
+            'subunitIds' => [3],
+        ])));
+        $this->assertInvalid('locationIds', fn () => $this->service->createRule($this->values([
+            'empNumbers' => [3],
+            'locationIds' => [1],
+        ])));
+        $this->assertInvalid('jobTitleMode', fn () => $this->service->createRule($this->values([
+            'empNumbers' => [3],
+            'jobTitleMode' => WfoAssignmentRule::JOB_TITLES_ONLY,
+            'jobTitleIds' => [2],
+        ])));
+        // unknown, terminated (new to the rule) and the caller's own number
+        $this->assertInvalid('empNumbers', fn () => $this->service->createRule($this->values(['empNumbers' => [3, 99]])));
+        $this->assertInvalid('empNumbers', fn () => $this->service->createRule($this->values(['empNumbers' => [6]])));
+        $this->assertInvalid('empNumbers', fn () => $this->service->createRule($this->values(['empNumbers' => [1, 3]])));
+        $this->assertInvalid('empNumbers', fn () => $this->service->createRule($this->values([
+            'empNumbers' => range(1, 501),
+        ])));
+        $this->assertCount(0, $this->service->getRules());
+    }
+
+    /**
+     * Review Focus 1: an employee terminated after being named stays on the rule when it is saved unchanged,
+     * and no longer matches
+     */
+    public function testTerminatedEmployeeAlreadyListedMayStay(): void
+    {
+        $rule = $this->service->createRule($this->values(['policyId' => 2, 'empNumbers' => [3, 5]]));
+        $this->getEntityManager()->getConnection()->update('hs_hr_employee', ['termination_id' => 1], ['emp_number' => 5]);
+        $this->getEntityManager()->clear();
+
+        $updated = $this->service->updateRule($rule->getId(), $this->values(['policyId' => 1, 'empNumbers' => [3, 5]]));
+        $this->assertSame([3, 5], $updated->getEmpNumbers());
+        $this->assertSame([$rule->getId() => 1], $this->service->getMatchCounts());
+    }
+
+    /**
+     * Review Focus 2: switching kinds clears the other kind's criteria
+     */
+    public function testNamedRuleSwitchesBackToOrganisation(): void
+    {
+        $rule = $this->engineeringRule();
+        $named = $this->service->updateRule($rule->getId(), $this->values(['empNumbers' => [4]]));
+        $this->assertSame([], $named->getSubunitIds());
+        $this->assertSame([4], $named->getEmpNumbers());
+
+        $back = $this->service->updateRule($rule->getId(), $this->values(['subunitIds' => [2]]));
+        $this->assertNull($back->getEmpNumbers());
+        $this->assertSame([2], $back->getSubunitIds());
+    }
+
+    /**
+     * Review Focus 4: a named rule above an organisation rule decides for its people only
+     */
+    public function testPolicyForNamedEmployee(): void
+    {
+        $named = $this->service->createRule($this->values(['policyId' => 2, 'empNumbers' => [4]]));
+        $engineering = $this->engineeringRule();
+        $this->assertEquals($named->getId(), $this->service->getPolicyFor(4)['rule']->getId());
+        $this->assertEquals(2, $this->service->getPolicyFor(4)['policy']->getId());
+        $this->assertEquals($engineering->getId(), $this->service->getPolicyFor(3)['rule']->getId());
+        $this->assertSame([$named->getId() => 1, $engineering->getId() => 2], $this->service->getMatchCounts());
+    }
+
+    public function testEmployeeSummaries(): void
+    {
+        $this->assertSame(
+            [
+                3 => ['name' => 'Eng Lead', 'isPastEmployee' => false],
+                6 => ['name' => 'Gone Away', 'isPastEmployee' => true],
+            ],
+            $this->service->getEmployeeSummaries([6, 3, 99])
+        );
+        $this->assertSame([], $this->service->getEmployeeSummaries([]));
     }
 
     public function testDeleteAllOrNone(): void

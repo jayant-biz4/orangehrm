@@ -86,6 +86,35 @@ class WfoAssignmentRuleDao extends BaseDao
     }
 
     /**
+     * Name ("First Last") and whether the employee is terminated, for the employees that exist
+     * @param int[] $empNumbers
+     * @return array<int, array{name: string, isPastEmployee: bool}> by employee number, ascending
+     */
+    public function getEmployeeSummaries(array $empNumbers): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(Employee::class, 'employee')
+            ->select(
+                'employee.empNumber AS empNumber',
+                'employee.firstName AS firstName',
+                'employee.lastName AS lastName',
+                'IDENTITY(employee.employeeTerminationRecord) AS terminationId'
+            )
+            ->orderBy('employee.empNumber', 'ASC');
+        $q->andWhere($q->expr()->in('employee.empNumber', ':empNumbers'))->setParameter('empNumbers', $empNumbers);
+        $summaries = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $summaries[(int)$row['empNumber']] = [
+                'name' => trim($row['firstName'] . ' ' . $row['lastName']),
+                'isPastEmployee' => $row['terminationId'] !== null,
+            ];
+        }
+        return $summaries;
+    }
+
+    /**
      * @return array<int, array{lft: int, rgt: int}> by sub-unit id
      */
     public function getSubunitBounds(): array
