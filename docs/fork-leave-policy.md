@@ -101,15 +101,17 @@ Index on (`location_id`, `date`).
 ### Optional Holiday picker (Apply / Assign Leave)
 
 When the leave type is the Optional Holiday type, Apply Leave and Assign Leave replace From/To date,
-Partial Days and Duration with a **Leave Period** dropdown (current period by default) and one tile per
-optional holiday that applies to the employee in that period. Picking a tile sets From = To = that date
+Partial Days and Duration with one tile per optional holiday of the **current calendar year** (1 Jan to
+31 Dec, whatever the leave period; there is no period choice: next year's list is usually declared late)
+that applies to the employee. Picking a tile sets From = To = that date
 and Duration = Full Day; submit then runs the normal leave request path, so every server rule above
 still applies. Other leave types keep the normal form.
 
 - Tile statuses from the server: `available`, `past`, `pending` (Pending Approval), `scheduled`, `taken`
   (only Optional Holiday leave of the employee counts; rejected or cancelled leave frees the day).
-  The page adds `selected`, and on Apply `blocked` ("No balance left") when the balance for the
-  period is 0 or less, with a warning banner. Assign never blocks: admins get the usual
+  The page adds `selected`, and on Apply `blocked` ("No balance left") when the balance is 0 or less,
+  with a warning banner. The balance is taken as at today, kept inside the requested range, so with
+  prod's 2 Jan – 1 Jan leave period it comes from the entitlement in force now, not the one ending 1 Jan. Assign never blocks: admins get the usual
   insufficient-balance confirmation.
 - API `GET /api/v2/leave/optional-holiday-picks?fromDate=&toDate=&empNumber=`: `data` is
   `[{id, date, name, status}]` by date; `meta` is `{balance, leaveTypeId, empNumber}` (balance and
@@ -118,6 +120,8 @@ still applies. Other leave types keep the normal form.
   else 403. Data group `apiv2_leave_optional_holiday_picks`, read for Admin, ESS and Supervisor.
 - The pages get the type id from the server as prop `optional-leave-type-id`
   (`leave.policy.optional_leave_type_id`); an empty setting turns the picker off.
+- The "Past" status reads "Date passed": the lang-string installer matches strings by text across all
+  groups, and WFO's "Past" would otherwise swallow this key (or this one WFO's, depending on order).
 - Birthday and anniversary leave could get pickers the same way later (a prop naming the type, a
   component replacing the date inputs).
 
@@ -269,7 +273,7 @@ leave lang strings: they belong to the release that has been live since 7 Dec an
    Run steps 2 and 3 back to back, outside working hours: until step 3 runs the picker cannot load
    (403) and shows raw `leave.optional_holiday_*` keys.
 4. Check in a private window (or hard-refresh): an ESS user on Leave → Apply, type Optional Holiday,
-   sees the tiles for the current period; an Admin on Assign Leave sees them after picking an employee.
+   sees the tiles for the current calendar year; an Admin on Assign Leave sees them after picking an employee.
    Browsers cache `/core/i18n/messages` for the session idle time (default 30 minutes), so users who had
    a page open just before the deploy may see the raw keys until then or until they reload hard.
 

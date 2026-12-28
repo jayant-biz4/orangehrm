@@ -17,21 +17,19 @@
  */
  -->
 
-<!-- Fork patch (optional holiday tiles): pick one optional holiday of a leave period -->
+<!-- Fork patch (optional holiday tiles): pick one optional holiday of the current calendar year -->
 <template>
   <div class="orangehrm-optional-holiday-picker">
-    <oxd-form-row>
-      <oxd-grid :cols="4" class="orangehrm-full-width-grid">
-        <oxd-grid-item>
-          <leave-period-dropdown v-model="period" />
-        </oxd-grid-item>
-      </oxd-grid>
-    </oxd-form-row>
-
     <div class="orangehrm-optional-holiday-header">
-      <p class="orangehrm-optional-holiday-title">
-        {{ $t('leave.choose_optional_holiday') }} *
-      </p>
+      <div>
+        <oxd-label
+          :label="`${$t('leave.choose_optional_holiday')} (${year})`"
+          class="oxd-input-field-required"
+        />
+        <p class="orangehrm-optional-holiday-hint">
+          {{ $t('leave.optional_holiday_full_day_only') }}
+        </p>
+      </div>
       <div class="orangehrm-optional-holiday-legend">
         <span v-for="item in legend" :key="item.state">
           <span :class="['--swatch', `--${item.state}`]"></span>
@@ -101,11 +99,10 @@
 </template>
 
 <script>
-import {OxdSpinner} from '@ohrm/oxd';
+import {OxdLabel, OxdSpinner} from '@ohrm/oxd';
 import {APIService} from '@/core/util/services/api.service';
 import {formatDate, parseDate} from '@/core/util/helper/datefns';
 import useLocale from '@/core/util/composable/useLocale';
-import LeavePeriodDropdown from '@/orangehrmLeavePlugin/components/LeavePeriodDropdown';
 
 const NOTE_KEYS = {
   available: 'leave.optional_holiday_available',
@@ -121,7 +118,7 @@ export default {
   name: 'OptionalHolidayPicker',
 
   components: {
-    'leave-period-dropdown': LeavePeriodDropdown,
+    'oxd-label': OxdLabel,
     'oxd-loading-spinner': OxdSpinner,
   },
 
@@ -150,7 +147,8 @@ export default {
 
   data() {
     return {
-      period: null,
+      // Optional holidays are always picked from the current calendar year
+      year: new Date().getFullYear(),
       holidays: [],
       balance: null,
       loadState: 'loading',
@@ -200,11 +198,6 @@ export default {
   },
 
   watch: {
-    period(_, oldPeriod) {
-      // The first period is the default one, not a change by the user
-      if (oldPeriod) this.clearSelection();
-      this.fetchPicks();
-    },
     empNumber() {
       this.clearSelection();
       this.fetchPicks();
@@ -212,26 +205,7 @@ export default {
   },
 
   beforeMount() {
-    this.http
-      .request({method: 'GET', url: '/api/v2/leave/leave-periods'})
-      .then((response) => {
-        const {data, meta} = response.data;
-        const current = meta?.leavePeriodDefined
-          ? meta.currentLeavePeriod
-          : data[0];
-        if (current) {
-          this.period = {
-            id: `${current.startDate}_${current.endDate}`,
-            startDate: current.startDate,
-            endDate: current.endDate,
-          };
-        } else {
-          this.loadState = 'loaded';
-        }
-      })
-      .catch(() => {
-        this.loadState = 'failed';
-      });
+    this.fetchPicks();
   },
 
   methods: {
@@ -241,11 +215,10 @@ export default {
       }
     },
     fetchPicks() {
-      if (!this.period) return;
       const requestId = ++this.requestId;
       const params = {
-        fromDate: this.period.startDate,
-        toDate: this.period.endDate,
+        fromDate: `${this.year}-01-01`,
+        toDate: `${this.year}-12-31`,
       };
       if (this.empNumber) params.empNumber = this.empNumber;
       // Drop the old list so no tile of it can be picked while the new one loads
@@ -282,6 +255,12 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.orangehrm-optional-holiday-picker {
+  width: 100%;
+  margin-bottom: 1rem;
+  font-family: $oxd-font-family;
+}
+
 .orangehrm-optional-holiday-header {
   display: flex;
   flex-wrap: wrap;
@@ -291,11 +270,10 @@ export default {
   margin-bottom: 14px;
 }
 
-.orangehrm-optional-holiday-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: #3b4559;
+.orangehrm-optional-holiday-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64728c;
 }
 
 .orangehrm-optional-holiday-legend {

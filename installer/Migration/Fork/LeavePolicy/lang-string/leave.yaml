@@ -24,16 +24,16 @@ langStrings:
     value: 'Selected'
     unitId: optional_holiday_selected
   -
-    value: 'Past'
+    value: 'Date passed'
     unitId: optional_holiday_past
   -
     value: 'No balance left'
     unitId: optional_holiday_no_balance
   -
-    value: 'You have used all your optional holidays for this leave period. To pick a different day, cancel a pending one from My Leave.'
+    value: 'You have no optional holidays left for this year. To pick a different day, cancel a pending one from My Leave.'
     unitId: optional_holiday_balance_used
   -
-    value: 'No optional holidays declared for this leave period yet.'
+    value: 'No optional holidays declared for this year yet.'
     unitId: no_optional_holidays_in_period
   -
     value: 'Full Day (optional holidays are full day only)'

@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Tests\Leave\Api;
 
+use DateTime;
 use OrangeHRM\Authentication\Auth\User;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Authorization\Manager\BasicUserRoleManager;
@@ -42,8 +43,13 @@ class OptionalHolidayPickAPITest extends EndpointTestCase
 {
     private const PICKS = [['id' => 1, 'date' => '2027-07-16', 'name' => 'Holiday', 'status' => 'available']];
 
-    private function registerServices(?int $optionalTypeId, bool $accessible, ?int $loggedInEmpNumber = 1): void
-    {
+    private function registerServices(
+        ?int $optionalTypeId,
+        bool $accessible,
+        ?int $loggedInEmpNumber = 1,
+        ?string $now = null,
+        ?array &$balanceCalls = null
+    ): void {
         $authUser = $this->getMockBuilder(User::class)
             ->onlyMethods(['getEmpNumber'])
             ->disableOriginalConstructor()
@@ -67,12 +73,25 @@ class OptionalHolidayPickAPITest extends EndpointTestCase
         $entitlementService = $this->createMock(LeaveEntitlementService::class);
         $leaveBalance = $this->createMock(LeaveBalance::class);
         $leaveBalance->method('getBalance')->willReturn(2.0);
-        $entitlementService->method('getLeaveBalance')->willReturn($leaveBalance);
+        $entitlementService->method('getLeaveBalance')->willReturnCallback(
+            function (int $empNumber, int $leaveTypeId, DateTime $asAtDate, DateTime $date) use (&$balanceCalls, $leaveBalance) {
+                $balanceCalls[] = [$asAtDate->format('Y-m-d'), $date->format('Y-m-d')];
+                return $leaveBalance;
+            }
+        );
+
+        $dateTimeHelper = new DateTimeHelperService();
+        if ($now !== null) {
+            $dateTimeHelper = $this->getMockBuilder(DateTimeHelperService::class)
+                ->onlyMethods(['getNow'])
+                ->getMock();
+            $dateTimeHelper->method('getNow')->willReturn(new DateTime($now));
+        }
 
         $this->createKernelWithMockServices([
             Services::AUTH_USER => $authUser,
             Services::USER_ROLE_MANAGER => $userRoleManager,
-            Services::DATETIME_HELPER_SERVICE => new DateTimeHelperService(),
+            Services::DATETIME_HELPER_SERVICE => $dateTimeHelper,
             Services::LEAVE_ENTITLEMENT_SERVICE => $entitlementService,
             OptionalHolidayService::SERVICE_ID => $optionalHolidayService,
             LeavePolicyService::SERVICE_ID => $policyService,
@@ -94,6 +113,37 @@ class OptionalHolidayPickAPITest extends EndpointTestCase
             ['balance' => 2.0, 'leaveTypeId' => 5, 'empNumber' => 1],
             $result->getMeta()->all()
         );
+    }
+
+    /**
+     * The picker lists a calendar year, which need not match the leave period (prod: 2 Jan - 1 Jan): the balance
+     * is taken as at today, so it comes from the entitlement in force now, not from the one ending on 1 Jan.
+     */
+    public function testBalanceIsTakenAsAtTodayWithinTheRange(): void
+    {
+        $calls = [];
+        $this->registerServices(5, false, 1, '2027-03-05 10:00:00', $calls);
+        $this->getApi(['fromDate' => '2027-01-01', 'toDate' => '2027-12-31'])->getAll();
+
+        $this->assertSame([['2027-03-05', '2027-12-31']], $calls);
+    }
+
+    public function testBalanceIsTakenAtTheRangeStartWhenTodayIsBeforeIt(): void
+    {
+        $calls = [];
+        $this->registerServices(5, false, 1, '2026-12-28 10:00:00', $calls);
+        $this->getApi(['fromDate' => '2027-01-01', 'toDate' => '2027-12-31'])->getAll();
+
+        $this->assertSame([['2027-01-01', '2027-12-31']], $calls);
+    }
+
+    public function testBalanceIsTakenAtTheRangeEndWhenTodayIsAfterIt(): void
+    {
+        $calls = [];
+        $this->registerServices(5, false, 1, '2028-02-01 10:00:00', $calls);
+        $this->getApi(['fromDate' => '2027-01-01', 'toDate' => '2027-12-31'])->getAll();
+
+        $this->assertSame([['2027-12-31', '2027-12-31']], $calls);
     }
 
     public function testGetAllTypeNotConfigured(): void

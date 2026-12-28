@@ -65,11 +65,6 @@
         <!-- Fork patch (optional holiday tiles): tiles replace the dates and duration -->
         <template v-if="isOptionalHoliday && leave.employee?.id">
           <oxd-form-row>
-            <oxd-text tag="p" class="orangehrm-optional-holiday-duration">
-              {{ $t('leave.optional_holiday_full_day_only') }}
-            </oxd-text>
-          </oxd-form-row>
-          <oxd-form-row>
             <optional-holiday-picker
               :model-value="leave.fromDate"
               :emp-number="leave.employee?.id"

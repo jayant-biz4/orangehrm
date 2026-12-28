@@ -131,10 +131,13 @@ class OptionalHolidayPickAPI extends Endpoint implements CollectionEndpoint
             $this->getDateTimeHelper()->getNow()
         );
         $leaveTypeId = $this->getLeavePolicyService()->getIntSetting(LeavePolicyService::KEY_OPTIONAL_LEAVE_TYPE_ID);
+        // The range is a calendar year, which need not match the leave period (prod: 2 Jan - 1 Jan): take the
+        // balance as at today, kept inside the range, so it comes from the entitlement in force now
+        $balanceDate = min(max($this->getDateTimeHelper()->getNow(), $fromDate), $toDate);
         $balance = $leaveTypeId === null
             ? null
             : $this->getLeaveEntitlementService()
-                ->getLeaveBalance($empNumber, $leaveTypeId, $fromDate, $toDate)
+                ->getLeaveBalance($empNumber, $leaveTypeId, $balanceDate, $toDate)
                 ->getBalance();
 
         return new EndpointCollectionResult(

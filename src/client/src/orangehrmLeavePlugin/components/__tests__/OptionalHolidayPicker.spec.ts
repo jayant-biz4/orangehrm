@@ -28,23 +28,20 @@ jest.mock('@/core/util/services/api.service', () => ({
     }
   },
 }));
-jest.mock('@ohrm/oxd', () => ({OxdSpinner: {render: () => null}}), {
-  virtual: true,
-});
+jest.mock(
+  '@ohrm/oxd',
+  () => ({
+    OxdSpinner: {render: () => null},
+    OxdLabel: {name: 'OxdLabel', props: ['label'], render: () => null},
+  }),
+  {virtual: true},
+);
 jest.mock('@/core/util/composable/useLocale', () => () => ({locale: null}));
-jest.mock('@/orangehrmLeavePlugin/components/LeavePeriodDropdown', () => ({
-  name: 'LeavePeriodDropdown',
-  props: ['modelValue'],
-  render: () => null,
-}));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).appGlobal = {baseUrl: ''};
 
-const period = {startDate: '2027-01-01', endDate: '2027-12-31'};
-const nextPeriod = {startDate: '2028-01-01', endDate: '2028-12-31'};
-
-// Today is 2027-06-14 for these statuses; the server decides past, the client never reads the clock
+// Today is 2027-06-14: the picker lists that calendar year; the server decides past
 const holidays = [
   {id: 1, date: '2027-03-22', name: 'Holi', status: 'past'},
   {id: 2, date: '2027-04-07', name: 'Gudi Padwa', status: 'taken'},
@@ -56,15 +53,7 @@ const holidays = [
 let picks: object[];
 let balance: number | null;
 
-const respond = (options: {url: string}) => {
-  if (options.url === '/api/v2/leave/leave-periods') {
-    return Promise.resolve({
-      data: {
-        data: [period, nextPeriod],
-        meta: {leavePeriodDefined: true, currentLeavePeriod: period},
-      },
-    });
-  }
+const respond = () => {
   return Promise.resolve({
     data: {data: picks, meta: {balance, leaveTypeId: 9, empNumber: 7}},
   });
@@ -73,6 +62,9 @@ const respond = (options: {url: string}) => {
 const slotStub = {template: '<div><slot /></div>'};
 
 const mountPicker = async (props: object = {}) => {
+  // The picker reads the year when it is created: fake the clock for the mount only
+  jest.useFakeTimers('modern');
+  jest.setSystemTime(new Date('2027-06-14T10:00:00'));
   const wrapper = mount(OptionalHolidayPicker, {
     props: {modelValue: null, empNumber: null, allowExceed: false, ...props},
     global: {
@@ -84,6 +76,7 @@ const mountPicker = async (props: object = {}) => {
       },
     },
   });
+  jest.useRealTimers();
   await flushPromises();
   return wrapper;
 };
@@ -99,8 +92,12 @@ describe('orangehrmLeavePlugin/components/OptionalHolidayPicker.vue', () => {
     balance = 2;
   });
 
-  it('fetches the picks of the current leave period', async () => {
-    await mountPicker();
+  it('fetches the picks of the current calendar year only', async () => {
+    const wrapper = await mountPicker();
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(wrapper.findComponent({name: 'OxdLabel'}).props('label')).toContain(
+      '(2027)',
+    );
     expect(mockRequest).toHaveBeenLastCalledWith({
       method: 'GET',
       url: '/api/v2/leave/optional-holiday-picks',
@@ -190,30 +187,22 @@ describe('orangehrmLeavePlugin/components/OptionalHolidayPicker.vue', () => {
     );
   });
 
-  it('re-fetches and clears the selection when the period or employee changes', async () => {
+  it('re-fetches and clears the selection when the employee changes', async () => {
     const wrapper = await mountPicker({modelValue: '2027-07-16', empNumber: 7});
-    wrapper
-      .findComponent({name: 'LeavePeriodDropdown'})
-      .vm.$emit('update:modelValue', {
-        id: '2028-01-01_2028-12-31',
-        ...nextPeriod,
-      });
+    expect(mockRequest).toHaveBeenLastCalledWith({
+      method: 'GET',
+      url: '/api/v2/leave/optional-holiday-picks',
+      params: {fromDate: '2027-01-01', toDate: '2027-12-31', empNumber: 7},
+    });
+
+    await wrapper.setProps({empNumber: 8});
     await flushPromises();
     expect(mockRequest).toHaveBeenLastCalledWith({
       method: 'GET',
       url: '/api/v2/leave/optional-holiday-picks',
-      params: {fromDate: '2028-01-01', toDate: '2028-12-31', empNumber: 7},
+      params: {fromDate: '2027-01-01', toDate: '2027-12-31', empNumber: 8},
     });
     expect(wrapper.emitted('update:modelValue')).toEqual([[null]]);
-
-    await wrapper.setProps({modelValue: '2028-03-01', empNumber: 8});
-    await flushPromises();
-    expect(mockRequest).toHaveBeenLastCalledWith({
-      method: 'GET',
-      url: '/api/v2/leave/optional-holiday-picks',
-      params: {fromDate: '2028-01-01', toDate: '2028-12-31', empNumber: 8},
-    });
-    expect(wrapper.emitted('update:modelValue')).toEqual([[null], [null]]);
   });
   it('shows a loading state and no tiles while a new list loads', async () => {
     const wrapper = await mountPicker({empNumber: 7});
