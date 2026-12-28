@@ -1167,3 +1167,42 @@ langStrings:
   -
     value: 'Replaces {policy} from {date}'
     unitId: replaces_from
+  -
+    value: 'Upload postings'
+    unitId: upload_postings
+  -
+    value: 'A .xlsx or .csv with Employee Id, Client, From, To and an optional Note. A posting overlapping an existing one of the employee replaces it for its own dates; the rest of the existing posting stays.'
+    unitId: posting_upload_hint
+  -
+    value: '{total} rows: {valid} can be saved, {errors} with errors'
+    unitId: posting_upload_counts
+  -
+    value: '{warnings} rows change existing postings: check "What happens" before saving.'
+    unitId: posting_upload_overwrite_warning
+  -
+    value: 'Line'
+    unitId: line
+  -
+    value: 'What happens'
+    unitId: what_happens
+  -
+    value: 'New'
+    unitId: posting_row_ok
+  -
+    value: 'Overwrites'
+    unitId: posting_row_warning
+  -
+    value: 'Has errors'
+    unitId: posting_row_error
+  -
+    value: 'Deletes {client}'
+    unitId: posting_overwrite_delete
+  -
+    value: '{client} ends on {end}'
+    unitId: posting_overwrite_end
+  -
+    value: '{client} starts on {start}'
+    unitId: posting_overwrite_start
+  -
+    value: '{client} ends on {end} and resumes on {start}'
+    unitId: posting_overwrite_split

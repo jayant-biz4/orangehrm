@@ -23,12 +23,20 @@
       <oxd-text tag="h6" class="orangehrm-main-title">
         {{ $t('wfo.client_postings') }}
       </oxd-text>
-      <oxd-button
-        class="wfo-posting-add"
-        display-type="secondary"
-        :label="$t('wfo.add_posting')"
-        @click="onClickAdd"
-      />
+      <div class="wfo-header-actions">
+        <oxd-button
+          class="wfo-posting-upload"
+          display-type="ghost"
+          :label="$t('wfo.upload_postings')"
+          @click="uploading = true"
+        />
+        <oxd-button
+          class="wfo-posting-add"
+          display-type="secondary"
+          :label="$t('wfo.add_posting')"
+          @click="onClickAdd"
+        />
+      </div>
     </div>
     <oxd-text tag="p" class="wfo-hint">
       {{ $t('wfo.posting_exempt_hint') }}
@@ -116,6 +124,12 @@
         :length="pages"
       />
     </div>
+
+    <client-posting-upload
+      v-if="uploading"
+      @close="uploading = false"
+      @saved="execQuery"
+    />
 
     <oxd-dialog
       v-if="adding"
@@ -233,6 +247,7 @@ import {
   shouldNotExceedCharLength,
   validDateFormat,
 } from '@/core/util/validation/rules';
+import ClientPostingUpload from '@/orangehrmWfoPlugin/components/ClientPostingUpload';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
@@ -262,6 +277,7 @@ export default {
   components: {
     'oxd-dialog': OxdDialog,
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
+    'client-posting-upload': ClientPostingUpload,
     'delete-confirmation': DeleteConfirmationDialog,
   },
 
@@ -321,6 +337,8 @@ export default {
       isSaving: false,
       employee: null,
       adding: false,
+      // The upload dialog is open
+      uploading: false,
       form: emptyForm(),
       // The posting being given an end date
       ending: null,
