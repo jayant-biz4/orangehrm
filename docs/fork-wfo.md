@@ -589,6 +589,11 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   valid start for them, they already have a later assignment, the policy is inactive, or it is their own record.
 - **Needs Setup** reason "Differs from assignment rules": the employee's policy in force (or next) is not what
   the rules give. Not given when the rules give nothing.
+- **Needs Setup "Rules give" column** (added 2026-12-28): what the rules give each listed employee today, e.g.
+  "Remote block (rule 2)", "Everyone else: Standard", or "No rule matches (no default set)". It tells HR whether to
+  fix a rule or the employee's PIM data. API: `rulesGive` `{policyName, exempt, rule}` (rule null = the default
+  decides), null when nothing decides. Rules alone assign nobody who already exists: run Apply Rules (new hires
+  get them automatically).
 - **One-time conversion.** `orangehrm:wfo:schema` turned each policy's job-title defaults into one rule
   `ONLY [titles] -> policy`, in policy-name order, once (guard: `wfo.assignment_rules_migrated`). The old
   `ohrm_wfo_job_title_default` table is kept but nothing reads it. `/api/v2/wfo/job-title-defaults` is gone.

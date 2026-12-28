@@ -118,12 +118,26 @@ class WfoNeedsSetupAPI extends Endpoint implements CollectionEndpoint
                 $settingsService->getPresenceSources()
             )
             : null;
+        $outcomes = $this->getAssignmentRuleService()->getExpectedOutcomes();
         $rows = $this->getWfoNeedsSetupDao()->getNeedsSetup(
             $filterParams,
             $this->getWfoClock()->today(),
             $seenEmpNumbers,
-            $this->getAssignmentRuleService()->getExpectedPolicyIds()
+            array_map(
+                fn (array $outcome) => $outcome['policy'] === null ? null : $outcome['policy']->getId(),
+                $outcomes
+            )
         );
+        // What the rules give each row: why an employee fits a policy, or that nothing decides for them
+        foreach ($rows as &$row) {
+            $outcome = $outcomes[$row['empNumber']] ?? null;
+            $row['rulesGive'] = $outcome === null ? null : [
+                'policyName' => $outcome['policy'] === null ? null : $outcome['policy']->getName(),
+                'exempt' => $outcome['policy'] === null,
+                'rule' => $outcome['rule'] === null ? null : $outcome['rule']->getSortOrder(),
+            ];
+        }
+        unset($row);
         $total = count($rows);
         // Paging comes after the reason filter, so the total is the filtered count
         $page = $filterParams->getLimit() > 0

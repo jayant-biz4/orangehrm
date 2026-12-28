@@ -669,9 +669,6 @@ class SchemaUpdate
     }
 
     /**
-     * Id lists are JSON arrays of ints; an empty list means "any"
-     */
-    /**
      * NULL = an organisation rule; a JSON list of employee numbers = a rule naming those employees
      */
     private function addRuleEmpNumbersColumn(): void
@@ -686,6 +683,9 @@ class SchemaUpdate
         }
     }
 
+    /**
+     * Id lists are JSON arrays of ints; an empty list means "any"
+     */
     private function createAssignmentRuleTable(): void
     {
         if (!$this->schemaHelper->tableExists([self::ASSIGNMENT_RULE_TABLE])) {

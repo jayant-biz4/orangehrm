@@ -133,6 +133,19 @@ class AssignmentRuleService
      */
     public function getExpectedPolicyIds(): array
     {
+        return array_map(
+            fn (array $outcome) => $outcome['policy'] === null ? null : $outcome['policy']->getId(),
+            $this->getExpectedOutcomes()
+        );
+    }
+
+    /**
+     * As getExpectedPolicyIds(), with the deciding rule: null when the default policy setting decides
+     *
+     * @return array<int, array{policy: ?WfoPolicy, rule: ?WfoAssignmentRule}> by employee number
+     */
+    public function getExpectedOutcomes(): array
+    {
         $dao = $this->getWfoAssignmentRuleDao();
         $rules = $dao->getRules();
         $subunits = $dao->getSubunitBounds();
@@ -143,8 +156,10 @@ class AssignmentRuleService
             if ($rule === null && !$default['set']) {
                 continue;
             }
-            $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
-            $expected[$empNumber] = $policy === null ? null : $policy->getId();
+            $expected[$empNumber] = [
+                'policy' => $rule === null ? $default['policy'] : $rule->getPolicy(),
+                'rule' => $rule,
+            ];
         }
         return $expected;
     }

@@ -1134,3 +1134,12 @@ langStrings:
   -
     value: 'Choose current employees only, and not yourself'
     unitId: choose_named_employees
+  -
+    value: 'Rules give'
+    unitId: rules_give
+  -
+    value: '{policy} (rule {n})'
+    unitId: rules_give_rule
+  -
+    value: 'No rule matches (no default set)'
+    unitId: rules_give_nothing

@@ -30,18 +30,20 @@
     <oxd-divider />
     <oxd-form :loading="isSaving" @submit-valid="onSave">
       <oxd-form-row class="wfo-rule-match-by">
-        <oxd-text tag="p" class="oxd-input-field-label">
-          {{ $t('wfo.match_by') }}
-        </oxd-text>
-        <div class="wfo-segmented" role="group">
-          <oxd-button
-            v-for="option in matchByOptions"
-            :key="option.id"
-            type="button"
-            :display-type="form.matchBy === option.id ? 'secondary' : 'ghost'"
-            :label="option.label"
-            @click="setMatchBy(option.id)"
-          />
+        <div class="wfo-rule-job-title-head">
+          <oxd-text tag="p" class="oxd-input-field-label">
+            {{ $t('wfo.match_by') }}
+          </oxd-text>
+          <div class="wfo-segmented" role="group">
+            <oxd-button
+              v-for="option in matchByOptions"
+              :key="option.id"
+              type="button"
+              :display-type="form.matchBy === option.id ? 'secondary' : 'ghost'"
+              :label="option.label"
+              @click="setMatchBy(option.id)"
+            />
+          </div>
         </div>
       </oxd-form-row>
       <oxd-form-row v-if="form.matchBy === 'NAMED'" class="wfo-rule-named">
