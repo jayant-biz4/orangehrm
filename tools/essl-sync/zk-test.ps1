@@ -6,11 +6,13 @@
   Usage (eTimeTrackLite's auto-download closed first: the device takes one connection at a time):
     powershell -NoProfile -ExecutionPolicy Bypass -File .\zk-test.ps1 -Ip 192.168.1.202
     powershell -NoProfile -ExecutionPolicy Bypass -File .\zk-test.ps1 -Ip 192.168.1.202 -Days 3 -Show 30
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\zk-test.ps1 -Ip 192.168.1.201 -Protocol udp
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Ip,
     [int]$Port = 4370,
     [uint32]$CommKey = 0,
+    [ValidateSet('tcp', 'udp')][string]$Protocol = 'tcp',
     [int]$Days = 2,
     [int]$Show = 20
 )
@@ -21,7 +23,8 @@ $ZkCmd = @{
     PrepareData = 1500; Data = 1501; FreeData = 1502; PrepareBuffer = 1503; ReadBuffer = 1504
     GetFreeSizes = 50; AttLogRrq = 13
 }
-$ZkMaxChunk = 0xFFC0
+# Largest buffer read asked for at once: over TCP and over UDP (pyzk's sizes)
+$ZkMaxChunk = @{ tcp = 0xFFC0; udp = 16KB }
 
 function Get-ZkChecksum([byte[]]$packet) {
     $sum = 0
@@ -61,6 +64,11 @@ function Send-ZkPacket($session, [int]$command, [byte[]]$data) {
     [BitConverter]::GetBytes([uint16](Get-ZkChecksum $body)).CopyTo($body, 2)
     $session.Reply = ($session.Reply + 1) % 65535
     [BitConverter]::GetBytes([uint16]$session.Reply).CopyTo($body, 6)
+    if ($session.Udp) {
+        # UDP: one datagram per packet, without the TCP header
+        [void]$session.Udp.Send($body, $body.Length)
+        return
+    }
     $packet = New-Object byte[] (8 + $body.Length)
     ([byte[]](0x50, 0x50, 0x82, 0x7D)).CopyTo($packet, 0)
     [BitConverter]::GetBytes([uint32]$body.Length).CopyTo($packet, 4)
@@ -69,6 +77,18 @@ function Send-ZkPacket($session, [int]$command, [byte[]]$data) {
 }
 
 function Receive-ZkPacket($session) {
+    if ($session.Udp) {
+        $remote = New-Object System.Net.IPEndPoint ([System.Net.IPAddress]::Any, 0)
+        try {
+            $body = $session.Udp.Receive([ref]$remote)
+        } catch {
+            throw 'no answer from the device (UDP)'
+        }
+        if ($body.Length -lt 8) {
+            throw "unexpected reply length $($body.Length)"
+        }
+        return ConvertFrom-ZkBody $body
+    }
     $header = Read-ZkExact $session.Stream 8
     if ($header[0] -ne 0x50 -or $header[1] -ne 0x50 -or $header[2] -ne 0x82 -or $header[3] -ne 0x7D) {
         throw 'unexpected reply (not a ZK TCP packet)'
@@ -77,7 +97,10 @@ function Receive-ZkPacket($session) {
     if ($length -lt 8 -or $length -gt 16MB) {
         throw "unexpected reply length $length"
     }
-    $body = Read-ZkExact $session.Stream ([int]$length)
+    return ConvertFrom-ZkBody (Read-ZkExact $session.Stream ([int]$length))
+}
+
+function ConvertFrom-ZkBody([byte[]]$body) {
     $data = New-Object byte[] ($body.Length - 8)
     [Array]::Copy($body, 8, $data, 0, $data.Length)
     return [pscustomobject]@{
@@ -150,16 +173,28 @@ function ConvertFrom-ZkTime([uint32]$t) {
 function Read-ZkAttendance($device) {
     $port = 4370
     if ($device.port) { $port = [int]$device.port }
-    $client = New-Object System.Net.Sockets.TcpClient
-    $connect = $client.BeginConnect($device.ip, $port, $null, $null)
-    if (-not $connect.AsyncWaitHandle.WaitOne(10000)) {
-        $client.Close()
-        throw "no answer from $($device.ip):$port (is eTimeTrackLite connected to it right now?)"
+    # Older devices answer only over UDP: "protocol": "udp" on the device entry
+    $protocol = 'tcp'
+    if ($device.protocol) { $protocol = ([string]$device.protocol).ToLowerInvariant() }
+    if ($protocol -eq 'udp') {
+        $client = New-Object System.Net.Sockets.UdpClient
+        $client.Client.ReceiveTimeout = 10000
+        $client.Connect($device.ip, $port)
+        $session = [pscustomobject]@{ Udp = $client; Stream = $null; Id = 0; Reply = 65534 }
+    } elseif ($protocol -eq 'tcp') {
+        $client = New-Object System.Net.Sockets.TcpClient
+        $connect = $client.BeginConnect($device.ip, $port, $null, $null)
+        if (-not $connect.AsyncWaitHandle.WaitOne(10000)) {
+            $client.Close()
+            throw "no answer from $($device.ip):$port over TCP (if the device answers only UDP, set protocol udp)"
+        }
+        $client.EndConnect($connect)
+        $client.ReceiveTimeout = 60000
+        $client.SendTimeout = 60000
+        $session = [pscustomobject]@{ Udp = $null; Stream = $client.GetStream(); Id = 0; Reply = 65534 }
+    } else {
+        throw "unknown protocol '$protocol' (tcp or udp)"
     }
-    $client.EndConnect($connect)
-    $client.ReceiveTimeout = 60000
-    $client.SendTimeout = 60000
-    $session = [pscustomobject]@{ Stream = $client.GetStream(); Id = 0; Reply = 65534 }
     try {
         $reply = Invoke-ZkCommand $session $ZkCmd.Connect $null
         $session.Id = $reply.Session
@@ -195,8 +230,9 @@ function Read-ZkAttendance($device) {
         } elseif ($reply.Command -eq $ZkCmd.AckOk) {
             $total = [BitConverter]::ToUInt32($reply.Data, 1)
             $all = New-Object System.IO.MemoryStream
-            for ($start = 0; $start -lt $total; $start += $ZkMaxChunk) {
-                $chunk = [Math]::Min($ZkMaxChunk, $total - $start)
+            $maxChunk = $ZkMaxChunk[$protocol]
+            for ($start = 0; $start -lt $total; $start += $maxChunk) {
+                $chunk = [Math]::Min($maxChunk, $total - $start)
                 $range = New-Object byte[] 8
                 [BitConverter]::GetBytes([int32]$start).CopyTo($range, 0)
                 [BitConverter]::GetBytes([int32]$chunk).CopyTo($range, 4)
@@ -246,10 +282,10 @@ function Invoke-ZkCommand($session, [int]$command, [byte[]]$data) {
     return $reply
 }
 
-Write-Host "Reading $Ip`:$Port ..."
+Write-Host "Reading $Ip`:$Port over $Protocol ..."
 $started = Get-Date
 try {
-    $punches = Read-ZkAttendance ([pscustomobject]@{ ip = $Ip; port = $Port; commKey = $CommKey })
+    $punches = Read-ZkAttendance ([pscustomobject]@{ ip = $Ip; port = $Port; commKey = $CommKey; protocol = $Protocol })
 } catch {
     Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red
     exit 1

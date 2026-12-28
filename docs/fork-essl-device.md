@@ -291,16 +291,17 @@ A location's `zk` list (`name`, `ip`, `port` 4370, `days` 7) reads each eSSL/ZKT
 over TCP itself, so punches no longer wait for eTimeTrackLite's downloads. Only read commands are sent:
 connect, read sizes, read the attendance log (prepare / read / free buffer), exit; nothing that writes,
 clears the log or changes settings. The device asks for its Comm Key even when it is 0: set `commKey` on the
-device entry when it is not 0. Device user numbers are mapped to employee codes
+device entry when it is not 0. Older devices answer only over UDP (TCP 4370 closed): set `"protocol": "udp"` on
+the device entry. Device user numbers are mapped to employee codes
 with the location's eTimeTrackLite Employees table, as before. Each run re-sends the last `days` days.
 `"readPunches": false` under `etimetracklite` stops reading punches from the `.mdb` (its Employees table is
 still used) once the direct read is trusted.
 
 Confirmed on 24 Dec on Pune's 192.168.1.202 (40-byte records, Comm Key 0) and against a simulated device
 (40- and 16-byte records, whole and chunked reads, with and without a Comm Key). 192.168.1.201 was off the
-network at the time.
+network at the time; on 28 Dec it was back and read over UDP only (TCP 4370 closed, Comm Key not asked).
 
-`tools/essl-sync/zk-test.ps1 -Ip <device ip> [-CommKey n] [-Days 2] [-Show 20]` tries one device on its own:
+`tools/essl-sync/zk-test.ps1 -Ip <device ip> [-Protocol udp] [-CommKey n] [-Days 2] [-Show 20]` tries one device on its own:
 it reads the log, prints the count and the latest punches, and sends nothing to OrangeHRM.
 
 ### Semac door controllers (Indore)
