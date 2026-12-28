@@ -57,6 +57,7 @@ use OrangeHRM\Wfo\Api\WfoMyExceptionAttachmentAPI;
 use OrangeHRM\Wfo\Api\WfoPolicyAPI;
 use OrangeHRM\Wfo\Api\WfoRoleRuleAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleAPI;
+use OrangeHRM\Wfo\Api\WfoClientPostingUploadAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleBulkAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI;
 
@@ -271,5 +272,14 @@ class WfoApiPermissionTest extends KernelTestCase
         $this->assertSame($none, $this->getCrud(5, WfoScheduleBulkAPI::class));
         $this->assertSame($none, $this->getCrud(7, WfoScheduleEmployeeAPI::class));
         $this->assertSame($none, $this->getCrud(7, WfoScheduleBulkAPI::class));
+    }
+
+    public function testClientPostingUploadsAreForWfoHrOnly(): void
+    {
+        $this->assertSame([false, true, true, false], $this->getCrud(1, WfoClientPostingUploadAPI::class));
+        $none = [false, false, false, false];
+        // Admin (5) and a plain employee (7)
+        $this->assertSame($none, $this->getCrud(5, WfoClientPostingUploadAPI::class));
+        $this->assertSame($none, $this->getCrud(7, WfoClientPostingUploadAPI::class));
     }
 }

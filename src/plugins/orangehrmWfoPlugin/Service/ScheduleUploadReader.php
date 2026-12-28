@@ -74,12 +74,22 @@ class ScheduleUploadReader
      */
     public function read(string $fileName, string $content): array
     {
+        return $this->toRows($this->readLines($fileName, $content));
+    }
+
+    /**
+     * The file's lines as cell texts, the header line first (also used by the client postings upload)
+     * @return array<int, array<int, string|null>>
+     * @throws InvalidParamException
+     */
+    public function readLines(string $fileName, string $content): array
+    {
         $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
         if ($extension === self::EXTENSION_XLSX) {
-            return $this->readXlsx($content);
+            return $this->readXlsxLines($content);
         }
         if ($extension === self::EXTENSION_CSV) {
-            return $this->readCsv($content);
+            return $this->readCsvLines($content);
         }
         throw $this->invalidFile('Upload a .xlsx or .csv file');
     }
@@ -90,6 +100,15 @@ class ScheduleUploadReader
      * @throws InvalidParamException
      */
     public function readXlsx(string $content): array
+    {
+        return $this->toRows($this->readXlsxLines($content));
+    }
+
+    /**
+     * @return array<int, array<int, string>>
+     * @throws InvalidParamException
+     */
+    private function readXlsxLines(string $content): array
     {
         WfoLibraries::load();
         $path = tempnam(sys_get_temp_dir(), 'wfo-upload-');
@@ -126,7 +145,7 @@ class ScheduleUploadReader
                 }
                 $lines[] = $cells;
             }
-            return $this->toRows($lines);
+            return $lines;
         } finally {
             @unlink($path);
         }
@@ -183,6 +202,14 @@ class ScheduleUploadReader
      */
     public function readCsv(string $content): array
     {
+        return $this->toRows($this->readCsvLines($content));
+    }
+
+    /**
+     * @return array<int, array<int, string|null>>
+     */
+    private function readCsvLines(string $content): array
+    {
         if (str_starts_with($content, "\xEF\xBB\xBF")) {
             $content = substr($content, 3);
         } elseif (preg_match('//u', $content) !== 1) {
@@ -200,7 +227,7 @@ class ScheduleUploadReader
             }
         }
         fclose($handle);
-        return $this->toRows($lines);
+        return $lines;
     }
 
     /**
