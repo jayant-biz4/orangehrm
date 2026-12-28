@@ -101,6 +101,27 @@ class AssignmentRuleService
     }
 
     /**
+     * How many current employees no rule matches, so the default policy ("Everyone else") decides for them;
+     * null while no default is set
+     */
+    public function getDefaultMatchCount(): ?int
+    {
+        if (!$this->getPolicyService()->getDefaultPolicy()['set']) {
+            return null;
+        }
+        $dao = $this->getWfoAssignmentRuleDao();
+        $rules = $dao->getRules();
+        $subunits = $dao->getSubunitBounds();
+        $count = 0;
+        foreach ($dao->getEmployeeFacts() as $facts) {
+            if ($this->getAssignmentRuleMatcher()->match($rules, $facts, $subunits) === null) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
      * How many current employees each rule decides: an employee counts only for the first rule that matches
      * @return array<int, int> by rule id, in rule order
      */

@@ -1161,3 +1161,6 @@ langStrings:
   -
     value: 'You can apply the rules later from Bulk Assignments > Apply rules.'
     unitId: apply_rules_later
+  -
+    value: 'Choose a location and a Monday to download the template'
+    unitId: template_needs_scope

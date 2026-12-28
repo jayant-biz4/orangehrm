@@ -30,6 +30,7 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRule;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
+use OrangeHRM\Wfo\Traits\Service\AssignmentRuleServiceTrait;
 use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
 
 /**
@@ -38,6 +39,7 @@ use OrangeHRM\Wfo\Traits\Service\PolicyServiceTrait;
  */
 class WfoDefaultPolicyAPI extends Endpoint implements ResourceEndpoint
 {
+    use AssignmentRuleServiceTrait;
     use PolicyServiceTrait;
 
     public const PARAMETER_POLICY_ID = 'policyId';
@@ -64,6 +66,12 @@ class WfoDefaultPolicyAPI extends Endpoint implements ResourceEndpoint
      *                     nullable=true,
      *                     @OA\Property(property="id", type="integer"),
      *                     @OA\Property(property="name", type="string")
+     *                 ),
+     *                 @OA\Property(
+     *                     property="matches",
+     *                     type="integer",
+     *                     nullable=true,
+     *                     description="Current employees no rule matches; null while nothing is set"
      *                 )
      *             )
      *         )
@@ -134,6 +142,7 @@ class WfoDefaultPolicyAPI extends Endpoint implements ResourceEndpoint
             'set' => $default['set'],
             'exempt' => $default['set'] && $policy === null,
             'policy' => $policy === null ? null : ['id' => $policy->getId(), 'name' => $policy->getName()],
+            'matches' => $this->getAssignmentRuleService()->getDefaultMatchCount(),
         ];
     }
 

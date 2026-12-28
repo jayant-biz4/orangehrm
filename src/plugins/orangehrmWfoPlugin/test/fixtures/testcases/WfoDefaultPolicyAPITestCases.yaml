@@ -6,7 +6,7 @@ GetOne:
     attributes: {"id": 0}
     query: [ ]
     body: [ ]
-    data: {"set": false, "exempt": false, "policy": null}
+    data: {"set": false, "exempt": false, "policy": null, "matches": null}
     meta: [ ]
 
 Update:
@@ -19,7 +19,7 @@ Update:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
     body: {"policyId": 1}
-    data: {"set": true, "exempt": false, "policy": {"id": 1, "name": "Standard"}}
+    data: {"set": true, "exempt": false, "policy": {"id": 1, "name": "Standard"}, "matches": 6}
     meta: [ ]
 
   'Set Exempt':
@@ -31,7 +31,7 @@ Update:
       datetime: '2026-12-12 10:00:00'
       timezone: 'UTC'
     body: {"policyId": null, "exempt": true}
-    data: {"set": true, "exempt": true, "policy": null}
+    data: {"set": true, "exempt": true, "policy": null, "matches": 6}
     meta: [ ]
 
   'Inactive policy is invalid':

@@ -207,6 +207,8 @@ describe('orangehrmWfoPlugin/components/UploadsTab.vue', () => {
     const wrapper = await mountTab();
     const link = () => wrapper.find('.wfo-template-link');
     expect(link().attributes('disabled')).toBeDefined();
+    // Says why it is disabled
+    expect(wrapper.find('.wfo-template-hint').exists()).toBe(true);
     await wrapper.setData({
       form: {
         location: null,
@@ -218,6 +220,7 @@ describe('orangehrmWfoPlugin/components/UploadsTab.vue', () => {
     expect(link().attributes('disabled')).toBeDefined();
     await fillScope(wrapper);
     expect(link().attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('.wfo-template-hint').exists()).toBe(false);
     expect(link().text()).toContain('Download template for Pune · Engineering');
     await link().trigger('click');
     expect(window.open).toHaveBeenCalledWith(

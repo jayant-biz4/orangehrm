@@ -321,9 +321,19 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue everyone else', (
     });
     expect(mockGetAll).toHaveBeenCalledWith('/api/v2/wfo/default-policy');
     expect(vm.defaultLabel).toBe('Managers');
+    expect(vm.defaultMatches).toBeNull();
 
     const {vm: notSet} = await mountList();
     expect(notSet.defaultLabel).toBe('wfo.none');
+    expect(notSet.defaultMatches).toBeNull();
+
+    const {vm: counted} = await mountList({
+      set: true,
+      exempt: true,
+      policy: null,
+      matches: 34,
+    });
+    expect(counted.defaultMatches).toBe(34);
   });
 
   it('offers Exempt and the active policies for everyone else', async () => {
