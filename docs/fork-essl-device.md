@@ -297,7 +297,8 @@ with the location's eTimeTrackLite Employees table, as before. Each run re-sends
 `"readPunches": false` under `etimetracklite` stops reading punches from the `.mdb` (its Employees table is
 still used) once the direct read is trusted.
 
-Confirmed on 24 Dec on Pune's 192.168.1.202 (40-byte records, Comm Key 0) and against a simulated device
+Confirmed on 24 Dec on Pune's 192.168.1.202 (40-byte records, Comm Key 0; an access-control device, not read in
+production) and against a simulated device
 (40- and 16-byte records, whole and chunked reads, with and without a Comm Key). 192.168.1.201 was off the
 network at the time; on 28 Dec it was back and read over UDP only (TCP 4370 closed, Comm Key not asked).
 
