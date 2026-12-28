@@ -11,7 +11,8 @@
       "etimetracklite": {
         "dbPath": "C:\\Program Files (x86)\\eSSL\\eTimeTrackLite\\eTimeTrackLite1.mdb",
         "overlapHours": 24,
-        "readPunches": true
+        "readPunches": true,
+        "ignoreDeviceIds": [15]
       },
       "zk": [
         {

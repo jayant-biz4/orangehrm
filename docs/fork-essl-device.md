@@ -294,6 +294,8 @@ clears the log or changes settings. The device asks for its Comm Key even when i
 device entry when it is not 0. Older devices answer only over UDP (TCP 4370 closed): set `"protocol": "udp"` on
 the device entry. Device user numbers are mapped to employee codes
 with the location's eTimeTrackLite Employees table, as before. Each run re-sends the last `days` days.
+`"ignoreDeviceIds": [15]` under `etimetracklite` leaves out punches eTimeTrackLite downloaded from those devices
+(ids from its Devices table, listed by `-Inspect`; Pune's 15 is the access-control device 192.168.1.202).
 `"readPunches": false` under `etimetracklite` stops reading punches from the `.mdb` (its Employees table is
 still used) once the direct read is trusted.
 

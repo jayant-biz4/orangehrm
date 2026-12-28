@@ -156,7 +156,7 @@ function Resolve-Secret($section, [string]$field) {
 # config.json, location by location:
 #   { "orangehrm": { "baseUrl", "clientId", "clientSecretSecret", "timezone" },
 #     "locations": [ { "name": "Pune", "timezone" (optional),
-#                      "etimetracklite": { "dbPath", "overlapHours" },
+#                      "etimetracklite": { "dbPath", "overlapHours", "readPunches", "ignoreDeviceIds" },
 #                      "semac": [ { "name", "url", "user", "passwordSecret", "ignoreUserIds" } ] } ] }
 # The older flat file (baseUrl, clientId, clientSecret, dbPath, timezone, overlapHours) still works: it is read as
 # one location, "Pune", with an eTimeTrackLite database.
@@ -309,11 +309,18 @@ function Get-EmployeeCodeMap($connection) {
     return ,$map
 }
 
-function Read-Punches($connection, [datetime]$from, [datetime]$to, $codeMap) {
+# $ignoreDeviceIds: eTimeTrackLite device ids (its Devices table, shown by -Inspect) whose punches are left out,
+# e.g. an access-control device
+function Read-Punches($connection, [datetime]$from, [datetime]$to, $codeMap, $ignoreDeviceIds) {
     $punches = New-Object System.Collections.Generic.List[object]
+    $deviceFilter = ''
+    $ids = @($ignoreDeviceIds | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
+    if ($ids.Count -gt 0) {
+        $deviceFilter = ' AND [DeviceId] NOT IN ({0})' -f ($ids -join ',')
+    }
     foreach ($table in (Get-LogTables $connection $from $to)) {
         $command = $connection.CreateCommand()
-        $command.CommandText = "SELECT [UserId], [LogDate] FROM [$table] WHERE [DownloadDate] >= ? AND [DownloadDate] < ?"
+        $command.CommandText = "SELECT [UserId], [LogDate] FROM [$table] WHERE [DownloadDate] >= ? AND [DownloadDate] < ?$deviceFilter"
         $fromParam = $command.Parameters.Add('@from', [System.Data.OleDb.OleDbType]::Date)
         $fromParam.Value = $from
         $toParam = $command.Parameters.Add('@to', [System.Data.OleDb.OleDbType]::Date)
@@ -371,6 +378,9 @@ function Show-Inspection($connection) {
         }
     } else {
         'No DeviceLogs table, nor DeviceLogs_<month>_<year> for this or last month'
+    }
+    if ($tables -contains 'Devices') {
+        Show-Sample $connection 'Devices' '[DeviceId]'
     }
     if ($tables -contains 'Employees') {
         Show-Sample $connection 'Employees' '[EmployeeId] DESC'
@@ -883,7 +893,7 @@ function Sync-Etimetracklite($loc) {
     }
     $connection = Open-Database $source.dbPath
     try {
-        $punches = Read-Punches $connection $from $runStart (Get-EmployeeCodeMap $connection)
+        $punches = Read-Punches $connection $from $runStart (Get-EmployeeCodeMap $connection) $source.ignoreDeviceIds
     } finally {
         $connection.Close()
     }
