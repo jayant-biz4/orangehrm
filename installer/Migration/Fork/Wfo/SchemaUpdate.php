@@ -963,10 +963,6 @@ class SchemaUpdate
             ->executeStatement();
     }
 
-    /**
-     * Checked per entry, so data groups, screens and role permissions added to the yaml files later are
-     * inserted on the next run. Each entry is inserted in its own transaction.
-     */
     private function revokeGrants(): void
     {
         foreach (self::REVOKED_GRANTS as $dataGroup => $roles) {
@@ -983,6 +979,10 @@ class SchemaUpdate
         }
     }
 
+    /**
+     * Checked per entry, so data groups, screens and role permissions added to the yaml files later are
+     * inserted on the next run. Each entry is inserted in its own transaction.
+     */
     private function seedPermissions(): void
     {
         foreach (Yaml::parseFile(__DIR__ . '/permission/api.yaml') as $name => $definition) {

@@ -27,7 +27,7 @@ use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
 
 /**
- * Fork patch (WFO): the detail page of one schedule upload (HR only, same screen rights as Schedules)
+ * Fork patch (WFO): the detail page of one schedule upload (WFO HR and WFO Planner, by the scheduleUpload screen)
  */
 class ScheduleUploadController extends AbstractVueController
 {
