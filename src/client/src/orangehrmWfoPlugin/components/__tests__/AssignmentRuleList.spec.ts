@@ -167,6 +167,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
         location: 'wfo.any',
         policy: 'Standard',
         matches: 9,
+        named: null,
       },
       {
         id: 12,
@@ -176,6 +177,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
         location: 'Pune',
         policy: 'wfo.exempt',
         matches: 0,
+        named: null,
       },
       {
         id: 13,
@@ -185,6 +187,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
         location: 'wfo.any',
         policy: 'Standard',
         matches: 0,
+        named: null,
       },
     ]);
   });
@@ -359,5 +362,29 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue everyone else', (
       data: {policyId: null, exempt: false},
     });
     expect(vm.defaultLabel).toBe('wfo.none');
+  });
+
+  it('describes a named rule by its employees, five at most', async () => {
+    const {vm} = await mountList();
+    const employees = (count: number) =>
+      Array.from({length: count}, (_, i) => ({
+        empNumber: i + 1,
+        name: `E${i + 1}`,
+        isPastEmployee: i === 1,
+      }));
+    expect(
+      vm.describeNamed(
+        rule(20, 1, {empNumbers: [1, 2], employees: employees(2)}),
+      ),
+    ).toBe('E1, E2 general.past_employee');
+    expect(
+      vm.describeNamed(
+        rule(21, 1, {
+          empNumbers: [1, 2, 3, 4, 5, 6, 7],
+          employees: employees(7),
+        }),
+      ),
+    ).toBe('wfo.named_more');
+    expect(vm.describeNamed(rule(22, 1, {empNumbers: null}))).toBeNull();
   });
 });

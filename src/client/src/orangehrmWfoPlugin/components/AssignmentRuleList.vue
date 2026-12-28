@@ -70,9 +70,14 @@
                 ></i>
                 {{ row.number }}
               </td>
-              <td>{{ row.subunit }}</td>
-              <td>{{ row.jobTitles }}</td>
-              <td>{{ row.location }}</td>
+              <td v-if="row.named" colspan="3" class="wfo-rule-named-cell">
+                <b>{{ $t('wfo.match_named') }}:</b> {{ row.named }}
+              </td>
+              <template v-else>
+                <td>{{ row.subunit }}</td>
+                <td>{{ row.jobTitles }}</td>
+                <td>{{ row.location }}</td>
+              </template>
               <td>
                 <span class="wfo-chip">{{ row.policy }}</span>
               </td>
@@ -251,6 +256,7 @@ export default {
         location: this.describeList(rule.locationIds, this.names.locations),
         policy: rule.policy ? rule.policy.name : this.$t('wfo.exempt'),
         matches: rule.matches,
+        named: this.describeNamed(rule),
       }));
     },
   },
@@ -344,6 +350,20 @@ export default {
     describeList(ids, names) {
       if (!ids.length) return this.$t('wfo.any');
       return ids.map((id) => names[id] ?? `#${id}`).join(', ');
+    },
+    // A named rule's employees, five at most then "+N more"; null for an organisation rule
+    describeNamed(rule) {
+      if (!rule.empNumbers) return null;
+      const names = (rule.employees ?? []).map((employee) =>
+        employee.isPastEmployee
+          ? `${employee.name} ${this.$t('general.past_employee')}`
+          : employee.name,
+      );
+      if (names.length <= 5) return names.join(', ');
+      return this.$t('wfo.named_more', {
+        names: names.slice(0, 5).join(', '),
+        count: names.length - 5,
+      });
     },
     describeSubunits(rule) {
       const subunits = this.describeList(rule.subunitIds, this.names.subunits);

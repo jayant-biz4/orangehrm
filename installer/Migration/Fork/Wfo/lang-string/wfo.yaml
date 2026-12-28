@@ -1116,3 +1116,21 @@ langStrings:
   -
     value: 'All sub-units'
     unitId: all_subunits
+  -
+    value: 'Match by'
+    unitId: match_by
+  -
+    value: 'Organisation criteria'
+    unitId: match_organisation
+  -
+    value: 'Named employees'
+    unitId: match_named
+  -
+    value: 'Only these employees match this rule, wherever they work. You can not name yourself.'
+    unitId: named_rule_hint
+  -
+    value: '{names} +{count} more'
+    unitId: named_more
+  -
+    value: 'Choose current employees only, and not yourself'
+    unitId: choose_named_employees
