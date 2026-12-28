@@ -20,6 +20,8 @@ import ClientPostingUpload from '../ClientPostingUpload.vue';
 
 const mockCreate = jest.fn();
 const mockRequest = jest.fn();
+const mockSuccess = jest.fn();
+const mockWarn = jest.fn();
 
 jest.mock('@ohrm/oxd', () => ({
   OxdDialog: {template: '<div><slot /></div>'},
@@ -113,7 +115,7 @@ const mountUpload = async () => {
       mocks: {
         $t: (key: string, params?: object) =>
           params ? `${key} ${JSON.stringify(params)}` : key,
-        $toast: {saveSuccess: jest.fn()},
+        $toast: {saveSuccess: mockSuccess, warn: mockWarn},
       },
       stubs: {'oxd-dialog': false},
     },
@@ -230,5 +232,44 @@ describe('orangehrmWfoPlugin/components/ClientPostingUpload.vue', () => {
     await flushPromises();
     expect(vm.result.uploadId).toBe(CHECK.uploadId);
     expect(vm.canSave).toBe(true);
+    // Not a success: a warning, and the rows saved stay listed
+    expect(mockSuccess).not.toHaveBeenCalled();
+    expect(mockWarn).toHaveBeenCalled();
+    expect(vm.rows).toHaveLength(3);
+  });
+
+  it('does not report success when nothing was saved', async () => {
+    mockCreate.mockResolvedValue({data: {data: CHECK}});
+    mockRequest.mockResolvedValue({
+      data: {
+        data: {
+          counts: {total: 3, saved: 0, failed: 3},
+          rows: CHECK.rows.map((row) => ({...row, saved: false})),
+          retry: false,
+        },
+      },
+    });
+    const {wrapper, vm} = await mountUpload();
+    vm.file = FILE;
+    vm.onCheck();
+    await flushPromises();
+    vm.onSave();
+    await flushPromises();
+    expect(mockSuccess).not.toHaveBeenCalled();
+    expect(mockWarn).toHaveBeenCalled();
+    expect(wrapper.emitted('saved')).toBeFalsy();
+  });
+
+  it('an expired upload asks for the file to be checked again', async () => {
+    mockCreate.mockResolvedValue({data: {data: CHECK}});
+    mockRequest.mockRejectedValue({response: {status: 404}});
+    const {vm} = await mountUpload();
+    vm.file = FILE;
+    vm.onCheck();
+    await flushPromises();
+    vm.onSave();
+    await flushPromises();
+    expect(vm.result).toBeNull();
+    expect(mockWarn).toHaveBeenCalled();
   });
 });

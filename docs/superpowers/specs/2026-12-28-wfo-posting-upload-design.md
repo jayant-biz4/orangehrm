@@ -15,8 +15,9 @@ feature to download templates").
 `Note` (optional), `Name` (read and ignored). Any other column is refused. Dates: an Excel date cell, `yyyy-mm-dd`,
 `dd-mm-yyyy` or `dd/mm/yyyy`.
 
-**Template.** `/wfo/export/client-posting-template.xlsx`: the columns above, text-formatted, one example row, and a
-second sheet "Employees" listing current employees (Employee Id, Name) for lookup.
+**Template.** `/wfo/export/client-posting-template.xlsx`: the columns above, text-formatted, date formats noted on the
+header cells (no example row: one left in would be uploaded), and a second sheet "Employees" listing current
+employees (Employee Id, Name, Sub-unit, Job title) for lookup.
 
 **Row checks** (same rules as adding one posting): unknown or terminated employee; the uploader's own record; client
 missing or over 100 characters; missing or invalid dates; To before From; two rows of one employee that overlap; note
@@ -32,7 +33,7 @@ The check lists, per row, what each overlapped posting becomes.
 
 **Flow.** `POST /api/v2/wfo/client-posting-uploads` (multipart `file`) checks and keeps the parsed rows in the cache
 for an hour, for the uploader only, returning `{uploadId, counts {total, valid, warnings, errors}, rows[]}`.
-`PUT /api/v2/wfo/client-posting-uploads/{uploadId}` `{saveValidRows: bool}` re-checks against current data, saves every
+`PUT /api/v2/wfo/client-posting-uploads` `{uploadId, saveValidRows: bool}` re-checks against current data, saves every
 valid row (with its overwrites) per employee under the employee lock in a transaction, and returns the counts and any
 row that failed on save. With errors present, `saveValidRows: true` is required (422 otherwise). Each change is audited
 as usual (history `source: upload`); affected employees are evaluated once at the end.

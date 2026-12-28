@@ -174,6 +174,10 @@ class PostingUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame('ERROR', $rows[2]['status']);
         $this->assertSame('ERROR', $rows[3]['status']);
         $this->assertStringContainsString('more than one', implode(' ', $rows[3]['errors']));
+
+        // Characters the table can't store (emoji) are a row error, not a failed save
+        $rows = $this->byLine($this->check("E003,,Acme \u{1F600},2027-01-04,2027-01-31,\n"));
+        $this->assertSame('ERROR', $rows[2]['status']);
     }
 
     /**
@@ -208,5 +212,24 @@ class PostingUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame(2, $calls);
         $this->assertSame(['OK', 'ERROR', 'ERROR'], array_column($saved['rows'], 'status'));
         $this->assertTrue($saved['retry']);
+    }
+
+    /**
+     * Review: any unexpected error stops the run (the in-memory state may not match the database any more)
+     */
+    public function testAnyUnexpectedErrorStopsTheRun(): void
+    {
+        $result = $this->check("E003,,Acme,2027-01-04,2027-01-31,\nE004,,Acme,2027-01-04,2027-01-31,\n");
+        $postings = $this->getMockBuilder(\OrangeHRM\Wfo\Service\ClientPostingService::class)
+            ->onlyMethods(['saveUploadedPosting'])
+            ->getMock();
+        $postings->method('saveUploadedPosting')->willThrowException(new \LogicException('Unexpected'));
+        $service = $this->getMockBuilder(PostingUploadService::class)
+            ->onlyMethods(['getClientPostingService'])
+            ->getMock();
+        $service->method('getClientPostingService')->willReturn($postings);
+        $saved = $service->save($result['uploadId'], true);
+        $this->assertTrue($saved['retry']);
+        $this->assertSame(PostingUploadService::NOT_ATTEMPTED_MESSAGE, $saved['rows'][1]['errors'][0]);
     }
 }

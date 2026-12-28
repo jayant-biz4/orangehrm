@@ -168,8 +168,12 @@ class PostingUploadService
             } catch (Throwable $e) {
                 $this->getLogger()->error('WFO posting upload: ' . $e->getMessage());
                 $this->failRow($row, self::SAVE_FAILED_MESSAGE);
-                // A failed flush closes the EntityManager: no later row can be saved in this request
-                $stopped = !$this->isEntityManagerOpen();
+                // A failed flush closes the EntityManager, and after any unexpected error the entities in memory
+                // may not match the database: stop, and let the rest be saved again
+                $stopped = true;
+                if ($this->isEntityManagerOpen()) {
+                    $this->getEntityManager()->clear();
+                }
             }
         }
         unset($row);
@@ -341,6 +345,10 @@ class PostingUploadService
             $note = $row[PostingUploadReader::COLUMN_NOTE];
             if (mb_strlen($note) > ClientPostingService::NOTE_MAX_LENGTH) {
                 $errors[] = 'The note can have at most 255 characters';
+            }
+            // The postings table can't store characters outside the Basic Multilingual Plane (emoji)
+            if (preg_match('/[\x{10000}-\x{10FFFF}]/u', $client . $note) === 1) {
+                $errors[] = 'Client and Note can not contain emoji';
             }
             $checked[] = [
                 'line' => $line,

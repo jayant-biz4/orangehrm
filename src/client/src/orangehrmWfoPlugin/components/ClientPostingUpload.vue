@@ -17,7 +17,6 @@
  */
  -->
 <!-- Fork patch (WFO) -->
-<!-- Fork patch (WFO) -->
 <template>
   <oxd-dialog
     class="orangehrm-dialog-modal wfo-root wfo-posting-upload-dialog"
@@ -70,17 +69,17 @@
           @click="onSave"
         />
       </oxd-form-actions>
-      <oxd-text v-if="result && result.retry" tag="p" class="wfo-warning-text">
+      <oxd-text v-if="result && result.retry" tag="p" class="wfo-error">
         {{ $t('wfo.posting_upload_retry') }}
       </oxd-text>
-      <oxd-text v-if="fileError" tag="p" class="wfo-error-text">
+      <oxd-text v-if="fileError" tag="p" class="wfo-error">
         {{ fileError }}
       </oxd-text>
       <template v-if="result && !fileError">
         <oxd-text tag="p" class="wfo-hint">
           {{ $t('wfo.posting_upload_counts', counts) }}
         </oxd-text>
-        <oxd-text v-if="counts.warnings" tag="p" class="wfo-warning-text">
+        <oxd-text v-if="counts.warnings" tag="p" class="wfo-error">
           {{ $t('wfo.posting_upload_overwrite_warning', counts) }}
         </oxd-text>
         <div class="wfo-rule-table-wrap">
@@ -120,6 +119,7 @@ import {APIService} from '@/core/util/services/api.service';
 import {required} from '@/core/util/validation/rules';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
+import {getErrorStatus} from '@/orangehrmWfoPlugin/util/wfo';
 
 const OVERWRITE_KEYS = {
   DELETE: 'wfo.posting_overwrite_delete',
@@ -144,7 +144,7 @@ export default {
       window.appGlobal.baseUrl,
       '/api/v2/wfo/client-posting-uploads',
     );
-    // 422 is shown here
+    // 422 and 404 (expired) are shown here
     http.setIgnorePath('/wfo/client-posting-uploads');
     const {handleError} = useWfoError();
     const {formatApiDate} = useWfoDate();
@@ -247,17 +247,38 @@ export default {
           data: {uploadId: this.result.uploadId, saveValidRows: true},
         })
         .then(({data}) => {
-          // After a database failure the rows not saved can be saved again
+          const {counts, rows, retry} = data.data;
+          // Rows come back as saved now; earlier rows (from a first try) keep their outcome
+          const byLine = Object.fromEntries(rows.map((row) => [row.line, row]));
           this.result = {
             ...this.result,
-            uploadId: data.data.retry ? this.result.uploadId : null,
-            rows: data.data.rows,
-            retry: data.data.retry,
+            // After a database failure the rows not saved can be saved again
+            uploadId: retry ? this.result.uploadId : null,
+            rows: this.result.rows.map((row) => byLine[row.line] ?? row),
+            retry,
           };
-          this.$toast.saveSuccess();
-          this.$emit('saved', data.data.counts);
+          if (counts.saved > 0) this.$emit('saved', counts);
+          if (retry || counts.failed > 0) {
+            this.$toast.warn({
+              title: this.$t('general.warning'),
+              message: this.$t('wfo.posting_upload_saved_some', counts),
+            });
+          } else {
+            this.$toast.saveSuccess();
+          }
         })
-        .catch((error) => this.handleError(error))
+        .catch((error) => {
+          if (getErrorStatus(error) === 404) {
+            // Expired or already saved: check the file again
+            this.result = null;
+            this.$toast.warn({
+              title: this.$t('general.warning'),
+              message: this.$t('wfo.posting_upload_expired'),
+            });
+            return;
+          }
+          this.handleError(error);
+        })
         .finally(() => {
           this.isLoading = false;
         });

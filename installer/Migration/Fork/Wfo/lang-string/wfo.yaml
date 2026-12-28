@@ -1209,3 +1209,9 @@ langStrings:
   -
     value: 'Saving stopped after an error. The rows not saved can be saved again.'
     unitId: posting_upload_retry
+  -
+    value: '{saved} of {total} rows saved. Check the rows not saved.'
+    unitId: posting_upload_saved_some
+  -
+    value: 'This check has expired or was already saved: check the file again.'
+    unitId: posting_upload_expired
