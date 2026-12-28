@@ -459,11 +459,15 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $rows = $this->templateRows($this->service()->getTemplate(1, 3, new DateTime('2026-12-14')));
 
         $this->assertSame(
-            ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days', 'Weekdays'],
+            ['Employee Id', 'Name', 'Job title', 'Sub-unit', 'Policy', 'Office days needed', 'Current office days',
+                'Day 1', 'Day 2', 'Day 3'],
             $rows[0]
         );
         $this->assertCount(2, $rows);
-        $this->assertEquals(['E007', 'Plain Engineer', 'Engineer', 'Platform', 'Standard', 2, 'Tue,Thu', 'Tue,Thu'], $rows[1]);
+        $this->assertEquals(
+            ['E007', 'Plain Engineer', 'Engineer', 'Platform', 'Standard', 2, 'Tue,Thu', 'Tuesday', 'Thursday', null],
+            $rows[1]
+        );
     }
 
     public function testTemplateListsOnlyEmployeesOnAFixedPolicyOnTheDate(): void
@@ -489,11 +493,11 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
 
         $rows = $this->templateRows($this->service()->getTemplate(1, 4, new DateTime('2026-12-14')));
         $this->assertSame('Mon,Wed', $rows[1][6]);
-        $this->assertSame('Mon,Wed', $rows[1][7]);
+        $this->assertSame(['Monday', 'Wednesday'], [$rows[1][7], $rows[1][8]]);
         // the week before the change: the earlier days
         $rows = $this->templateRows($this->service()->getTemplate(1, 4, new DateTime('2026-12-07')));
         $this->assertSame('Tue,Thu', $rows[1][6]);
-        $this->assertSame('Tue,Thu', $rows[1][7]);
+        $this->assertSame(['Tuesday', 'Thursday'], [$rows[1][7], $rows[1][8]]);
         // after a later row starts, uploading the untouched template changes nothing
         $content = $this->service()->getTemplate(1, 4, new DateTime('2026-12-14'));
         $service = $this->service();
@@ -603,8 +607,15 @@ class ScheduleUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame('', $sheet->getProtection()->getPassword());
         $this->assertNotSame('unprotected', $sheet->getStyle('A2')->getProtection()->getLocked());
         $this->assertNotSame('unprotected', $sheet->getStyle('G3')->getProtection()->getLocked());
-        $this->assertSame('unprotected', $sheet->getStyle('H2')->getProtection()->getLocked());
-        $this->assertSame('unprotected', $sheet->getStyle('H3')->getProtection()->getLocked());
+        // E007 needs 2 days: Day 1 and Day 2 open, Day 3 locked
+        $row = $sheet->getCell('A2')->getValue() === 'E007' ? 2 : 3;
+        $this->assertSame('unprotected', $sheet->getStyle("H$row")->getProtection()->getLocked());
+        $this->assertSame('unprotected', $sheet->getStyle("I$row")->getProtection()->getLocked());
+        $this->assertNotSame('unprotected', $sheet->getStyle("J$row")->getProtection()->getLocked());
+        // Each open day cell is a weekday dropdown
+        $validation = $sheet->getCell("H$row")->getDataValidation();
+        $this->assertSame('list', $validation->getType());
+        $this->assertStringContainsString('Monday', $validation->getFormula1());
     }
 
     public function testTemplateRefusesUnknownScopeAndNonMonday(): void

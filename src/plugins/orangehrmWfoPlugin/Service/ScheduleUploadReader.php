@@ -50,6 +50,9 @@ class ScheduleUploadReader
     public const INFORMATIONAL_HEADERS = [
         'Name', 'Location', 'Sub-unit', 'Job title', 'Policy', 'Office days needed', 'Current office days',
     ];
+    /** The template's per-day dropdown columns: 'Day 1' ... 'Day 7', instead of Weekdays */
+    public const DAY_HEADER_PREFIX = 'Day ';
+    public const MAX_DAY_COLUMNS = 7;
     public const MAX_ROWS = 2000;
     // Zip-bomb guard: the unpacked size of the sheets and shared strings
     public const MAX_XLSX_UNPACKED_BYTES = 20 * 1024 * 1024;
@@ -244,9 +247,14 @@ class ScheduleUploadReader
         $headers = array_change_key_case(self::HEADERS);
         $informational = array_map('strtolower', self::INFORMATIONAL_HEADERS);
         $columns = [];
+        $dayColumns = [];
         foreach ($header as $index => $name) {
             $name = strtolower(trim((string)$name));
             if ($name === '' || in_array($name, $informational, true)) {
+                continue;
+            }
+            if (preg_match('/^day ([1-' . self::MAX_DAY_COLUMNS . '])$/', $name, $match) === 1) {
+                $dayColumns[(int)$match[1]] = $index;
                 continue;
             }
             if (!isset($headers[$name])) {
@@ -254,11 +262,17 @@ class ScheduleUploadReader
             }
             $columns[$index] = $headers[$name];
         }
-        foreach (self::HEADERS as $title => $column) {
-            if (!in_array($column, $columns, true)) {
-                throw $this->invalidFile("The '$title' column is missing");
-            }
+        if (!in_array(self::COLUMN_EMPLOYEE_ID, $columns, true)) {
+            throw $this->invalidFile("The 'Employee Id' column is missing");
         }
+        $hasWeekdays = in_array(self::COLUMN_WEEKDAYS, $columns, true);
+        if ($hasWeekdays && $dayColumns !== []) {
+            throw $this->invalidFile('Use either the Weekdays column or the Day 1, Day 2 ... columns, not both');
+        }
+        if (!$hasWeekdays && $dayColumns === []) {
+            throw $this->invalidFile("The 'Weekdays' (or 'Day 1', 'Day 2' ...) columns are missing");
+        }
+        ksort($dayColumns);
         if (count($lines) > self::MAX_ROWS) {
             throw $this->invalidFile('A file can have at most ' . self::MAX_ROWS . ' rows');
         }
@@ -268,6 +282,13 @@ class ScheduleUploadReader
             $row = array_fill_keys(self::HEADERS, '');
             foreach ($columns as $index => $column) {
                 $row[$column] = mb_substr(trim((string)($cells[$index] ?? '')), 0, self::MAX_CELL_LENGTH);
+            }
+            if ($dayColumns !== []) {
+                $days = array_filter(
+                    array_map(fn (int $index) => trim((string)($cells[$index] ?? '')), $dayColumns),
+                    fn (string $day) => $day !== ''
+                );
+                $row[self::COLUMN_WEEKDAYS] = mb_substr(implode(',', $days), 0, self::MAX_CELL_LENGTH);
             }
             if (implode('', $row) !== '') {
                 $rows[$i + 2] = $row;
