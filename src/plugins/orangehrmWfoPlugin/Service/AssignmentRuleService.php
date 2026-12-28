@@ -343,6 +343,7 @@ class AssignmentRuleService
 
     /**
      * Keeps the sort order. An inactive policy the rule already has may stay; a changed policy must be active.
+     * Without an empNumbers key the rule keeps its names (or stays an organisation rule).
      * @param array $values see createRule()
      * @throws InvalidParamException|RecordNotFoundException
      */
@@ -350,6 +351,9 @@ class AssignmentRuleService
     {
         $rule = $this->getWfoAssignmentRuleDao()->getRuleById($id) ?? throw new RecordNotFoundException();
         $policy = $this->getChosenPolicy($values['policyId'], $rule->getPolicy());
+        if (!array_key_exists('empNumbers', $values)) {
+            $values['empNumbers'] = $rule->getEmpNumbers();
+        }
         $old = $this->getSnapshot($rule);
         $this->setValues($rule, $values, $policy);
         $rule->setUpdatedAt($this->getWfoClock()->nowUtc());

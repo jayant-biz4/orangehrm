@@ -130,7 +130,8 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
      *             type="array",
      *             nullable=true,
      *             @OA\Items(type="integer"),
-     *             description="null or absent: an organisation rule. A list (1-500): a rule naming these employees
+     *             description="null: an organisation rule (absent: an organisation rule on create, the rule's
+     *                 current kind on update). A list (1-500): a rule naming these employees
      *                 only; the other id lists must then be empty and jobTitleMode ANY. New names must be current
      *                 employees, never the caller (422)."
      *         )
@@ -306,7 +307,10 @@ class WfoAssignmentRuleAPI extends Endpoint implements CrudEndpoint
             // null (or no value) is no list
             $values[$key] = $params->getArrayOrNull($body, $key) ?? [];
         }
-        $values['empNumbers'] = $params->getArrayOrNull($body, self::PARAMETER_EMP_NUMBERS);
+        // Left out: the service keeps a rule's names on update (null on create)
+        if ($params->has($body, self::PARAMETER_EMP_NUMBERS)) {
+            $values['empNumbers'] = $params->getArrayOrNull($body, self::PARAMETER_EMP_NUMBERS);
+        }
         return $values;
     }
 

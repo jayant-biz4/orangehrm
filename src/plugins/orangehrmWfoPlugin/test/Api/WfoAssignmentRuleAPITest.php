@@ -278,4 +278,22 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
             $this->body(['empNumbers' => [1]])
         ));
     }
+
+    /**
+     * An update that leaves empNumbers out keeps the rule's kind: a named rule never silently becomes a
+     * catch-all organisation rule
+     */
+    public function testUpdateWithoutEmpNumbersKeepsTheNames(): void
+    {
+        $created = $this->call(WfoAssignmentRuleAPI::class, 'create', [], $this->body([
+            'policyId' => 1,
+            'empNumbers' => [3],
+        ]))->normalize();
+        $updated = $this->call(WfoAssignmentRuleAPI::class, 'update', ['id' => $created['id']], $this->body([
+            'policyId' => 2,
+        ]))->normalize();
+        $this->assertSame([3], $updated['empNumbers']);
+        $this->assertEquals(2, $updated['policy']['id']);
+        $this->assertEquals(1, $updated['matches']);
+    }
 }
