@@ -29,70 +29,101 @@
     </div>
     <oxd-divider />
     <oxd-form :loading="isSaving" @submit-valid="onSave">
-      <oxd-form-row>
-        <oxd-input-field
-          v-model="form.subunits"
-          type="multiselect"
-          :label="$t('admin.sub_units')"
-          :options="lookups.subunits"
-        />
-        <oxd-input-field
-          v-model="form.includeChildren"
-          class="wfo-rule-include-children"
-          type="checkbox"
-          :true-value="true"
-          :false-value="false"
-          :option-label="$t('wfo.include_sub_units')"
-        />
-      </oxd-form-row>
-      <oxd-form-row class="wfo-rule-job-title-box">
+      <oxd-form-row class="wfo-rule-match-by">
         <div class="wfo-rule-job-title-head">
           <oxd-text tag="p" class="oxd-input-field-label">
-            {{ $t('admin.job_titles') }}
+            {{ $t('wfo.match_by') }}
           </oxd-text>
           <div class="wfo-segmented" role="group">
             <oxd-button
-              v-for="mode in jobTitleModes"
-              :key="mode.id"
+              v-for="option in matchByOptions"
+              :key="option.id"
               type="button"
-              :display-type="
-                form.jobTitleMode === mode.id ? 'secondary' : 'ghost'
-              "
-              :label="mode.label"
-              @click="setJobTitleMode(mode.id)"
+              :display-type="form.matchBy === option.id ? 'secondary' : 'ghost'"
+              :label="option.label"
+              @click="setMatchBy(option.id)"
             />
           </div>
         </div>
-        <div v-if="form.jobTitleMode !== 'ANY'" class="wfo-rule-job-titles">
-          <oxd-input-field
-            v-model="jobTitleSearch"
-            class="wfo-rule-job-title-search"
-            :placeholder="$t('wfo.search_job_titles')"
-          />
-          <oxd-input-field
-            v-model="form.jobTitles"
-            type="multiselect"
-            :options="jobTitleChoices"
-            :rules="rules.required"
-            required
-          />
-          <oxd-text
-            v-if="form.jobTitleMode === 'EXCEPT'"
-            tag="p"
-            class="wfo-hint"
-          >
-            {{ $t('wfo.new_job_titles_are_covered') }}
-          </oxd-text>
-        </div>
       </oxd-form-row>
-      <oxd-form-row>
-        <oxd-input-field
-          v-model="form.locations"
-          type="multiselect"
-          :label="$t('admin.locations')"
-          :options="lookups.locations"
+      <oxd-form-row v-if="form.matchBy === 'NAMED'" class="wfo-rule-named">
+        <wfo-employee-autocomplete
+          v-model="form.employees"
+          :label="$t('wfo.match_named')"
+          :multiple="true"
+          :rules="rules.required"
+          required
         />
+        <oxd-text tag="p" class="wfo-hint">
+          {{ $t('wfo.named_rule_hint') }}
+        </oxd-text>
       </oxd-form-row>
+      <template v-else>
+        <oxd-form-row>
+          <oxd-input-field
+            v-model="form.subunits"
+            type="multiselect"
+            :label="$t('admin.sub_units')"
+            :options="lookups.subunits"
+          />
+          <oxd-input-field
+            v-model="form.includeChildren"
+            class="wfo-rule-include-children"
+            type="checkbox"
+            :true-value="true"
+            :false-value="false"
+            :option-label="$t('wfo.include_sub_units')"
+          />
+        </oxd-form-row>
+        <oxd-form-row class="wfo-rule-job-title-box">
+          <div class="wfo-rule-job-title-head">
+            <oxd-text tag="p" class="oxd-input-field-label">
+              {{ $t('admin.job_titles') }}
+            </oxd-text>
+            <div class="wfo-segmented" role="group">
+              <oxd-button
+                v-for="mode in jobTitleModes"
+                :key="mode.id"
+                type="button"
+                :display-type="
+                  form.jobTitleMode === mode.id ? 'secondary' : 'ghost'
+                "
+                :label="mode.label"
+                @click="setJobTitleMode(mode.id)"
+              />
+            </div>
+          </div>
+          <div v-if="form.jobTitleMode !== 'ANY'" class="wfo-rule-job-titles">
+            <oxd-input-field
+              v-model="jobTitleSearch"
+              class="wfo-rule-job-title-search"
+              :placeholder="$t('wfo.search_job_titles')"
+            />
+            <oxd-input-field
+              v-model="form.jobTitles"
+              type="multiselect"
+              :options="jobTitleChoices"
+              :rules="rules.required"
+              required
+            />
+            <oxd-text
+              v-if="form.jobTitleMode === 'EXCEPT'"
+              tag="p"
+              class="wfo-hint"
+            >
+              {{ $t('wfo.new_job_titles_are_covered') }}
+            </oxd-text>
+          </div>
+        </oxd-form-row>
+        <oxd-form-row>
+          <oxd-input-field
+            v-model="form.locations"
+            type="multiselect"
+            :label="$t('admin.locations')"
+            :options="lookups.locations"
+          />
+        </oxd-form-row>
+      </template>
       <oxd-form-row>
         <oxd-input-field
           v-model="form.policy"
@@ -130,15 +161,18 @@ import {APIService} from '@/core/util/services/api.service';
 import {required} from '@/core/util/validation/rules';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {EXEMPT, withExempt} from '@/orangehrmWfoPlugin/util/wfo';
+import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 
 /**
- * Add or edit one assignment rule. An empty list means any; job titles are any, only these, or all
- * except these. Rules match current employees whatever their employment status.
+ * Add or edit one assignment rule. It matches on organisation criteria (an empty list means any; job titles are
+ * any, only these, or all except these) or names employees; never both. Rules match current employees whatever
+ * their employment status.
  */
 export default {
   name: 'WfoAssignmentRuleDialog',
   components: {
     'oxd-dialog': OxdDialog,
+    'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
   },
   props: {
     // The rule as the API gives it; null to add one
@@ -184,6 +218,14 @@ export default {
       // Narrows the job title options; plain text, not a pattern
       jobTitleSearch: '',
       form: {
+        matchBy: rule?.empNumbers ? 'NAMED' : 'ORGANISATION',
+        // {id: empNumber, label}; a past employee keeps their chip, marked
+        employees: (rule?.employees ?? []).map((employee) => ({
+          id: employee.empNumber,
+          label: employee.isPastEmployee
+            ? `${employee.name} ${this.$t('general.past_employee')}`
+            : employee.name,
+        })),
         subunits: pick(this.lookups.subunits, rule?.subunitIds),
         includeChildren: rule ? rule.includeChildren : true,
         jobTitleMode: rule ? rule.jobTitleMode : 'ANY',
@@ -196,6 +238,10 @@ export default {
           : {id: EXEMPT, label: this.$t('wfo.exempt')},
       },
       rules: {required: [required]},
+      matchByOptions: [
+        {id: 'ORGANISATION', label: this.$t('wfo.match_organisation')},
+        {id: 'NAMED', label: this.$t('wfo.match_named')},
+      ],
       jobTitleModes: [
         {id: 'ANY', label: this.$t('wfo.any')},
         {id: 'ONLY', label: this.$t('wfo.only_these')},
@@ -257,21 +303,37 @@ export default {
       }
       return inScope;
     },
+    setMatchBy(matchBy) {
+      this.form.matchBy = matchBy;
+    },
     setJobTitleMode(mode) {
       this.form.jobTitleMode = mode;
     },
     onSave() {
       const ids = (items) => items.map((item) => item.id);
       const policyId = this.form.policy.id;
-      const data = {
-        policyId: policyId === EXEMPT ? null : policyId,
-        subunitIds: ids(this.form.subunits),
-        includeChildren: this.form.includeChildren,
-        jobTitleMode: this.form.jobTitleMode,
-        jobTitleIds:
-          this.form.jobTitleMode === 'ANY' ? [] : ids(this.form.jobTitles),
-        locationIds: ids(this.form.locations),
-      };
+      // A named rule sends no organisation criteria; an organisation rule sends no names
+      const named = this.form.matchBy === 'NAMED';
+      const data = named
+        ? {
+            policyId: policyId === EXEMPT ? null : policyId,
+            subunitIds: [],
+            includeChildren: true,
+            jobTitleMode: 'ANY',
+            jobTitleIds: [],
+            locationIds: [],
+            empNumbers: ids(this.form.employees),
+          }
+        : {
+            policyId: policyId === EXEMPT ? null : policyId,
+            subunitIds: ids(this.form.subunits),
+            includeChildren: this.form.includeChildren,
+            jobTitleMode: this.form.jobTitleMode,
+            jobTitleIds:
+              this.form.jobTitleMode === 'ANY' ? [] : ids(this.form.jobTitles),
+            locationIds: ids(this.form.locations),
+            empNumbers: null,
+          };
       this.isSaving = true;
       const request = this.rule
         ? this.http.update(this.rule.id, data)
@@ -285,6 +347,7 @@ export default {
           this.handleError(error, {
             policyId: this.$t('wfo.policy_must_be_active'),
             jobTitleIds: this.$t('wfo.choose_job_titles'),
+            empNumbers: this.$t('wfo.choose_named_employees'),
           });
         })
         .finally(() => {

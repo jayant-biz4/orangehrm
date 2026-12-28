@@ -123,6 +123,8 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
             'jobTitleMode' => 'ANY',
             'jobTitleIds' => [],
             'locationIds' => [],
+            'empNumbers' => null,
+            'employees' => [],
             'matches' => 3,
         ], $created);
 
@@ -233,5 +235,65 @@ class WfoAssignmentRuleAPITest extends EndpointIntegrationTestCase
         ));
         $this->getEntityManager()->clear();
         $this->assertTrue($this->getEntityManager()->find(WfoPolicy::class, 2)->isActive());
+    }
+
+    public function testNamedRule(): void
+    {
+        $created = $this->call(WfoAssignmentRuleAPI::class, 'create', [], $this->body([
+            'policyId' => 2,
+            'empNumbers' => [5, 3],
+        ]))->normalize();
+        $this->assertSame([5, 3], $created['empNumbers']);
+        $this->assertSame([
+            ['empNumber' => 5, 'name' => 'Dev Manager', 'isPastEmployee' => false],
+            ['empNumber' => 3, 'name' => 'Eng Lead', 'isPastEmployee' => false],
+        ], $created['employees']);
+        $this->assertEquals(2, $created['matches']);
+
+        // An employee terminated after being named shows as a past employee and stops matching
+        $this->getEntityManager()->getConnection()->update('hs_hr_employee', ['termination_id' => 1], ['emp_number' => 5]);
+        $this->getEntityManager()->clear();
+        $rows = $this->call(WfoAssignmentRuleAPI::class, 'getAll')->normalize();
+        $this->assertTrue($rows[0]['employees'][0]['isPastEmployee']);
+        $this->assertEquals(1, $rows[0]['matches']);
+
+        // Back to an organisation rule
+        $updated = $this->call(WfoAssignmentRuleAPI::class, 'update', ['id' => $created['id']], $this->body([
+            'subunitIds' => [3],
+            'empNumbers' => null,
+        ]))->normalize();
+        $this->assertNull($updated['empNumbers']);
+        $this->assertSame([], $updated['employees']);
+
+        $this->assertInvalidKeys(['empNumbers'], fn () => $this->call(
+            WfoAssignmentRuleAPI::class,
+            'create',
+            [],
+            $this->body(['empNumbers' => 'x'])
+        ));
+        $this->assertInvalidKeys(['empNumbers'], fn () => $this->call(
+            WfoAssignmentRuleAPI::class,
+            'create',
+            [],
+            $this->body(['empNumbers' => [1]])
+        ));
+    }
+
+    /**
+     * An update that leaves empNumbers out keeps the rule's kind: a named rule never silently becomes a
+     * catch-all organisation rule
+     */
+    public function testUpdateWithoutEmpNumbersKeepsTheNames(): void
+    {
+        $created = $this->call(WfoAssignmentRuleAPI::class, 'create', [], $this->body([
+            'policyId' => 1,
+            'empNumbers' => [3],
+        ]))->normalize();
+        $updated = $this->call(WfoAssignmentRuleAPI::class, 'update', ['id' => $created['id']], $this->body([
+            'policyId' => 2,
+        ]))->normalize();
+        $this->assertSame([3], $updated['empNumbers']);
+        $this->assertEquals(2, $updated['policy']['id']);
+        $this->assertEquals(1, $updated['matches']);
     }
 }

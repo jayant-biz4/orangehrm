@@ -139,6 +139,7 @@ class WfoAssignmentRuleApplyAPITest extends EndpointIntegrationTestCase
             'currentPolicy' => null,
             'newPolicy' => ['id' => 1, 'name' => 'Standard'],
             'rule' => ['id' => $preview['employees'][0]['rule']['id'], 'sortOrder' => 1],
+            'effectiveFrom' => '2026-12-21',
         ], $preview['employees'][0]);
         $this->assertEquals([], $preview['skipped']);
     }

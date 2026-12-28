@@ -19,6 +19,7 @@
 
 namespace OrangeHRM\Wfo\Service;
 
+use DateTime;
 use DateTimeInterface;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
@@ -56,6 +57,7 @@ class AssignmentRuleService
 
     public const HISTORY_ENTITY = 'assignment_rule';
     public const LATER_ASSIGNMENT_MESSAGE = 'Has a later assignment, from %s';
+    public const MAX_NAMED_EMPLOYEES = 500;
     public const JOB_TITLE_MODES = [
         WfoAssignmentRule::JOB_TITLES_ANY,
         WfoAssignmentRule::JOB_TITLES_ONLY,
@@ -132,6 +134,19 @@ class AssignmentRuleService
      */
     public function getExpectedPolicyIds(): array
     {
+        return array_map(
+            fn (array $outcome) => $outcome['policy'] === null ? null : $outcome['policy']->getId(),
+            $this->getExpectedOutcomes()
+        );
+    }
+
+    /**
+     * As getExpectedPolicyIds(), with the deciding rule: null when the default policy setting decides
+     *
+     * @return array<int, array{policy: ?WfoPolicy, rule: ?WfoAssignmentRule}> by employee number
+     */
+    public function getExpectedOutcomes(): array
+    {
         $dao = $this->getWfoAssignmentRuleDao();
         $rules = $dao->getRules();
         $subunits = $dao->getSubunitBounds();
@@ -142,8 +157,10 @@ class AssignmentRuleService
             if ($rule === null && !$default['set']) {
                 continue;
             }
-            $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
-            $expected[$empNumber] = $policy === null ? null : $policy->getId();
+            $expected[$empNumber] = [
+                'policy' => $rule === null ? $default['policy'] : $rule->getPolicy(),
+                'rule' => $rule,
+            ];
         }
         return $expected;
     }
@@ -173,13 +190,16 @@ class AssignmentRuleService
      * as they are under `unchanged`. An employee is left as they are when the rules give nothing. The caller's own record, an employee with an assignment after
      * the date, a rule's inactive policy and an employee whose new assignment can't start on the date (the rules of
      * AssignmentService::assign()) are skipped, with the reason. Bulk loaded: no query per employee.
+     * When the date is before the first version of the policy the rules give, the employee starts on that version
+     * instead (effectiveFrom per row). An assignment dated after the chosen date is never overwritten: the employee
+     * is skipped, unless it is already that policy from its start (unchanged).
      *
      * @return array{
      *     counts: array{total: int, changing: int, unchanged: int, skipped: int},
      *     employees: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
-     *         currentPolicy: ?array, newPolicy: array, rule: ?array}[],
+     *         currentPolicy: ?array, newPolicy: array, rule: ?array, effectiveFrom: string}[],
      *     unchanged: array{empNumber: int, employeeId: ?string, name: string, subunit: ?string, jobTitle: ?string,
-     *         currentPolicy: ?array, newPolicy: ?array, rule: ?array}[],
+     *         currentPolicy: ?array, newPolicy: ?array, rule: ?array, effectiveFrom: string}[],
      *     skipped: array{empNumber: int, name: string, reason: string}[]
      * } a policy is {id, name}, with a null id and name for Exempt; currentPolicy is null when there is no
      *     assignment; rule is {id, sortOrder}, null for the default policy ("Everyone else");
@@ -195,7 +215,17 @@ class AssignmentRuleService
         $assignments = $dao->getCurrentAssignments();
         $default = $this->getPolicyService()->getDefaultPolicy();
         $ownEmpNumber = $this->getAuthUser()->getEmpNumber();
-        $checkEffectiveFrom = $this->getAssignmentService()->getEffectiveFromCheck($from);
+        // One check per start date: an employee starts on the policy's first version when that is later
+        $checks = [];
+        $firstVersions = [];
+        $firstVersionOf = function (int $policyId) use (&$firstVersions): ?string {
+            if (!array_key_exists($policyId, $firstVersions)) {
+                $versions = $this->getPolicyService()->getWfoPolicyDao()->getPolicyVersions($policyId);
+                $first = end($versions);
+                $firstVersions[$policyId] = $first === false ? null : $first->getEffectiveFrom()->format('Y-m-d');
+            }
+            return $firstVersions[$policyId];
+        };
 
         $employees = [];
         $skipped = [];
@@ -224,16 +254,26 @@ class AssignmentRuleService
                         : ['id' => $current['policyId'], 'name' => $current['policyName']],
                     'newPolicy' => null,
                     'rule' => null,
+                    'effectiveFrom' => $date,
                 ];
                 continue;
             }
             $policy = $rule === null ? $default['policy'] : $rule->getPolicy();
             $policyId = $policy === null ? null : $policy->getId();
+            $start = $date;
+            $firstVersion = $policyId === null ? null : $firstVersionOf($policyId);
+            if ($firstVersion !== null && $firstVersion > $start) {
+                $start = $firstVersion;
+            }
+            // previous: before the start (what the check sees as replaced); current: in force on the chosen date
+            // ("Now"); later: the first one after the chosen date, which is never overwritten, even when the start
+            // moves past it
             $previous = null;
             $current = null;
             $later = null;
+            $last = null;
             foreach ($assignments[$empNumber] ?? [] as $assignment) {
-                if ($assignment['date'] < $date) {
+                if ($assignment['date'] < $start) {
                     $previous = $assignment;
                 }
                 if ($assignment['date'] <= $date) {
@@ -241,6 +281,7 @@ class AssignmentRuleService
                 } elseif ($later === null) {
                     $later = $assignment;
                 }
+                $last = $assignment;
             }
             $row += [
                 'currentPolicy' => $current === null
@@ -248,8 +289,12 @@ class AssignmentRuleService
                     : ['id' => $current['policyId'], 'name' => $current['policyName']],
                 'newPolicy' => ['id' => $policyId, 'name' => $policy === null ? null : $policy->getName()],
                 'rule' => $rule === null ? null : ['id' => $rule->getId(), 'sortOrder' => $rule->getSortOrder()],
+                'effectiveFrom' => $start,
             ];
-            if ($current !== null && $current['policyId'] === $policyId) {
+            // Already planned onto this policy from its start, with nothing after
+            $plannedFromStart = $later !== null && $later === $last && $later['date'] === $start
+                && $later['policyId'] === $policyId;
+            if (($current !== null && $current['policyId'] === $policyId) || $plannedFromStart) {
                 $unchanged[] = $row;
                 continue;
             }
@@ -263,7 +308,8 @@ class AssignmentRuleService
                 $reason = AssignmentService::INACTIVE_POLICY_MESSAGE;
             } else {
                 // The assignment starting on the date, if any, is replaced: the one before it is what's left
-                $reason = $checkEffectiveFrom(
+                $checks[$start] ??= $this->getAssignmentService()->getEffectiveFromCheck(new DateTime($start));
+                $reason = $checks[$start](
                     $policyId,
                     $previous === null ? null : $previous['policyId'],
                     $previous === null,
@@ -304,15 +350,26 @@ class AssignmentRuleService
             $choices[$employee['empNumber']] = [
                 'policyId' => $employee['newPolicy']['id'],
                 'ruleId' => $employee['rule'] === null ? null : $employee['rule']['id'],
+                'effectiveFrom' => new DateTime($employee['effectiveFrom']),
             ];
         }
         return $this->getAssignmentService()->assignByRules($choices, $from, $preview['skipped']);
     }
 
     /**
-     * Adds the rule last
+     * Name and past-employee flag of the employees that exist, by employee number
+     * @param int[] $empNumbers
+     * @return array<int, array{name: string, isPastEmployee: bool}>
+     */
+    public function getEmployeeSummaries(array $empNumbers): array
+    {
+        return $this->getWfoAssignmentRuleDao()->getEmployeeSummaries($empNumbers);
+    }
+
+    /**
+     * Adds the rule last. empNumbers null: an organisation rule; a list: a rule naming those employees only
      * @param array{policyId: ?int, subunitIds: int[], includeChildren: bool, jobTitleMode: string,
-     *     jobTitleIds: int[], locationIds: int[]} $values
+     *     jobTitleIds: int[], locationIds: int[], empNumbers?: ?int[]} $values
      * @throws InvalidParamException
      */
     public function createRule(array $values): WfoAssignmentRule
@@ -332,6 +389,7 @@ class AssignmentRuleService
 
     /**
      * Keeps the sort order. An inactive policy the rule already has may stay; a changed policy must be active.
+     * Without an empNumbers key the rule keeps its names (or stays an organisation rule).
      * @param array $values see createRule()
      * @throws InvalidParamException|RecordNotFoundException
      */
@@ -339,6 +397,9 @@ class AssignmentRuleService
     {
         $rule = $this->getWfoAssignmentRuleDao()->getRuleById($id) ?? throw new RecordNotFoundException();
         $policy = $this->getChosenPolicy($values['policyId'], $rule->getPolicy());
+        if (!array_key_exists('empNumbers', $values)) {
+            $values['empNumbers'] = $rule->getEmpNumbers();
+        }
         $old = $this->getSnapshot($rule);
         $this->setValues($rule, $values, $policy);
         $rule->setUpdatedAt($this->getWfoClock()->nowUtc());
@@ -440,6 +501,12 @@ class AssignmentRuleService
      */
     private function setValues(WfoAssignmentRule $rule, array $values, ?WfoPolicy $policy): void
     {
+        $empNumbers = $values['empNumbers'] ?? null;
+        if ($empNumbers !== null) {
+            $this->setNamedValues($rule, $values, array_values(array_unique(array_map('intval', $empNumbers))));
+            $rule->setPolicy($policy);
+            return;
+        }
         $mode = $values['jobTitleMode'];
         if (!in_array($mode, self::JOB_TITLE_MODES, true)) {
             throw $this->invalidParam('jobTitleMode', 'Unknown job title mode');
@@ -466,6 +533,55 @@ class AssignmentRuleService
         $rule->setJobTitleMode($mode);
         $rule->setJobTitleIds($lists['jobTitleIds']);
         $rule->setLocationIds($lists['locationIds']);
+        $rule->setEmpNumbers(null);
+    }
+
+    /**
+     * A named rule has no organisation criteria. Every employee must exist; one not already on the rule must be
+     * current; the caller can't name themselves.
+     * @param int[] $empNumbers unique
+     * @throws InvalidParamException
+     */
+    private function setNamedValues(WfoAssignmentRule $rule, array $values, array $empNumbers): void
+    {
+        if ($values['jobTitleMode'] !== WfoAssignmentRule::JOB_TITLES_ANY) {
+            throw $this->invalidParam('jobTitleMode', 'A rule that names employees has no other criteria');
+        }
+        foreach (array_keys(self::ID_LISTS) as $key) {
+            if (($values[$key] ?? []) !== []) {
+                throw $this->invalidParam($key, 'A rule that names employees has no other criteria');
+            }
+        }
+        if ($empNumbers === []) {
+            throw $this->invalidParam('empNumbers', 'Choose at least one employee');
+        }
+        if (count($empNumbers) > self::MAX_NAMED_EMPLOYEES) {
+            throw $this->invalidParam('empNumbers', 'At most ' . self::MAX_NAMED_EMPLOYEES . ' employees');
+        }
+        $ownEmpNumber = $this->getAuthUser()->getEmpNumber();
+        if ($ownEmpNumber !== null && in_array($ownEmpNumber, $empNumbers, true)) {
+            throw $this->invalidParam('empNumbers', "You can't name yourself in a rule");
+        }
+        $summaries = $this->getEmployeeSummaries($empNumbers);
+        $missing = array_diff($empNumbers, array_keys($summaries));
+        if ($missing !== []) {
+            throw $this->invalidParam('empNumbers', 'No such record: ' . implode(', ', $missing));
+        }
+        $already = $rule->getEmpNumbers() ?? [];
+        $past = array_filter(
+            $empNumbers,
+            fn (int $empNumber) => $summaries[$empNumber]['isPastEmployee'] && !in_array($empNumber, $already, true)
+        );
+        if ($past !== []) {
+            throw $this->invalidParam('empNumbers', 'Only current employees can be added: ' . implode(', ', $past));
+        }
+
+        $rule->setSubunitIds([]);
+        $rule->setIncludeChildren(true);
+        $rule->setJobTitleMode(WfoAssignmentRule::JOB_TITLES_ANY);
+        $rule->setJobTitleIds([]);
+        $rule->setLocationIds([]);
+        $rule->setEmpNumbers($empNumbers);
     }
 
     private function getSnapshot(WfoAssignmentRule $rule): array
@@ -478,6 +594,7 @@ class AssignmentRuleService
             'jobTitleMode' => $rule->getJobTitleMode(),
             'jobTitleIds' => $rule->getJobTitleIds(),
             'locationIds' => $rule->getLocationIds(),
+            'empNumbers' => $rule->getEmpNumbers(),
         ];
     }
 

@@ -81,6 +81,7 @@
 </template>
 
 <script>
+import {describeRulesGive} from '@/orangehrmWfoPlugin/util/rulesGive';
 import {computed, ref} from 'vue';
 import usePaginate from '@/core/util/composable/usePaginate';
 import {navigate} from '@/core/util/helper/navigation';
@@ -134,6 +135,7 @@ export default {
         reasons: item.reasons
           .map((reason) => $t(`wfo.reason_${reason.toLowerCase()}`))
           .join(', '),
+        rulesGive: describeRulesGive(item.rulesGive ?? null, $t),
       }));
     const {
       showPaginator,
@@ -181,6 +183,11 @@ export default {
           style: {flex: 1},
         },
         {name: 'reasons', title: this.$t('wfo.reason'), style: {flex: 3}},
+        {
+          name: 'rulesGive',
+          title: this.$t('wfo.rules_give'),
+          style: {flex: 2},
+        },
         ...(this.canSetUp
           ? [
               {

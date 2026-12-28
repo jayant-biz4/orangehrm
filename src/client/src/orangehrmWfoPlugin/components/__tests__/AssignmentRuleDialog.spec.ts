@@ -119,6 +119,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
       jobTitleMode: 'EXCEPT',
       jobTitleIds: [7],
       locationIds: [],
+      empNumbers: null,
     });
     expect(wrapper.emitted('saved')).toBeTruthy();
   });
@@ -168,6 +169,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue', () => {
       jobTitleMode: 'ONLY',
       jobTitleIds: [8],
       locationIds: [2],
+      empNumbers: null,
     });
   });
 
@@ -315,5 +317,65 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleDialog.vue job titles by s
     expect(ids(vm.jobTitleChoices)).toEqual([]);
     vm.jobTitleSearch = '[';
     expect(ids(vm.jobTitleChoices)).toEqual([]);
+  });
+
+  it('names employees instead of organisation criteria', async () => {
+    const {wrapper, vm} = await mountDialog();
+    expect(vm.form.matchBy).toBe('ORGANISATION');
+    expect(wrapper.find('.wfo-rule-named').exists()).toBe(false);
+
+    vm.form.subunits = [LOOKUPS.subunits[0]];
+    vm.setMatchBy('NAMED');
+    await flushPromises();
+    expect(wrapper.find('.wfo-rule-named').exists()).toBe(true);
+    expect(wrapper.find('.wfo-rule-job-title-box').exists()).toBe(false);
+
+    vm.form.employees = [
+      {id: 4, label: 'Asha Rao'},
+      {id: 9, label: 'Ravi Kumar'},
+    ];
+    vm.form.policy = {id: 1, label: 'Standard'};
+    vm.onSave();
+    await flushPromises();
+    expect(mockCreate).toHaveBeenCalledWith({
+      policyId: 1,
+      subunitIds: [],
+      includeChildren: true,
+      jobTitleMode: 'ANY',
+      jobTitleIds: [],
+      locationIds: [],
+      empNumbers: [4, 9],
+    });
+  });
+
+  it('opens a named rule with its employees, past ones marked', async () => {
+    const {vm} = await mountDialog({
+      id: 14,
+      sortOrder: 1,
+      policy: {id: 1, name: 'Standard', isActive: true},
+      subunitIds: [],
+      includeChildren: true,
+      jobTitleMode: 'ANY',
+      jobTitleIds: [],
+      locationIds: [],
+      empNumbers: [4, 6],
+      employees: [
+        {empNumber: 4, name: 'Asha Rao', isPastEmployee: false},
+        {empNumber: 6, name: 'Gone Away', isPastEmployee: true},
+      ],
+      matches: 1,
+    });
+    expect(vm.form.matchBy).toBe('NAMED');
+    expect(vm.form.employees).toEqual([
+      {id: 4, label: 'Asha Rao'},
+      {id: 6, label: 'Gone Away general.past_employee'},
+    ]);
+
+    vm.onSave();
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      14,
+      expect.objectContaining({empNumbers: [4, 6], subunitIds: []}),
+    );
   });
 });

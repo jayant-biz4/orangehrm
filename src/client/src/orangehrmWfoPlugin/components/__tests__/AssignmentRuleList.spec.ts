@@ -31,6 +31,19 @@ jest.mock('@/core/components/dialogs/DeleteConfirmationDialog', () => ({
     methods: {showDialog: () => Promise.resolve('ok')},
   },
 }));
+const mockApplyAnswer = jest.fn();
+const mockInfo = jest.fn();
+const mockNavigate = jest.fn();
+jest.mock('@/core/components/dialogs/ConfirmationDialog', () => ({
+  __esModule: true,
+  default: {
+    template: '<div />',
+    methods: {showDialog: () => Promise.resolve(mockApplyAnswer())},
+  },
+}));
+jest.mock('@/core/util/helper/navigation', () => ({
+  navigate: (url: string) => mockNavigate(url),
+}));
 jest.mock('@/orangehrmWfoPlugin/components/AssignmentRuleDialog', () => ({
   __esModule: true,
   default: {template: '<div />'},
@@ -128,9 +141,13 @@ const mountList = async (defaultPolicy: object = DEFAULT_NOT_SET) => {
     global: {
       mocks: {
         $t: (key: string) => key,
-        $toast: {saveSuccess: jest.fn(), deleteSuccess: jest.fn()},
+        $toast: {
+          saveSuccess: jest.fn(),
+          deleteSuccess: jest.fn(),
+          info: mockInfo,
+        },
       },
-      stubs: {'delete-confirmation': false},
+      stubs: {'delete-confirmation': false, 'confirmation-dialog': false},
     },
   });
   await flushPromises();
@@ -167,6 +184,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
         location: 'wfo.any',
         policy: 'Standard',
         matches: 9,
+        named: null,
       },
       {
         id: 12,
@@ -176,6 +194,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
         location: 'Pune',
         policy: 'wfo.exempt',
         matches: 0,
+        named: null,
       },
       {
         id: 13,
@@ -185,6 +204,7 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue', () => {
         location: 'wfo.any',
         policy: 'Standard',
         matches: 0,
+        named: null,
       },
     ]);
   });
@@ -359,5 +379,52 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue everyone else', (
       data: {policyId: null, exempt: false},
     });
     expect(vm.defaultLabel).toBe('wfo.none');
+  });
+
+  it('describes a named rule by its employees, five at most', async () => {
+    const {vm} = await mountList();
+    const employees = (count: number) =>
+      Array.from({length: count}, (_, i) => ({
+        empNumber: i + 1,
+        name: `E${i + 1}`,
+        isPastEmployee: i === 1,
+      }));
+    expect(
+      vm.describeNamed(
+        rule(20, 1, {empNumbers: [1, 2], employees: employees(2)}),
+      ),
+    ).toBe('E1, E2 general.past_employee');
+    expect(
+      vm.describeNamed(
+        rule(21, 1, {
+          empNumbers: [1, 2, 3, 4, 5, 6, 7],
+          employees: employees(7),
+        }),
+      ),
+    ).toBe('wfo.named_more');
+    expect(vm.describeNamed(rule(22, 1, {empNumbers: null}))).toBeNull();
+  });
+
+  it('asks to apply the rules after a save: yes opens Apply rules', async () => {
+    const {vm} = await mountList();
+    mockApplyAnswer.mockReturnValue('ok');
+    mockNavigate.mockReset();
+    vm.onSaved();
+    await flushPromises();
+    expect(mockNavigate).toHaveBeenCalledWith('/wfo/applyAssignmentRules');
+  });
+
+  it('asks to apply the rules after a save: no says they can be applied later', async () => {
+    const {vm} = await mountList();
+    mockApplyAnswer.mockReturnValue('cancel');
+    mockNavigate.mockReset();
+    mockInfo.mockReset();
+    vm.onSaved();
+    await flushPromises();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockInfo).toHaveBeenCalledWith({
+      title: 'general.info',
+      message: 'wfo.apply_rules_later',
+    });
   });
 });

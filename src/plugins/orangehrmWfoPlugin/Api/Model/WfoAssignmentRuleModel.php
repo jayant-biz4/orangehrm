@@ -44,6 +44,24 @@ use OrangeHRM\Entity\WfoAssignmentRule;
  *     @OA\Property(property="jobTitleMode", type="string", enum={"ANY", "ONLY", "EXCEPT"}),
  *     @OA\Property(property="jobTitleIds", type="array", @OA\Items(type="integer")),
  *     @OA\Property(property="locationIds", type="array", @OA\Items(type="integer")),
+ *     @OA\Property(
+ *         property="empNumbers",
+ *         type="array",
+ *         nullable=true,
+ *         @OA\Items(type="integer"),
+ *         description="null: an organisation rule; a list: the employees this rule names"
+ *     ),
+ *     @OA\Property(
+ *         property="employees",
+ *         type="array",
+ *         description="The named employees in list order; [] for an organisation rule",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="empNumber", type="integer"),
+ *             @OA\Property(property="name", type="string"),
+ *             @OA\Property(property="isPastEmployee", type="boolean")
+ *         )
+ *     ),
  *     @OA\Property(property="matches", type="integer", description="Current employees this rule decides")
  * )
  */
@@ -51,13 +69,17 @@ class WfoAssignmentRuleModel implements Normalizable
 {
     private WfoAssignmentRule $rule;
     private int $matches;
+    /** @var array<int, array{name: string, isPastEmployee: bool}> */
+    private array $summaries;
 
     /**
-     * @param array{0: WfoAssignmentRule, 1: int} $ruleAndMatches
+     * @param array{0: WfoAssignmentRule, 1: int, 2?: array<int, array{name: string, isPastEmployee: bool}>} $row
+     *     the rule, its match count, and employee summaries by employee number (for named rules)
      */
-    public function __construct(array $ruleAndMatches)
+    public function __construct(array $row)
     {
-        [$this->rule, $this->matches] = $ruleAndMatches;
+        [$this->rule, $this->matches] = $row;
+        $this->summaries = $row[2] ?? [];
     }
 
     public function toArray(): array
@@ -74,6 +96,15 @@ class WfoAssignmentRuleModel implements Normalizable
             'jobTitleMode' => $this->rule->getJobTitleMode(),
             'jobTitleIds' => $this->rule->getJobTitleIds(),
             'locationIds' => $this->rule->getLocationIds(),
+            'empNumbers' => $this->rule->getEmpNumbers(),
+            'employees' => array_values(array_map(
+                fn (int $empNumber) => [
+                    'empNumber' => $empNumber,
+                    'name' => $this->summaries[$empNumber]['name'] ?? '#' . $empNumber,
+                    'isPastEmployee' => $this->summaries[$empNumber]['isPastEmployee'] ?? true,
+                ],
+                $this->rule->getEmpNumbers() ?? []
+            )),
             'matches' => $this->matches,
         ];
     }

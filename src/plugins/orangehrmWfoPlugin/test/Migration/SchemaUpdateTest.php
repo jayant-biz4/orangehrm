@@ -195,6 +195,17 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertSame('SET NULL', $uploadFk->getOption('onDelete'));
     }
 
+    public function testRuleEmpNumbersColumnAdded(): void
+    {
+        $this->apply();
+        $this->connection()->executeStatement('ALTER TABLE ohrm_wfo_assignment_rule DROP COLUMN emp_numbers');
+        $this->apply();
+        $this->apply();
+        $columns = $this->connection()->createSchemaManager()->listTableColumns('ohrm_wfo_assignment_rule');
+        $this->assertArrayHasKey('emp_numbers', $columns);
+        $this->assertFalse($columns['emp_numbers']->getNotnull());
+    }
+
     public function testApplyRepairsAnUploadTableWithRestrictForeignKeys(): void
     {
         $this->apply();

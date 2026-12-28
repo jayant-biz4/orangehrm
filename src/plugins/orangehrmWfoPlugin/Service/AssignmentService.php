@@ -337,8 +337,9 @@ class AssignmentService
      * ASSIGNMENT_RULES_FILTERS). The caller's own record, employees the assignment is invalid for and employees whose
      * setup is locked by another request are skipped and reported. The assigned employees are evaluated once, at
      * the end.
-     * @param array<int, array{policyId: ?int, ruleId: ?int}> $choices by employee number; a null ruleId means the
-     *     default policy
+     * @param array<int, array{policyId: ?int, ruleId: ?int, effectiveFrom?: DateTimeInterface}> $choices by
+     *     employee number; a null ruleId means the default policy; effectiveFrom (default: the run's date) is when
+     *     that employee's assignment starts
      * @param array{empNumber: int, name: string, reason: string}[] $skipped employees the caller skipped
      * @return array{
      *     bulkAssignment: WfoBulkAssignment,
@@ -349,7 +350,11 @@ class AssignmentService
     public function assignByRules(array $choices, DateTimeInterface $effectiveFrom, array $skipped): array
     {
         $choices = array_map(
-            fn (array $choice) => ['policyId' => $choice['policyId'], 'origin' => $this->getRuleOrigin($choice['ruleId'])],
+            fn (array $choice) => [
+                'policyId' => $choice['policyId'],
+                'origin' => $this->getRuleOrigin($choice['ruleId']),
+                'effectiveFrom' => $choice['effectiveFrom'] ?? null,
+            ],
             $choices
         );
         return $this->runBulk(self::ASSIGNMENT_RULES_FILTERS, $choices, $effectiveFrom, $skipped);
@@ -442,7 +447,8 @@ class AssignmentService
                 $assigned[] = $this->assignWithoutEvaluating(
                     $empNumber,
                     $choice['policyId'],
-                    $effectiveFrom,
+                    // Apply Rules may start an employee later: on their policy's first version
+                    $choice['effectiveFrom'] ?? $effectiveFrom,
                     $run->getId(),
                     $choice['origin']
                 );

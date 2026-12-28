@@ -86,6 +86,35 @@ class WfoAssignmentRuleDao extends BaseDao
     }
 
     /**
+     * Name ("First Last") and whether the employee is terminated, for the employees that exist
+     * @param int[] $empNumbers
+     * @return array<int, array{name: string, isPastEmployee: bool}> by employee number, ascending
+     */
+    public function getEmployeeSummaries(array $empNumbers): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $q = $this->createQueryBuilder(Employee::class, 'employee')
+            ->select(
+                'employee.empNumber AS empNumber',
+                'employee.firstName AS firstName',
+                'employee.lastName AS lastName',
+                'IDENTITY(employee.employeeTerminationRecord) AS terminationId'
+            )
+            ->orderBy('employee.empNumber', 'ASC');
+        $q->andWhere($q->expr()->in('employee.empNumber', ':empNumbers'))->setParameter('empNumbers', $empNumbers);
+        $summaries = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $summaries[(int)$row['empNumber']] = [
+                'name' => trim($row['firstName'] . ' ' . $row['lastName']),
+                'isPastEmployee' => $row['terminationId'] !== null,
+            ];
+        }
+        return $summaries;
+    }
+
+    /**
      * @return array<int, array{lft: int, rgt: int}> by sub-unit id
      */
     public function getSubunitBounds(): array
@@ -105,8 +134,8 @@ class WfoAssignmentRuleDao extends BaseDao
      * What the rules match on, for one employee, or for every current (not terminated) employee when null.
      * locationIds holds all of the employee's locations.
      *
-     * @return array<int, array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[]}>
-     *     by employee number
+     * @return array<int, array{empNumber: int, subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int,
+     *     locationIds: int[]}> by employee number
      */
     public function getEmployeeFacts(?int $empNumber = null): array
     {
@@ -127,6 +156,7 @@ class WfoAssignmentRuleDao extends BaseDao
         $facts = [];
         foreach ($q->getQuery()->getArrayResult() as $row) {
             $facts[(int)$row['empNumber']] = [
+                'empNumber' => (int)$row['empNumber'],
                 'subunitLft' => $toInt($row['subunitLft']),
                 'subunitRgt' => $toInt($row['subunitRgt']),
                 'jobTitleId' => $toInt($row['jobTitleId']),

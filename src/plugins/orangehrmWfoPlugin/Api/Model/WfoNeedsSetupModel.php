@@ -46,7 +46,18 @@ use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
  *         description="Of the assignment in force, or else the next one; null when none or Exempt"
  *     ),
  *     @OA\Property(property="exempt", type="boolean"),
- *     @OA\Property(property="effectiveFrom", type="string", format="date", nullable=true)
+ *     @OA\Property(property="effectiveFrom", type="string", format="date", nullable=true),
+ *     @OA\Property(
+ *         property="rulesGive",
+ *         type="object",
+ *         nullable=true,
+ *         description="What the assignment rules give the employee today; null when no rule matches and no default
+ *             policy is set",
+ *         @OA\Property(property="policyName", type="string", nullable=true, description="null when Exempt"),
+ *         @OA\Property(property="exempt", type="boolean"),
+ *         @OA\Property(property="rule", type="integer", nullable=true, description="The deciding rule's number;
+ *             null when the default policy (Everyone else) decides")
+ *     )
  * )
  */
 class WfoNeedsSetupModel implements Normalizable
@@ -71,6 +82,7 @@ class WfoNeedsSetupModel implements Normalizable
             'policyName' => $this->row['policyName'],
             'exempt' => $this->row['exempt'],
             'effectiveFrom' => $this->row['effectiveFrom'],
+            'rulesGive' => $this->row['rulesGive'] ?? null,
         ];
     }
 }

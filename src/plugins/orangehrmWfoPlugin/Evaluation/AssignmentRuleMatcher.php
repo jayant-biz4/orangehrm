@@ -28,17 +28,24 @@ use OrangeHRM\Entity\WfoAssignmentRule;
  * match. Same semantics as WfoLookupDao::getCurrentEmpNumbersMatching(): an empty criterion means "any", a
  * sub-unit includes its descendants (lft/rgt) when the rule includes children, and the location criterion matches
  * when any of the employee's locations is listed. An employee with no job title matches EXCEPT but not ONLY.
+ * A named rule matches exactly the employees it lists, whatever their sub-unit, job title or location.
  */
 final class AssignmentRuleMatcher
 {
     /**
      * @param WfoAssignmentRule[] $rules sorted by sortOrder
-     * @param array{subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[]} $employee
+     * @param array{empNumber: int, subunitLft: ?int, subunitRgt: ?int, jobTitleId: ?int, locationIds: int[]} $employee
      * @param array<int, array{lft:int, rgt:int}> $subunits by id
      */
     public function match(array $rules, array $employee, array $subunits): ?WfoAssignmentRule
     {
         foreach ($rules as $rule) {
+            if ($rule->isNamed()) {
+                if (in_array($employee['empNumber'] ?? null, $rule->getEmpNumbers(), true)) {
+                    return $rule;
+                }
+                continue;
+            }
             if ($this->matchesSubunit($rule, $employee, $subunits)
                 && $this->matchesJobTitle($rule, $employee['jobTitleId'])
                 && $this->intersects($rule->getLocationIds(), $employee['locationIds'])

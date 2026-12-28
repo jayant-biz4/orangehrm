@@ -70,9 +70,14 @@
                 ></i>
                 {{ row.number }}
               </td>
-              <td>{{ row.subunit }}</td>
-              <td>{{ row.jobTitles }}</td>
-              <td>{{ row.location }}</td>
+              <td v-if="row.named" colspan="3" class="wfo-rule-named-cell">
+                <b>{{ $t('wfo.match_named') }}:</b> {{ row.named }}
+              </td>
+              <template v-else>
+                <td>{{ row.subunit }}</td>
+                <td>{{ row.jobTitles }}</td>
+                <td>{{ row.location }}</td>
+              </template>
               <td>
                 <span class="wfo-chip">{{ row.policy }}</span>
               </td>
@@ -162,10 +167,20 @@
       @saved="onSaved"
     />
     <delete-confirmation ref="deleteDialog"></delete-confirmation>
+    <confirmation-dialog
+      ref="applyDialog"
+      :title="$t('wfo.apply_rules_now_title')"
+      :subtitle="$t('wfo.apply_rules_now_question')"
+      :cancel-label="$t('wfo.apply_rules_not_now')"
+      :confirm-label="$t('wfo.apply_rules_now')"
+      confirm-button-type="secondary"
+    ></confirmation-dialog>
   </div>
 </template>
 
 <script>
+import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
+import {navigate} from '@/core/util/helper/navigation';
 import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
 import {APIService} from '@/core/util/services/api.service';
 import AssignmentRuleDialog from '@/orangehrmWfoPlugin/components/AssignmentRuleDialog';
@@ -184,6 +199,7 @@ export default {
   components: {
     'assignment-rule-dialog': AssignmentRuleDialog,
     'delete-confirmation': DeleteConfirmationDialog,
+    'confirmation-dialog': ConfirmationDialog,
   },
   props: {
     // {id, label} of the active policies
@@ -251,6 +267,7 @@ export default {
         location: this.describeList(rule.locationIds, this.names.locations),
         policy: rule.policy ? rule.policy.name : this.$t('wfo.exempt'),
         matches: rule.matches,
+        named: this.describeNamed(rule),
       }));
     },
   },
@@ -345,6 +362,20 @@ export default {
       if (!ids.length) return this.$t('wfo.any');
       return ids.map((id) => names[id] ?? `#${id}`).join(', ');
     },
+    // A named rule's employees, five at most then "+N more"; null for an organisation rule
+    describeNamed(rule) {
+      if (!rule.empNumbers) return null;
+      const names = (rule.employees ?? []).map((employee) =>
+        employee.isPastEmployee
+          ? `${employee.name} ${this.$t('general.past_employee')}`
+          : employee.name,
+      );
+      if (names.length <= 5) return names.join(', ');
+      return this.$t('wfo.named_more', {
+        names: names.slice(0, 5).join(', '),
+        count: names.length - 5,
+      });
+    },
     describeSubunits(rule) {
       const subunits = this.describeList(rule.subunitIds, this.names.subunits);
       return rule.subunitIds.length && rule.includeChildren
@@ -403,9 +434,20 @@ export default {
     onClickEdit(index) {
       this.dialog = {rule: this.rules[index]};
     },
+    // A saved rule changes nobody until the rules are applied: offer to do it now
     onSaved() {
       this.dialog = null;
       this.loadRules();
+      this.$refs.applyDialog.showDialog().then((confirmation) => {
+        if (confirmation === 'ok') {
+          navigate('/wfo/applyAssignmentRules');
+        } else {
+          this.$toast.info({
+            title: this.$t('general.info'),
+            message: this.$t('wfo.apply_rules_later'),
+          });
+        }
+      });
     },
     onClickDelete(row) {
       this.$refs.deleteDialog.showDialog().then((confirmation) => {

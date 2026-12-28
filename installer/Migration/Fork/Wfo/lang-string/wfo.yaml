@@ -1116,3 +1116,48 @@ langStrings:
   -
     value: 'All sub-units'
     unitId: all_subunits
+  -
+    value: 'Match by'
+    unitId: match_by
+  -
+    value: 'Organisation criteria'
+    unitId: match_organisation
+  -
+    value: 'Named employees'
+    unitId: match_named
+  -
+    value: 'Only these employees match this rule, wherever they work. You can not name yourself.'
+    unitId: named_rule_hint
+  -
+    value: '{names} +{count} more'
+    unitId: named_more
+  -
+    value: 'Choose current employees only, and not yourself'
+    unitId: choose_named_employees
+  -
+    value: 'Rules give'
+    unitId: rules_give
+  -
+    value: '{policy} (rule {n})'
+    unitId: rules_give_rule
+  -
+    value: 'No rule matches (no default set)'
+    unitId: rules_give_nothing
+  -
+    value: 'Starts'
+    unitId: starts
+  -
+    value: 'Apply the rules now?'
+    unitId: apply_rules_now_title
+  -
+    value: 'The rule is saved, but it changes nobody until the rules are applied. Preview and apply them now?'
+    unitId: apply_rules_now_question
+  -
+    value: 'Not now'
+    unitId: apply_rules_not_now
+  -
+    value: 'Yes, preview'
+    unitId: apply_rules_now
+  -
+    value: 'You can apply the rules later from Bulk Assignments > Apply rules.'
+    unitId: apply_rules_later

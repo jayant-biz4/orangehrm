@@ -195,6 +195,7 @@ class SchemaUpdate
         $this->createPeriodResultTable();
         $this->widenResultCodeColumns();
         $this->createAssignmentRuleTable();
+        $this->addRuleEmpNumbersColumn();
         $this->createExceptionTable();
         $this->createAttachmentTables();
         $this->createReminderTable();
@@ -664,6 +665,21 @@ class SchemaUpdate
             if ($this->schemaHelper->getTableColumn($table, $column)->getLength() < self::RESULT_CODE_LENGTH) {
                 $this->schemaHelper->changeColumn($table, $column, ['Length' => self::RESULT_CODE_LENGTH]);
             }
+        }
+    }
+
+    /**
+     * NULL = an organisation rule; a JSON list of employee numbers = a rule naming those employees
+     */
+    private function addRuleEmpNumbersColumn(): void
+    {
+        if (!$this->schemaHelper->columnExists(self::ASSIGNMENT_RULE_TABLE, 'emp_numbers')) {
+            $this->schemaHelper->addColumn(
+                self::ASSIGNMENT_RULE_TABLE,
+                'emp_numbers',
+                Types::JSON,
+                ['Notnull' => false, 'Default' => null]
+            );
         }
     }
 

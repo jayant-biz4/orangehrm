@@ -145,6 +145,7 @@ class WfoNeedsSetupAPITest extends KernelTestCase
                 'policyName' => 'Standard',
                 'exempt' => false,
                 'effectiveFrom' => '2027-01-04',
+                'rulesGive' => null,
             ]],
             $data
         );
@@ -279,6 +280,29 @@ class WfoNeedsSetupAPITest extends KernelTestCase
         $this->assertContains(15, $differing);
         $this->assertNotContains(20, $differing);
         $this->assertNotContains(22, $differing);
+        $this->getEntityManager()->getConnection()->delete('hs_hr_config', ['name' => 'wfo.default_policy']);
+    }
+
+    /**
+     * What the assignment rules give each listed employee: a rule's policy (with its number), the "Everyone else"
+     * default (rule null), or null when nothing decides
+     */
+    public function testRulesGiveColumn(): void
+    {
+        $this->addRule(1, 1, 'ONLY', [1]);
+        [$data] = $this->getAll(['limit' => 0]);
+        $byEmp = array_column($data, 'rulesGive', 'empNumber');
+        $this->assertSame(['policyName' => 'Standard', 'exempt' => false, 'rule' => 1], $byEmp[15]);
+        $this->assertNull($byEmp[23]);
+
+        $this->getEntityManager()->getConnection()->insert('hs_hr_config', [
+            'name' => 'wfo.default_policy',
+            'value' => 'exempt',
+        ]);
+        [$data] = $this->getAll(['limit' => 0]);
+        $byEmp = array_column($data, 'rulesGive', 'empNumber');
+        $this->assertSame(['policyName' => null, 'exempt' => true, 'rule' => null], $byEmp[23]);
+        $this->assertSame(1, $byEmp[15]['rule']);
         $this->getEntityManager()->getConnection()->delete('hs_hr_config', ['name' => 'wfo.default_policy']);
     }
 }

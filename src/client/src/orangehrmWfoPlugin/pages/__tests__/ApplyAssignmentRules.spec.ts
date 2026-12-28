@@ -30,6 +30,10 @@ jest.mock('@/core/util/composable/useDateFormat', () => ({
   __esModule: true,
   default: () => ({userDateFormat: 'yyyy-MM-dd'}),
 }));
+jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
+  __esModule: true,
+  default: () => ({formatApiDate: (date: string) => `d:${date}`}),
+}));
 jest.mock('@/orangehrmWfoPlugin/util/useWfoError', () => ({
   __esModule: true,
   default: () => ({showError: jest.fn(), handleError: jest.fn()}),
@@ -71,6 +75,7 @@ const PREVIEW = {
       currentPolicy: {id: 1, name: 'Standard'},
       newPolicy: {id: 2, name: 'Managers'},
       rule: {id: 11, sortOrder: 1},
+      effectiveFrom: '2027-01-04',
     },
     {
       empNumber: 6,
@@ -81,6 +86,7 @@ const PREVIEW = {
       currentPolicy: null,
       newPolicy: {id: null, name: null},
       rule: null,
+      effectiveFrom: '2027-02-01',
     },
   ],
   unchanged: [
@@ -156,6 +162,7 @@ describe('orangehrmWfoPlugin/pages/ApplyAssignmentRules.vue', () => {
         jobTitle: 'Architect',
         now: 'Standard',
         willBe: 'Managers',
+        starts: 'd:2027-01-04',
         because: 'wfo.rule_n {"n":1}',
       },
       {
@@ -165,6 +172,7 @@ describe('orangehrmWfoPlugin/pages/ApplyAssignmentRules.vue', () => {
         jobTitle: '',
         now: 'wfo.reason_no_policy',
         willBe: 'wfo.exempt',
+        starts: 'd:2027-02-01',
         because: 'wfo.everyone_else',
       },
     ]);

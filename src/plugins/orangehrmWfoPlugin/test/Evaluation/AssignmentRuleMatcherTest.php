@@ -48,13 +48,15 @@ class AssignmentRuleMatcherTest extends TestCase
             ->setIncludeChildren($values['includeChildren'] ?? true)
             ->setJobTitleMode($values['jobTitleMode'] ?? WfoAssignmentRule::JOB_TITLES_ANY)
             ->setJobTitleIds($values['jobTitleIds'] ?? [])
-            ->setLocationIds($values['locationIds'] ?? []);
+            ->setLocationIds($values['locationIds'] ?? [])
+            ->setEmpNumbers($values['empNumbers'] ?? null);
     }
 
     private function employee(array $values = []): array
     {
         $subunit = isset($values['subunitId']) ? self::SUBUNITS[$values['subunitId']] : null;
         return [
+            'empNumber' => $values['empNumber'] ?? 1,
             'subunitLft' => $subunit['lft'] ?? null,
             'subunitRgt' => $subunit['rgt'] ?? null,
             'jobTitleId' => $values['jobTitleId'] ?? null,
@@ -181,5 +183,33 @@ class AssignmentRuleMatcherTest extends TestCase
         $rules = [$this->rule(1, ['subunitIds' => [4]]), $this->rule(2, ['locationIds' => [1]])];
         $this->assertNull((new AssignmentRuleMatcher())->match($rules, $this->employee(['subunitId' => 3]), self::SUBUNITS));
         $this->assertNull((new AssignmentRuleMatcher())->match([], $this->employee(), self::SUBUNITS));
+    }
+
+    public function testNamedRuleMatchesListedEmployeeOnly(): void
+    {
+        $rule = $this->rule(1, ['empNumbers' => [3, 7]]);
+        $this->assertTrue($this->decides($rule, $this->employee(['empNumber' => 3])));
+        $this->assertTrue($this->decides($rule, $this->employee(['empNumber' => 7])));
+        $this->assertFalse($this->decides($rule, $this->employee(['empNumber' => 4])));
+    }
+
+    public function testNamedRuleIgnoresOrganisationFields(): void
+    {
+        // Named rules never store organisation criteria; even if a row had them, only the list counts
+        $rule = $this->rule(1, ['empNumbers' => [3], 'subunitIds' => [4], 'locationIds' => [9]]);
+        $this->assertTrue($this->decides($rule, $this->employee(['empNumber' => 3, 'subunitId' => 2])));
+        $this->assertFalse($this->decides($rule, $this->employee(['empNumber' => 4, 'subunitId' => 4, 'locationIds' => [9]])));
+    }
+
+    public function testNamedRuleBeforeOrganisationRuleWins(): void
+    {
+        $named = $this->rule(1, ['empNumbers' => [3]]);
+        $engineering = $this->rule(2, ['subunitIds' => [2]]);
+        $matcher = new AssignmentRuleMatcher();
+
+        $this->assertSame($named, $matcher->match([$named, $engineering], $this->employee(['empNumber' => 3, 'subunitId' => 3]), self::SUBUNITS));
+        $this->assertSame($engineering, $matcher->match([$named, $engineering], $this->employee(['empNumber' => 4, 'subunitId' => 3]), self::SUBUNITS));
+        // Order decides: an organisation rule above it wins
+        $this->assertSame($engineering, $matcher->match([$engineering, $named], $this->employee(['empNumber' => 3, 'subunitId' => 3]), self::SUBUNITS));
     }
 }
