@@ -37,7 +37,7 @@ All tables are prefixed `ohrm_wfo_`. Rules:
 | `ohrm_wfo_period_result` | emp, `period_start`, `period_end`, `policy_version_id` (SET NULL), counts (`required`, `achieved`, `excused`, `made_up`, `open_misses`, `violations`, `no_approval_flags`), `coverage`, `pace`, `status`, `is_final`, snapshots (no FK), `evaluated_at`. Unique (emp, `period_start`) |
 | `ohrm_wfo_correction` | emp, `date`, `present`, `reason`, audit. Unique (emp, `date`) |
 | `ohrm_wfo_employment_gap` | emp, `terminated_on`, `reactivated_on` (NULL = still terminated) |
-| `ohrm_wfo_assignment_rule` | `sort_order`, `policy_id` (NULL = Exempt, RESTRICT), `subunit_ids`, `include_children`, `job_title_mode` (`ANY`/`ONLY`/`EXCEPT`), `job_title_ids`, `location_ids` (JSON int lists; empty = any), `emp_status_ids` (no longer used: always `[]`, kept for rollback), audit |
+| `ohrm_wfo_assignment_rule` | `sort_order`, `policy_id` (NULL = Exempt, RESTRICT), `subunit_ids`, `include_children`, `job_title_mode` (`ANY`/`ONLY`/`EXCEPT`), `job_title_ids`, `location_ids` (JSON int lists; empty = any), `emp_status_ids` (no longer used: always `[]`, kept for rollback), `emp_numbers` (JSON, NULL = organisation rule; a list = a rule naming those employees), audit |
 | `ohrm_wfo_exception` | emp, `date`, `category` (`PERSONAL`/`ILLNESS`/`OFFICIAL`/`OTHER`), `reason` (≤ 1000), `makeup_date` (NULL), `status` (`PENDING`/`APPROVED_MAKEUP`/`APPROVED_WAIVED`/`REJECTED`/`CANCELLED`), `cancel_reason`, `raised_by_hr`, `decided_by` (SET NULL), `decided_at`, `decision_comment`, audit. Indexes (emp, `date`), (`status`). One active (pending or approved) per emp and date, checked by `ExceptionService` under the employee lock |
 | `ohrm_wfo_attachment` | emp, `owner_type` (`EXCEPTION`/`HOMETOWN`), `owner_id`, `file_name`, `file_type` (from finfo), `file_size`, `content` (LONGBLOB), audit. Index (`owner_type`, `owner_id`) |
 | `ohrm_wfo_attachment_access` | `attachment_id` (CASCADE), `user_id` (SET NULL), `action` (`VIEW`/`DOWNLOAD`), `accessed_at` (UTC) |
@@ -562,6 +562,15 @@ default policy. `WfoHr` and `WfoPlanner` edit rules and the default policy; Admi
   the API refuses `empStatusIds`). Job-title mode: `ANY` (titles ignored), `ONLY` (the employee's title is
   listed), `EXCEPT` (it is not listed; an employee with no job title matches `EXCEPT`, and an `ONLY` rule never
   matches no title). Locations: any of the employee's locations in the list matches.
+- **Named rules** (added 2026-12-28): instead of organisation criteria a rule can list employees ("Match by:
+  Named employees" in the rule dialog; API `empNumbers`, 1-500). It matches exactly those employees, wherever
+  they work, and never mixes with sub-unit, job title or location criteria (the API refuses them, 422). Use it
+  for scattered people such as legacy home-town workers; put it above the organisation rules, since the first
+  match still wins. Newly named employees must be current, and the editor can't name themselves (422). An
+  employee who leaves stays on the list as "(Past Employee)" and no longer matches. A PUT without `empNumbers`
+  keeps the rule's kind and names; `empNumbers: null` makes it an organisation rule. The response adds
+  `empNumbers` and `employees` `[{empNumber, name, isPastEmployee}]`. A purged employee still on a list blocks
+  saving the rule (422) until the chip is removed.
 - No rule matches: the default policy ("Everyone else": a policy, Exempt, or not set) applies.
 - A policy named by a rule can't be deactivated or deleted. Job titles are validated against
   `ohrm_job_title`; a new or changed rule needs an active policy.
