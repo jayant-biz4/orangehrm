@@ -317,7 +317,24 @@ sheet can be filtered in Excel. Every cell is written as text.
 - The employee is exempt for those dates: posted days are not office days (`WfoEngine`).
 - The tab lists postings across employees, filtered by employee and Current / Upcoming / Past / All. It uses
   `GET /api/v2/wfo/client-postings` without `empNumber`, with `status` and paging.
-- Postings are no longer set by an upload.
+- Postings are not set by the schedule upload. They have their own upload (below).
+
+**Client postings upload** (added 2026-12-28, WfoHr only; Client postings tab > Upload postings):
+- File: .xlsx (first sheet) or .csv, at most 2 MB and 2,000 rows; columns by header, any order: Employee Id,
+  Client, From, To, optional Note; Name is ignored; any other column is refused. Dates: `yyyy-mm-dd`, `dd-mm-yyyy`,
+  `dd/mm/yyyy` or an Excel date cell. Template: `/wfo/export/client-posting-template.xlsx` (the columns as text and
+  an Employees sheet with Employee Id, Name, Sub-unit, Job title of current employees).
+- `POST /api/v2/wfo/client-posting-uploads` (`file`) checks every row, keeps the rows in the cache for an hour for
+  the uploader only, and returns `uploadId`, `counts {total, valid, warnings, errors}` and `rows` (`status`
+  OK / WARNING / ERROR, `errors`, `overwrites`). Errors: unknown or terminated employee, own record, client missing
+  or over 100 characters, invalid dates, To before From, note over 255, two rows of one employee overlapping.
+- A row overlapping existing postings of the employee is a WARNING: the new posting wins for its own dates only;
+  an existing posting inside them is deleted, one starting before is ended the day before From, one running past
+  To starts the day after To, one around the new dates is split (an open-ended one stays open-ended after).
+- `PUT /api/v2/wfo/client-posting-uploads` `{uploadId, saveValidRows}` checks again and saves each valid row under
+  the employee lock (all of a row or nothing), audited with `source: upload`; with errors present `saveValidRows`
+  must be true (422); a used or expired upload is 404. Affected employees are evaluated once at the end. No upload
+  record or file is kept. Data group `apiv2_wfo_client_posting_uploads` (WfoHr create, update).
 
 ## Exceptions (step 3)
 
