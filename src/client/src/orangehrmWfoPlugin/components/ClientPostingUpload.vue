@@ -70,6 +70,9 @@
           @click="onSave"
         />
       </oxd-form-actions>
+      <oxd-text v-if="result && result.retry" tag="p" class="wfo-warning-text">
+        {{ $t('wfo.posting_upload_retry') }}
+      </oxd-text>
       <oxd-text v-if="fileError" tag="p" class="wfo-error-text">
         {{ fileError }}
       </oxd-text>
@@ -244,7 +247,13 @@ export default {
           data: {uploadId: this.result.uploadId, saveValidRows: true},
         })
         .then(({data}) => {
-          this.result = {...this.result, uploadId: null, rows: data.data.rows};
+          // After a database failure the rows not saved can be saved again
+          this.result = {
+            ...this.result,
+            uploadId: data.data.retry ? this.result.uploadId : null,
+            rows: data.data.rows,
+            retry: data.data.retry,
+          };
           this.$toast.saveSuccess();
           this.$emit('saved', data.data.counts);
         })

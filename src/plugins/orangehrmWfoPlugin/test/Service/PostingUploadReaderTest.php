@@ -62,6 +62,14 @@ class PostingUploadReaderTest extends TestCase
         $this->assertInvalidFile("Employee Id,Client,From,To\n", 'The file has no rows');
     }
 
+    public function testALongNoteIsKeptWholeSoItCanBeReported(): void
+    {
+        $note = str_repeat('n', 400);
+        $rows = $this->csv("Employee Id,Client,From,To,Note\nE1,Acme,2027-01-04,2027-01-31,$note\n");
+        // One past the limit, so the check reports it
+        $this->assertSame(256, mb_strlen($rows[2]['note']));
+    }
+
     public function testParseDate(): void
     {
         $reader = new PostingUploadReader();
@@ -75,5 +83,9 @@ class PostingUploadReaderTest extends TestCase
         $this->assertNull($reader->parseDate('next monday'));
         $this->assertNull($reader->parseDate('12'));
         $this->assertNull($reader->parseDate(''));
+        // Review: outside 2000-2100 is a typo, not a date
+        $this->assertNull($reader->parseDate('10234'));
+        $this->assertNull($reader->parseDate('1900-01-01'));
+        $this->assertNull($reader->parseDate('01-01-2101'));
     }
 }

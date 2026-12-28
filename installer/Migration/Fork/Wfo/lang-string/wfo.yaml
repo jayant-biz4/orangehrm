@@ -1206,3 +1206,6 @@ langStrings:
   -
     value: '{client} ends on {end} and resumes on {start}'
     unitId: posting_overwrite_split
+  -
+    value: 'Saving stopped after an error. The rows not saved can be saved again.'
+    unitId: posting_upload_retry

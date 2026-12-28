@@ -333,7 +333,9 @@ sheet can be filtered in Excel. Every cell is written as text.
   To starts the day after To, one around the new dates is split (an open-ended one stays open-ended after).
 - `PUT /api/v2/wfo/client-posting-uploads` `{uploadId, saveValidRows}` checks again and saves each valid row under
   the employee lock (all of a row or nothing), audited with `source: upload`; with errors present `saveValidRows`
-  must be true (422); a used or expired upload is 404. Affected employees are evaluated once at the end. No upload
+  must be true (422); a used or expired upload is 404. A row that fails while saving becomes an ERROR; after a
+  database failure the rest are not attempted, `retry` is true and the rows not saved can be saved again with the
+  same `uploadId`. Dates must be in 2000-2100; an Employee Id matching more than one employee is an error. Affected employees are evaluated once at the end. No upload
   record or file is kept. Data group `apiv2_wfo_client_posting_uploads` (WfoHr create, update).
 
 ## Exceptions (step 3)

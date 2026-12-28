@@ -352,6 +352,7 @@ class AssignmentRuleService
                 && array_filter($laters, fn (array $assignment) => $assignment['policyId'] !== $policyId) !== [];
             // A future joiner whose automatic policy already is the rules' one
             $joinerOnIt = $current === null && $replaceable
+                && $employee['joinedDate'] !== null && $employee['joinedDate'] > $date
                 && array_filter($laters, fn (array $assignment) => $assignment['policyId'] !== $policyId) === [];
             if (($alreadyOnIt && !$removesOnly) || $plannedFromStart || $joinerOnIt) {
                 $unchanged[] = $row + ['replaces' => []];

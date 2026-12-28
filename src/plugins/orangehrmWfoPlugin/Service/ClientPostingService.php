@@ -332,7 +332,7 @@ class ClientPostingService
                             $id,
                             $employee->getEmpNumber(),
                             WfoHistory::ACTION_DELETE,
-                            $old,
+                            $old + $origin,
                             null
                         );
                         continue;

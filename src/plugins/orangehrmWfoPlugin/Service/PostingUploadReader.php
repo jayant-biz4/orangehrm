@@ -49,6 +49,12 @@ class PostingUploadReader
     public const OPTIONAL_HEADERS = ['Note'];
     public const INFORMATIONAL_HEADERS = ['Name'];
 
+    /** A note may have 255 characters; longer cells are kept one longer so they are reported */
+    public const MAX_CELL_LENGTH = 255;
+    /** Dates outside these years are typos, not postings */
+    public const FIRST_YEAR = 2000;
+    public const LAST_YEAR = 2100;
+
     /** Excel's day 0, for date cells that arrive as serial numbers */
     private const EXCEL_EPOCH = '1899-12-30';
 
@@ -97,11 +103,8 @@ class PostingUploadReader
         foreach ($lines as $i => $cells) {
             $row = array_fill_keys(self::HEADERS, '');
             foreach ($columns as $index => $column) {
-                $row[$column] = mb_substr(
-                    trim((string)($cells[$index] ?? '')),
-                    0,
-                    ScheduleUploadReader::MAX_CELL_LENGTH
-                );
+                // Cut one past the longest allowed value, so an over-long cell is reported, not shortened
+                $row[$column] = mb_substr(trim((string)($cells[$index] ?? '')), 0, self::MAX_CELL_LENGTH + 1);
             }
             if (implode('', $row) !== '') {
                 $rows[$i + 2] = $row;
@@ -114,7 +117,8 @@ class PostingUploadReader
     }
 
     /**
-     * yyyy-mm-dd, dd-mm-yyyy, dd/mm/yyyy (day and month may have one digit), or an Excel date serial number
+     * yyyy-mm-dd, dd-mm-yyyy, dd/mm/yyyy (day and month may have one digit), or an Excel date serial number;
+     * years 2000 to 2100 only
      * @return string|null Y-m-d, or null when not a valid date
      */
     public function parseDate(string $text): ?string
@@ -122,7 +126,8 @@ class PostingUploadReader
         $text = trim($text);
         if (preg_match('/^\d{5}$/', $text) === 1) {
             // Excel date cells: days since 1899-12-30 (5 digits covers 1927 to 2173)
-            return (new DateTime(self::EXCEL_EPOCH))->modify('+' . $text . ' days')->format('Y-m-d');
+            $date = (new DateTime(self::EXCEL_EPOCH))->modify('+' . $text . ' days');
+            return $this->inRange((int)$date->format('Y')) ? $date->format('Y-m-d') : null;
         }
         if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $text, $m) === 1) {
             [, $year, $month, $day] = $m;
@@ -131,10 +136,15 @@ class PostingUploadReader
         } else {
             return null;
         }
-        if (!checkdate((int)$month, (int)$day, (int)$year)) {
+        if (!checkdate((int)$month, (int)$day, (int)$year) || !$this->inRange((int)$year)) {
             return null;
         }
         return sprintf('%04d-%02d-%02d', $year, $month, $day);
+    }
+
+    private function inRange(int $year): bool
+    {
+        return $year >= self::FIRST_YEAR && $year <= self::LAST_YEAR;
     }
 
     private function invalidFile(string $message): InvalidParamException

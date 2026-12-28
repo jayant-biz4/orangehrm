@@ -57,6 +57,7 @@ class PostingUploadService
     public const STATUS_WARNING = 'WARNING';
     public const STATUS_ERROR = 'ERROR';
     public const SAVE_FAILED_MESSAGE = "Couldn't save this row: try again";
+    public const NOT_ATTEMPTED_MESSAGE = 'Not saved after an earlier row failed: save again';
     private const CACHE_PREFIX = 'wfo_posting_upload_';
     private const CACHE_SECONDS = 3600;
     private const TEMPLATE_HEADERS = ['Employee Id', 'Name', 'Client', 'From', 'To', 'Note'];
@@ -113,8 +114,9 @@ class PostingUploadService
     }
 
     /**
-     * @return array{counts: array{total: int, saved: int, failed: int}, rows: array[]} rows: each as checked, with
-     *     saved (bool) and, for a row that failed while saving, its error
+     * @return array{counts: array{total: int, saved: int, failed: int}, rows: array[], retry: bool} rows: each as
+     *     checked, with saved (bool); a row that failed while saving is an ERROR with the reason. retry: a database
+     *     failure stopped the run; the rows not saved can be saved again with the same uploadId
      * @throws RecordNotFoundException when the upload is unknown, expired, used or someone else's
      * @throws InvalidParamException when rows have errors and saveValidRows is false
      */
@@ -136,9 +138,14 @@ class PostingUploadService
 
         $service = $this->getClientPostingService();
         $changed = [];
+        $stopped = false;
         foreach ($checked as &$row) {
             $row['saved'] = false;
             if ($row['errors'] !== []) {
+                continue;
+            }
+            if ($stopped) {
+                $this->failRow($row, self::NOT_ATTEMPTED_MESSAGE);
                 continue;
             }
             try {
@@ -152,26 +159,73 @@ class PostingUploadService
                 $row['saved'] = true;
                 $changed[$row['empNumber']] = $row['empNumber'];
             } catch (InvalidParamException $e) {
-                $row['errors'] = array_values(array_map(
+                $this->failRow($row, ...array_values(array_map(
                     fn (InvalidArgumentException $error) => $error->getMessage(),
                     $e->getErrorBag()
-                ));
+                )));
             } catch (ForbiddenException | WfoEmployeeLockedException $e) {
-                $row['errors'] = [$e->getMessage()];
+                $this->failRow($row, $e->getMessage());
             } catch (Throwable $e) {
                 $this->getLogger()->error('WFO posting upload: ' . $e->getMessage());
-                $row['errors'] = [self::SAVE_FAILED_MESSAGE];
-                // Entities of a rolled-back row must not be seen by the next one
-                $this->getEntityManager()->clear();
+                $this->failRow($row, self::SAVE_FAILED_MESSAGE);
+                // A failed flush closes the EntityManager: no later row can be saved in this request
+                $stopped = !$this->isEntityManagerOpen();
             }
         }
         unset($row);
-        $this->evaluateAfterWrite(array_values($changed));
+        $this->evaluateSaved(array_values($changed));
+        if ($stopped) {
+            // The rows not saved can be saved again with the same uploadId (checked again then)
+            $item = $this->getCache()->getItem($key);
+            $item->set([
+                'userId' => $cached['userId'],
+                'fileName' => $cached['fileName'],
+                'rows' => array_filter(
+                    $cached['rows'],
+                    fn (int $line) => !in_array($line, array_column(array_filter($checked, fn ($row) => $row['saved']), 'line'), true),
+                    ARRAY_FILTER_USE_KEY
+                ),
+            ]);
+            $item->expiresAfter(self::CACHE_SECONDS);
+            $this->getCache()->save($item);
+        }
         $saved = count(array_filter($checked, fn (array $row) => $row['saved']));
         return [
             'counts' => ['total' => count($checked), 'saved' => $saved, 'failed' => count($checked) - $saved],
             'rows' => $this->withoutInternals($checked),
+            'retry' => $stopped,
         ];
+    }
+
+    /**
+     * Evaluates the employees whose postings changed. When the EntityManager was closed by a failed flush this
+     * can't run: the nightly evaluation catches them up.
+     * @param int[] $empNumbers
+     */
+    public function evaluateSaved(array $empNumbers): void
+    {
+        if ($empNumbers === []) {
+            return;
+        }
+        if (!$this->isEntityManagerOpen()) {
+            $this->getLogger()->warning(
+                'WFO posting upload: not evaluated (the nightly run will): ' . implode(', ', $empNumbers)
+            );
+            return;
+        }
+        $this->evaluateAfterWrite($empNumbers);
+    }
+
+    public function isEntityManagerOpen(): bool
+    {
+        return $this->getEntityManager()->isOpen();
+    }
+
+    private function failRow(array &$row, string ...$messages): void
+    {
+        $row['errors'] = $messages;
+        $row['overwrites'] = [];
+        $row['status'] = self::STATUS_ERROR;
     }
 
     /**
@@ -236,10 +290,15 @@ class PostingUploadService
     {
         $reader = $this->getReader();
         $employees = [];
+        $ambiguous = [];
         foreach ($this->getWfoEmployeeSetupDao()->getCurrentEmployeesByEmployeeIds(
             array_column($rows, PostingUploadReader::COLUMN_EMPLOYEE_ID)
         ) as $employee) {
-            $employees[strtolower((string)$employee->getEmployeeId())] = $employee;
+            $key = strtolower((string)$employee->getEmployeeId());
+            if (isset($employees[$key])) {
+                $ambiguous[$key] = true;
+            }
+            $employees[$key] = $employee;
         }
         $postings = [];
         foreach ($this->getWfoEmployeeSetupDao()->getPostingsOf(array_map(
@@ -253,9 +312,12 @@ class PostingUploadService
         $checked = [];
         foreach ($rows as $line => $row) {
             $errors = [];
-            $employee = $employees[strtolower($row[PostingUploadReader::COLUMN_EMPLOYEE_ID])] ?? null;
+            $key = strtolower($row[PostingUploadReader::COLUMN_EMPLOYEE_ID]);
+            $employee = isset($ambiguous[$key]) ? null : $employees[$key] ?? null;
             if ($row[PostingUploadReader::COLUMN_EMPLOYEE_ID] === '') {
                 $errors[] = 'Employee Id is required';
+            } elseif (isset($ambiguous[$key])) {
+                $errors[] = 'This Employee Id matches more than one employee';
             } elseif ($employee === null) {
                 $errors[] = 'No current employee with this Employee Id';
             } elseif ($employee->getEmpNumber() === $ownEmpNumber) {
@@ -268,10 +330,10 @@ class PostingUploadService
             $from = $reader->parseDate($row[PostingUploadReader::COLUMN_FROM]);
             $to = $reader->parseDate($row[PostingUploadReader::COLUMN_TO]);
             if ($from === null) {
-                $errors[] = 'From must be a date (yyyy-mm-dd or dd-mm-yyyy)';
+                $errors[] = 'From must be a date from 2000 to 2100 (yyyy-mm-dd or dd-mm-yyyy)';
             }
             if ($to === null) {
-                $errors[] = 'To must be a date (yyyy-mm-dd or dd-mm-yyyy)';
+                $errors[] = 'To must be a date from 2000 to 2100 (yyyy-mm-dd or dd-mm-yyyy)';
             }
             if ($from !== null && $to !== null && $to < $from) {
                 $errors[] = 'The to date can not be before the from date';

@@ -210,4 +210,25 @@ describe('orangehrmWfoPlugin/components/ClientPostingUpload.vue', () => {
     expect(vm.fileError).toBe("The 'To' column is missing");
     expect(vm.canSave).toBe(false);
   });
+
+  it('keeps the upload for another save after an interrupted save', async () => {
+    mockCreate.mockResolvedValue({data: {data: CHECK}});
+    mockRequest.mockResolvedValue({
+      data: {
+        data: {
+          counts: {total: 3, saved: 1, failed: 2},
+          rows: CHECK.rows,
+          retry: true,
+        },
+      },
+    });
+    const {vm} = await mountUpload();
+    vm.file = FILE;
+    vm.onCheck();
+    await flushPromises();
+    vm.onSave();
+    await flushPromises();
+    expect(vm.result.uploadId).toBe(CHECK.uploadId);
+    expect(vm.canSave).toBe(true);
+  });
 });

@@ -163,4 +163,50 @@ class PostingUploadServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertContains('E004', $ids);
         $this->assertNotContains('E006', $ids);
     }
+
+    public function testLongNoteAndAmbiguousEmployeeIdAreErrors(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE hs_hr_employee SET employee_id = 'E004' WHERE emp_number = 5"
+        );
+        $note = str_repeat('n', 300);
+        $rows = $this->byLine($this->check("E003,,Acme,2027-01-04,2027-01-31,$note\nE004,,Acme,2027-01-04,2027-01-31,\n"));
+        $this->assertSame('ERROR', $rows[2]['status']);
+        $this->assertSame('ERROR', $rows[3]['status']);
+        $this->assertStringContainsString('more than one', implode(' ', $rows[3]['errors']));
+    }
+
+    /**
+     * Review: a row that fails while saving is marked as an error; after a database failure the rest are not
+     * attempted, the saved rows are still evaluated and the upload can be saved again
+     */
+    public function testFailedRowIsAnErrorAndAClosedEntityManagerStopsTheRun(): void
+    {
+        $result = $this->check("E003,,Acme,2027-01-04,2027-01-31,\nE004,,Acme,2027-01-04,2027-01-31,\nE005,,Acme,2027-01-04,2027-01-31,\n");
+        $postings = $this->getMockBuilder(\OrangeHRM\Wfo\Service\ClientPostingService::class)
+            ->onlyMethods(['saveUploadedPosting'])
+            ->getMock();
+        $calls = 0;
+        $postings->method('saveUploadedPosting')->willReturnCallback(function () use (&$calls) {
+            $calls++;
+            if ($calls === 2) {
+                throw new \RuntimeException('Deadlock');
+            }
+            return [];
+        });
+        $service = $this->getMockBuilder(PostingUploadService::class)
+            ->onlyMethods(['getClientPostingService', 'evaluateSaved', 'isEntityManagerOpen'])
+            ->getMock();
+        $service->method('getClientPostingService')->willReturn($postings);
+        // A failed flush closes the EntityManager
+        $service->method('isEntityManagerOpen')->willReturnCallback(function () use (&$calls) {
+            return $calls < 2;
+        });
+        $service->expects($this->once())->method('evaluateSaved')->with([3]);
+        $saved = $service->save($result['uploadId'], true);
+        $this->assertSame(['total' => 3, 'saved' => 1, 'failed' => 2], $saved['counts']);
+        $this->assertSame(2, $calls);
+        $this->assertSame(['OK', 'ERROR', 'ERROR'], array_column($saved['rows'], 'status'));
+        $this->assertTrue($saved['retry']);
+    }
 }

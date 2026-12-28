@@ -503,6 +503,9 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
      */
     public function testFutureJoinerOnTheRulesPolicyIsUnchanged(): void
     {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE hs_hr_employee SET joined_date = '2027-01-11' WHERE emp_number = 3"
+        );
         $this->addAssignment(3, 1, '2027-01-11', 'rule');
         $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
         $this->assertContains(3, array_column($preview['unchanged'], 'empNumber'));
