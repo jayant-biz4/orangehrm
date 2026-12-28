@@ -38,7 +38,7 @@ use Throwable;
 /**
  * Who may change role rules:
  * - HR rules: a WfoHr user, or an Admin only while no active user resolves to WfoHr (bootstrap)
- * - VIEWER rules: Admin only
+ * - VIEWER and PLANNER rules: Admin only
  * The last HR rule can't be deleted, so the HR team can't be emptied and the Admin bootstrap reopened.
  */
 class WfoRoleRuleService
@@ -162,7 +162,8 @@ class WfoRoleRuleService
                     throw new ForbiddenException();
                 }
             }
-            if (in_array(WfoRoleRule::ROLE_VIEWER, $roles, true) && !$this->isAdminCaller()) {
+            // Viewer and Planner rules are Admin's
+            if (count($roles) > $hrRuleCount && !$this->isAdminCaller()) {
                 throw new ForbiddenException();
             }
 

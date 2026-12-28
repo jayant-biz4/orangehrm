@@ -36,7 +36,11 @@ jest.mock('@/core/util/composable/useDateFormat', () => ({
 
 jest.mock('@/orangehrmWfoPlugin/components/RoleRuleList', () => ({
   __esModule: true,
-  default: {template: '<div />'},
+  default: {
+    name: 'RoleRuleList',
+    props: ['role', 'title'],
+    template: '<div />',
+  },
 }));
 
 jest.mock('@/core/util/services/api.service', () => ({
@@ -112,6 +116,14 @@ describe('orangehrmWfoPlugin/pages/Settings.vue presence sources', () => {
   beforeEach(() => {
     mockRequest.mockReset();
     mockRequest.mockResolvedValue({data: {data: {}}});
+  });
+
+  it('lists the Viewer and Planner rules', async () => {
+    const {wrapper} = await mountPage();
+    const roles = wrapper
+      .findAllComponents({name: 'RoleRuleList'})
+      .map((list) => list.props('role'));
+    expect(roles).toEqual(['VIEWER', 'PLANNER']);
   });
 
   it('shows a checkbox per available source, checked as configured', async () => {
