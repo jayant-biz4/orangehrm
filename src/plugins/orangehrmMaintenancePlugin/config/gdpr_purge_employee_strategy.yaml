@@ -313,6 +313,12 @@ Entities:
         match_by:
           - { match: employee }
 
+  WfoHometownRequest:
+    PurgeStrategy:
+      Destroy:
+        match_by:
+          - { match: employee }
+
   WfoAttachment:
     PurgeStrategy:
       Destroy:

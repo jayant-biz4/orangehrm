@@ -265,6 +265,17 @@ describe('orangehrmWfoPlugin/pages/Requests.vue', () => {
     expect(wrapper.find('.wfo-exception-row').exists()).toBe(false);
   });
 
+  test('?tab=hometown opens the Home town tab', async () => {
+    window.history.pushState({}, '', '/wfo/viewRequests?tab=hometown');
+    try {
+      const wrapper = await mountPage(true);
+      expect(wrapper.find('.hometown-tab-stub').exists()).toBe(true);
+      expect(wrapper.find('.wfo-exception-row').exists()).toBe(false);
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   test('a supervisor-only user sees only the Home town tab and never loads exceptions', async () => {
     const wrapper = await mountPage(false, 6, {
       isViewer: false,

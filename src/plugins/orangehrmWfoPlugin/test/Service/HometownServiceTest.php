@@ -66,7 +66,7 @@ class HometownServiceTest extends KernelTestCase
         $connection = $this->getEntityManager()->getConnection();
         EvaluationServiceTest::cleanUp($connection);
         $connection->executeStatement(
-            "DELETE FROM hs_hr_config WHERE name IN ('wfo.hometown_visibility', 'wfo.hometown_warn_days', 'wfo.exception_backdate_days')"
+            "DELETE FROM hs_hr_config WHERE name IN ('wfo.hometown_visibility', 'wfo.hometown_warn_days', 'wfo.exception_backdate_days', 'instance.base_url')"
         );
         $connection->executeStatement('DELETE FROM ohrm_wfo_assignment WHERE id = 30');
         $connection->executeStatement('DELETE FROM ohrm_wfo_policy_version WHERE id = 20');
@@ -200,6 +200,18 @@ class HometownServiceTest extends KernelTestCase
     private function clearQueue(): void
     {
         $this->getEntityManager()->getConnection()->executeStatement('DELETE FROM ohrm_mail_queue');
+    }
+
+    public function testSubmittedMailLinksToTheHomeTownTab(): void
+    {
+        $this->configureMail();
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->insert('hs_hr_config', ['name' => 'instance.base_url', 'value' => 'https://hr.example.com']);
+        $this->apply('2027-01-18', '2027-01-22');
+
+        $mails = WfoExceptionMailTest::queued($this);
+        $this->assertCount(1, $mails);
+        $this->assertStringContainsString('https://hr.example.com/wfo/viewRequests?tab=hometown', $mails[0]['body']);
     }
 
     public function testApplyCreatesPendingAndMailsHr(): void

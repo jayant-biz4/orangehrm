@@ -40,6 +40,9 @@ WfoException:
   - {id: 1, emp_number: 1, date: '2026-12-08', category: 'ILLNESS', reason: 'Fever', makeup_date: '2026-12-11', status: 'APPROVED_MAKEUP', raised_by_hr: 1, decision_comment: 'Get well', created_at: '2026-12-08 00:00:00'}
   - {id: 2, emp_number: 2, date: '2026-12-08', category: 'PERSONAL', reason: 'Errand', status: 'PENDING', decided_by: 1, created_at: '2026-12-08 00:00:00'}
 
+WfoHometownRequest:
+  - {id: 1, emp_number: 1, requested_from: '2026-12-14', requested_to: '2026-12-18', from_date: '2026-12-14', to_date: '2026-12-16', home_town: 'Pune', reason: 'Family', status: 'APPROVED', source: 'HR', decision_comment: 'Take care', created_at: '2026-12-08 00:00:00'}
+
 WfoAttachment:
   - {id: 1, emp_number: 1, owner_type: 'EXCEPTION', owner_id: 1, file_name: 'note.pdf', file_type: 'application/pdf', file_size: 4, content: 'test', created_at: '2026-12-08 01:00:00'}
 

@@ -31,6 +31,7 @@ use OrangeHRM\Entity\WfoDayResult;
 use OrangeHRM\Entity\WfoEmploymentGap;
 use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Entity\WfoPeriodResult;
 use OrangeHRM\Entity\WfoReminder;
 use OrangeHRM\Entity\WfoSchedule;
@@ -78,6 +79,7 @@ class WfoPurgeTest extends KernelTestCase
 
         $this->getEntityManager()->clear();
         $this->assertCount(0, $this->getRepository(WfoException::class)->findBy(['employee' => 1]));
+        $this->assertCount(0, $this->getRepository(WfoHometownRequest::class)->findBy(['employee' => 1]));
         $this->assertCount(0, $this->getRepository(WfoAttachment::class)->findBy(['employee' => 1]));
         $this->assertCount(0, $this->getRepository(WfoAttachmentAccess::class)->findAll());
         $this->assertCount(0, $this->getRepository(WfoReminder::class)->findBy(['employee' => 1]));

@@ -88,6 +88,16 @@ class WfoAccessTest extends KernelTestCase
         $this->assertTrue($exception['raisedByHr']);
         $this->assertEquals('Get well', $exception['decisionComment']);
 
+        $this->assertCount(1, $result['WfoHometownRequest']);
+        $hometown = $result['WfoHometownRequest'][0];
+        $this->assertEquals('2026-12-14', $hometown['requestedFrom']);
+        $this->assertEquals('2026-12-16', $hometown['toDate']);
+        $this->assertEquals('Pune', $hometown['homeTown']);
+        $this->assertEquals('Family', $hometown['reason']);
+        $this->assertEquals('APPROVED', $hometown['status']);
+        $this->assertEquals('HR', $hometown['source']);
+        $this->assertEquals('Take care', $hometown['decisionComment']);
+
         $this->assertEquals('note.pdf', $result['WfoAttachment'][0]['fileName']);
         $this->assertEquals('application/pdf', $result['WfoAttachment'][0]['fileType']);
         $this->assertEquals(4, $result['WfoAttachment'][0]['fileSize']);

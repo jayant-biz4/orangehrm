@@ -532,6 +532,22 @@ Entities :
           - {field: "decisionComment"}
           - {field: "cancelReason"}
 
+  WfoHometownRequest:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee}
+        parameters:
+          - {field: "requestedFrom", class: 'FormatWithDate'}
+          - {field: "requestedTo", class: 'FormatWithDate'}
+          - {field: "fromDate", class: 'FormatWithDate'}
+          - {field: "toDate", class: 'FormatWithDate'}
+          - {field: "homeTown"}
+          - {field: "reason"}
+          - {field: "status"}
+          - {field: "source"}
+          - {field: "decisionComment"}
+
   WfoAttachment:
     AccessStrategy:
       Basic:

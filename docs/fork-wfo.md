@@ -864,3 +864,87 @@ their role.
 themselves, for example sending themselves to Exempt. Their own Apply Rules run skips them, but the next run by
 another Planner or HR applies it. History records who wrote the rule and who ran it. A later change could flag
 rule-driven changes to the rule author's own record in the Apply Rules preview. Deploy: code, `orangehrm:wfo:schema`, `cache:clear`; menus show at the next login.
+
+## Home town
+
+Periods during which an employee works from their home town. Entity `WfoHometownRequest`
+(`ohrm_wfo_hometown_request`, created by `orangehrm:wfo:schema`), service `HometownService`. WFO HR is the only
+decision maker: there is no manager approval step.
+
+### Who sees what
+
+| Who | Sees | Can do |
+|---|---|---|
+| Employee | own requests (`/my` endpoints; the "consulted" list is never returned) | apply (setting `link`), cancel a pending request, cancel an approved one before it starts, add/remove documents while pending |
+| WFO HR | all | record a period (approved at once), approve (optionally shorter dates), reject (comment required), end an approved period early, cancel an approved period. No Cancel on a pending request: Reject is the HR path |
+| WFO Viewer (incl. DMs, CXOs) | all, documents included | read only |
+| Supervisor | requests of employees who report **directly** to them (any reporting method), file names only | read only |
+
+A user who is both Viewer and supervisor sees all. HR cannot decide, end or cancel their own request. A
+supervisor with at least one active direct reportee reaches WFO > Requests even when exempt or without a
+policy; the page then shows only the Home town tab. Every document view or download is logged
+(`WfoAttachmentAccess`).
+
+### Rules (as built)
+
+- `from <= to`. Employees may back-date by at most `wfo.exception_backdate_days`; HR any date on or after the
+  WFO go-live date.
+- One active period: a new request cannot overlap another PENDING or APPROVED one of the same employee.
+- BLOCK schedule on any day of the range: the employee cannot apply and HR cannot record (422). FLEX periods
+  are stored and shown but have no evaluation effect yet.
+- Approve: inside the requested range only. In one transaction PENDING and APPROVED exceptions dated inside the
+  period are cancelled (reason "Covered by home-town period"), make-up dates inside it named by other
+  exceptions are cleared (the exception stays APPROVED_MAKEUP without a date), history rows are written, and
+  the employee is re-evaluated from `from_date`.
+- Exceptions (and make-up dates) inside an APPROVED period are refused.
+- End early (approved only): new end >= `from_date - 1` and < `to_date`; before `from_date` cancels the
+  request. Later days are required again. Cancelling an approved period re-evaluates from `from_date`;
+  cancelled exceptions are not restored.
+- Wrong-status actions by HR answer 403 (not 422 as exceptions do).
+- The decision dialog warns when the approved range exceeds `wfo.hometown_warn_days`; it does not block.
+- Every create, decision, cancel and end-early writes a `WfoHistory` row (entity `hometown`).
+
+### Endpoints and data groups
+
+| Endpoint | Data group |
+|---|---|
+| `/api/v2/wfo/hometown-requests` (GET, POST), `/{id}` (GET, PUT: `APPROVE`, `REJECT`, `END`, `CANCEL`) | `apiv2_wfo_hometown_requests` |
+| `/api/v2/wfo/hometown-requests/{requestId}/attachments` | `apiv2_wfo_hometown_request_attachments` |
+| `/api/v2/wfo/hometown-preview` (what an approval would cancel or release) | `apiv2_wfo_hometown_preview` (WfoHr read) |
+| `/api/v2/wfo/my/hometown-requests` (GET, POST), `/{id}` (GET, PUT cancel) | `apiv2_wfo_my_hometown_requests` |
+| `/api/v2/wfo/my/hometown-requests/{requestId}/attachments` | `apiv2_wfo_my_hometown_request_attachments` |
+| `/api/v2/wfo/my/hometown-preview` | `apiv2_wfo_my_hometown_preview` (ESS read) |
+
+Supervisors get scoping from the API (direct reportees only), not from the core Supervisor role's chain
+visibility. Files opened through `/wfo/attachments/{id}`, as for exceptions.
+
+### Settings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `wfo.hometown_visibility` | `link` | `link`: employees see "Other requests" on My WFO and can apply. `approvers_only`: the link and the employee API are closed; HR can still record |
+| `wfo.hometown_warn_days` | `30` | Calendar-day length above which the decision dialog warns |
+
+Both are on the WFO Settings page.
+
+### Emails
+
+| Email | To | Link |
+|---|---|---|
+| `wfo.hometown.submitted` | WFO HR, when an employee applies | `/wfo/viewRequests?tab=hometown` (opens the Home town tab) |
+| `wfo.hometown.decided` | the employee, on approve, reject, end early, cancel or HR recording; lists cancelled exceptions and released make-up dates in one mail | My WFO |
+
+Links are absolute only when `instance.base_url` is set.
+
+### Evaluation effect
+
+Approved periods are loaded per employee into `EmployeeInputs`. An expected office day inside one is
+EXCUSED with reason `HOMETOWN` ("Excused (home town)"), after holiday and leave checks, and also before the day
+has passed (not NOT_YET). Each excused home-town work day extends an open make-up window by one work day, like
+holidays. An office day attended inside a period is still counted, and an unscheduled one is EXTRA and can make
+up an earlier miss. Pending requests never excuse days.
+
+### Privacy
+
+The GDPR access export includes `WfoHometownRequest` rows (`gdpr_access_employee_strategy.yml`), and the purge
+strategy destroys them (`gdpr_purge_employee_strategy.yaml`).

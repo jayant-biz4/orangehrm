@@ -49,6 +49,8 @@ class WfoMailProcessor implements MailProcessor
     public const MY_WFO_PATH = '/wfo/viewMyWfo';
     // WFO › Requests (step 3 Task 8)
     public const REQUESTS_PATH = '/wfo/viewRequests';
+    // the Requests page opens its Home town tab for this query (home-town mails to HR)
+    public const HOMETOWN_REQUESTS_PATH = '/wfo/viewRequests?tab=hometown';
     public const DATE_FORMAT = 'D, j M Y';
 
     private const STATUS_LABELS = [
@@ -127,8 +129,16 @@ class WfoMailProcessor implements MailProcessor
             'toDate' => $this->formatDate($event->getDetail('toDate')),
             'cancelledDates' => $this->formatDates($event->getDetail('cancelledDates') ?? []),
             'releasedDates' => $this->formatDates($event->getDetail('releasedDates') ?? []),
-            'link' => $this->getLink($recipientRole === self::RECIPIENT_HR ? self::REQUESTS_PATH : self::MY_WFO_PATH),
+            'link' => $this->getLink($this->getLinkPath($emailName, $recipientRole)),
         ];
+    }
+
+    private function getLinkPath(string $emailName, string $recipientRole): string
+    {
+        if ($recipientRole !== self::RECIPIENT_HR) {
+            return self::MY_WFO_PATH;
+        }
+        return $emailName === WfoMailer::HOMETOWN_SUBMITTED ? self::HOMETOWN_REQUESTS_PATH : self::REQUESTS_PATH;
     }
 
     private function getLink(string $path): ?string

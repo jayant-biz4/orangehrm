@@ -81,8 +81,11 @@ export default {
   },
 
   data() {
+    // ?tab=hometown (email links) opens the Home town tab
+    const wantsHometown =
+      new URLSearchParams(window.location.search).get('tab') === 'hometown';
     return {
-      tab: this.canSeeExceptions ? 'exceptions' : 'hometown',
+      tab: this.canSeeExceptions && !wantsHometown ? 'exceptions' : 'hometown',
     };
   },
 
