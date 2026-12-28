@@ -324,6 +324,72 @@ apiv2_wfo_exception_attachments:
   requirements:
     exceptionId: \d+
 
+apiv2_wfo_my_hometown_requests:
+  path: /api/v2/wfo/my/hometown-requests
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyHometownRequestAPI
+
+apiv2_wfo_my_hometown_request:
+  path: /api/v2/wfo/my/hometown-requests/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyHometownRequestAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_my_hometown_request_attachments:
+  path: /api/v2/wfo/my/hometown-requests/{requestId}/attachments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoMyHometownAttachmentAPI
+  requirements:
+    requestId: \d+
+
+apiv2_wfo_my_hometown_preview:
+  path: /api/v2/wfo/my/hometown-preview
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoMyHometownPreviewAPI
+
+apiv2_wfo_hometown_requests:
+  path: /api/v2/wfo/hometown-requests
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoHometownRequestAPI
+
+apiv2_wfo_hometown_request:
+  path: /api/v2/wfo/hometown-requests/{id}
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, PUT ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoHometownRequestAPI
+  requirements:
+    id: \d+
+
+apiv2_wfo_hometown_request_attachments:
+  path: /api/v2/wfo/hometown-requests/{requestId}/attachments
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET, POST, DELETE ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoHometownAttachmentAPI
+  requirements:
+    requestId: \d+
+
+apiv2_wfo_hometown_preview:
+  path: /api/v2/wfo/hometown-preview
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    id: 0
+    _api: OrangeHRM\Wfo\Api\WfoHometownPreviewAPI
+
 # File route: access is checked in the controller (T-R9)
 wfo_attachment:
   path: /wfo/attachments/{id}

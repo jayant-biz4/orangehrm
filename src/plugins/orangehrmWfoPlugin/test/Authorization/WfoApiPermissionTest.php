@@ -51,9 +51,15 @@ use OrangeHRM\Wfo\Api\WfoClientPostingAPI;
 use OrangeHRM\Wfo\Api\WfoEmployeeLookupAPI;
 use OrangeHRM\Wfo\Api\WfoExceptionAPI;
 use OrangeHRM\Wfo\Api\WfoExceptionAttachmentAPI;
+use OrangeHRM\Wfo\Api\WfoHometownAttachmentAPI;
+use OrangeHRM\Wfo\Api\WfoHometownPreviewAPI;
+use OrangeHRM\Wfo\Api\WfoHometownRequestAPI;
 use OrangeHRM\Wfo\Api\WfoLookupAPI;
 use OrangeHRM\Wfo\Api\WfoMyExceptionAPI;
 use OrangeHRM\Wfo\Api\WfoMyExceptionAttachmentAPI;
+use OrangeHRM\Wfo\Api\WfoMyHometownAttachmentAPI;
+use OrangeHRM\Wfo\Api\WfoMyHometownPreviewAPI;
+use OrangeHRM\Wfo\Api\WfoMyHometownRequestAPI;
 use OrangeHRM\Wfo\Api\WfoPolicyAPI;
 use OrangeHRM\Wfo\Api\WfoRoleRuleAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleAPI;
@@ -281,5 +287,33 @@ class WfoApiPermissionTest extends KernelTestCase
         // Admin (5) and a plain employee (7)
         $this->assertSame($none, $this->getCrud(5, WfoClientPostingUploadAPI::class));
         $this->assertSame($none, $this->getCrud(7, WfoClientPostingUploadAPI::class));
+    }
+
+    /**
+     * Home-town requests: only WfoHr records and decides (PUT) and previews; the viewer reads (a PUT from them is
+     * refused with 403 by the data group); a plain ESS user has the /my endpoints and their own preview
+     */
+    public function testViewerCannotDecide(): void
+    {
+        // the Admin (user 5) is also a WFO viewer
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_role_rule', [
+            'role' => WfoRoleRule::ROLE_VIEWER,
+            'rule_type' => WfoRoleRule::RULE_TYPE_USER,
+            'ref_id' => 5,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $none = [false, false, false, false];
+        $this->assertSame([true, true, true, false], $this->getCrud(1, WfoHometownRequestAPI::class));
+        $this->assertSame([true, true, false, true], $this->getCrud(1, WfoHometownAttachmentAPI::class));
+        $this->assertSame([true, false, false, false], $this->getCrud(1, WfoHometownPreviewAPI::class));
+        $this->assertSame([true, false, false, false], $this->getCrud(5, WfoHometownRequestAPI::class));
+        $this->assertSame([true, false, false, false], $this->getCrud(5, WfoHometownAttachmentAPI::class));
+        $this->assertSame($none, $this->getCrud(5, WfoHometownPreviewAPI::class));
+        $this->assertSame($none, $this->getCrud(7, WfoHometownRequestAPI::class));
+        $this->assertSame($none, $this->getCrud(7, WfoHometownAttachmentAPI::class));
+        $this->assertSame($none, $this->getCrud(7, WfoHometownPreviewAPI::class));
+        $this->assertSame([true, true, true, false], $this->getCrud(7, WfoMyHometownRequestAPI::class));
+        $this->assertSame([true, true, false, true], $this->getCrud(7, WfoMyHometownAttachmentAPI::class));
+        $this->assertSame([true, false, false, false], $this->getCrud(7, WfoMyHometownPreviewAPI::class));
     }
 }

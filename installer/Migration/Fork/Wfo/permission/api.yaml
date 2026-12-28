@@ -435,3 +435,27 @@ apiv2_wfo_hometown_request_attachments:
     - { role: WfoHr, permission: { read: true, create: true, update: false, delete: true } }
     - { role: WfoViewer, permission: { read: true, create: false, update: false, delete: false } }
     - { role: Supervisor, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_hometown_preview:
+  description: 'API-v2 WFO - Home Town Preview'
+  api: OrangeHRM\Wfo\Api\WfoHometownPreviewAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+
+apiv2_wfo_my_hometown_preview:
+  description: 'API-v2 WFO - My Home Town Preview'
+  api: OrangeHRM\Wfo\Api\WfoMyHometownPreviewAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: ESS, permission: { read: true, create: false, update: false, delete: false } }

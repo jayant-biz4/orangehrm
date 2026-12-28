@@ -472,6 +472,10 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertEquals(['can_read' => 1, 'can_create' => 1, 'can_update' => 1, 'can_delete' => 0], $grant('apiv2_wfo_my_hometown_requests', 'ESS'));
         $this->assertEquals(['can_read' => 1, 'can_create' => 1, 'can_update' => 0, 'can_delete' => 1], $grant('apiv2_wfo_my_hometown_request_attachments', 'ESS'));
         $this->assertFalse($grant('apiv2_wfo_hometown_requests', 'ESS'));
+        $this->assertEquals(['can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0], $grant('apiv2_wfo_hometown_preview', 'WfoHr'));
+        $this->assertFalse($grant('apiv2_wfo_hometown_preview', 'Supervisor'));
+        $this->assertFalse($grant('apiv2_wfo_hometown_preview', 'WfoViewer'));
+        $this->assertEquals(['can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0], $grant('apiv2_wfo_my_hometown_preview', 'ESS'));
         $this->assertEquals(
             1,
             $this->countRows(
@@ -565,8 +569,8 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            // + apiv2_wfo_client_posting_uploads, + 4 home-town request groups
-            34,
+            // + apiv2_wfo_client_posting_uploads, + 4 home-town request groups, + 2 home-town preview groups
+            36,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(

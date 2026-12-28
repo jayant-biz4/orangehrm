@@ -22,6 +22,8 @@ namespace OrangeHRM\Wfo\Dao;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
+use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\ReportTo;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Wfo\Dto\WfoHometownSearchFilterParams;
 
@@ -161,5 +163,52 @@ class WfoHometownDao extends BaseDao
             ];
         }
         return $periods;
+    }
+
+    /**
+     * Who the supervisor sees home-town requests of: employees reporting directly to them (any reporting method),
+     * not terminated. Never the chain below them
+     *
+     * @return int[]
+     */
+    public function getDirectReporteeEmpNumbers(int $supervisorEmpNumber): array
+    {
+        $rows = $this->createQueryBuilder(ReportTo::class, 'reportTo')
+            ->select('DISTINCT IDENTITY(reportTo.subordinate) AS empNumber')
+            ->innerJoin('reportTo.subordinate', 'subordinate')
+            ->andWhere('reportTo.supervisor = :supervisor')
+            ->setParameter('supervisor', $supervisorEmpNumber)
+            ->andWhere('subordinate.employeeTerminationRecord IS NULL')
+            ->getQuery()
+            ->getArrayResult();
+        return array_map(fn (array $row) => (int)$row['empNumber'], $rows);
+    }
+
+    /**
+     * Names of the consulted managers; purged employees are left out
+     *
+     * @param int[] $empNumbers
+     * @return array<int, array{empNumber: int, firstName: string, lastName: string}> by emp number
+     */
+    public function getEmployeeNames(array $empNumbers): array
+    {
+        if ($empNumbers === []) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder(Employee::class, 'employee')
+            ->select('employee.empNumber', 'employee.firstName', 'employee.lastName')
+            ->andWhere('employee.empNumber IN (:empNumbers)')
+            ->setParameter('empNumbers', $empNumbers)
+            ->getQuery()
+            ->getArrayResult();
+        $names = [];
+        foreach ($rows as $row) {
+            $names[(int)$row['empNumber']] = [
+                'empNumber' => (int)$row['empNumber'],
+                'firstName' => $row['firstName'],
+                'lastName' => $row['lastName'],
+            ];
+        }
+        return $names;
     }
 }

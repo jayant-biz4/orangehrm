@@ -69,6 +69,32 @@ class WfoAttachmentDao extends BaseDao
             ->getSingleScalarResult();
     }
 
+    /**
+     * One query for a list of owners
+     * @param int[] $ownerIds
+     * @return array<int, int> owner id => count; owners without attachments are left out
+     */
+    public function countAttachmentsByOwner(string $ownerType, array $ownerIds): array
+    {
+        if ($ownerIds === []) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder(WfoAttachment::class, 'attachment')
+            ->select('attachment.ownerId AS ownerId', 'COUNT(attachment.id) AS total')
+            ->andWhere('attachment.ownerType = :ownerType')
+            ->setParameter('ownerType', $ownerType)
+            ->andWhere('attachment.ownerId IN (:ownerIds)')
+            ->setParameter('ownerIds', $ownerIds)
+            ->groupBy('attachment.ownerId')
+            ->getQuery()
+            ->getArrayResult();
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(int)$row['ownerId']] = (int)$row['total'];
+        }
+        return $counts;
+    }
+
     public function saveAttachment(WfoAttachment $attachment): WfoAttachment
     {
         $this->persist($attachment);

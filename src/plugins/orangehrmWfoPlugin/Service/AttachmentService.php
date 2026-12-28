@@ -25,20 +25,22 @@ use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
+use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoAttachment;
 use OrangeHRM\Entity\WfoAttachmentAccess;
 use OrangeHRM\Entity\WfoException;
+use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Wfo\Dao\WfoAttachmentDao;
 use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 use Throwable;
 
 /**
  * Fork patch (WFO)
- * Files of exceptions (home-town requests later), stored like ohrm_claim_attachment (NFR-10, T-R29): PDF, PNG or
+ * Files of exceptions and home-town requests, stored like ohrm_claim_attachment (NFR-10, T-R29): PDF, PNG or
  * JPEG as detected by finfo, agreeing with the extension; at most `wfo.attachment_max_mb` each and MAX_FILES per
- * exception; added and removed only while the exception is pending. Who may call is decided by the endpoints (owner on
- * /my, WfoHr otherwise) and by the file route.
+ * owner; added and removed only while the exception is pending (a home-town request: pending, or also approved for
+ * WFO HR). Who may call is decided by the endpoints (owner on /my, WfoHr otherwise) and by the file route.
  */
 class AttachmentService
 {
@@ -64,6 +66,8 @@ class AttachmentService
     public const SIZE_MESSAGE = 'The file can be at most %d MB';
     public const COUNT_MESSAGE = 'At most 5 files can be attached';
     public const NOT_PENDING_MESSAGE = 'Attachments can only be added or removed while the exception is pending';
+    public const HOMETOWN_NOT_PENDING_MESSAGE = 'Attachments can only be added or removed while the request is pending';
+    public const HOMETOWN_FINAL_MESSAGE = 'Attachments can not be changed once the request is rejected or cancelled';
 
     private ?WfoAttachmentDao $wfoAttachmentDao = null;
     private ?WfoSettingsService $wfoSettingsService = null;
@@ -107,6 +111,88 @@ class AttachmentService
      */
     public function addExceptionAttachment(WfoException $exception, string $fileName, string $content): array
     {
+        return $this->addAttachment(
+            WfoAttachment::OWNER_EXCEPTION,
+            $exception->getId(),
+            $exception->getEmployee(),
+            fn () => $this->assertPending($exception),
+            $fileName,
+            $content
+        );
+    }
+
+    /**
+     * @param int[] $ids all must be the exception's (else 404)
+     * @return int[] the deleted ids
+     * @throws InvalidParamException|RecordNotFoundException
+     */
+    public function deleteExceptionAttachments(WfoException $exception, array $ids): array
+    {
+        return $this->deleteAttachments(
+            WfoAttachment::OWNER_EXCEPTION,
+            $exception->getId(),
+            $exception->getEmployee()->getEmpNumber(),
+            fn () => $this->assertPending($exception),
+            $ids
+        );
+    }
+
+    /**
+     * Metadata only, oldest first
+     * @return array[] see WfoAttachmentDao::getAttachmentMetadata
+     */
+    public function getHometownAttachments(WfoHometownRequest $request): array
+    {
+        return $this->getWfoAttachmentDao()
+            ->getAttachmentMetadata(WfoAttachment::OWNER_HOMETOWN, $request->getId());
+    }
+
+    /**
+     * The employee adds while the request is pending; WFO HR while it is pending or approved
+     * @return array the new attachment's metadata
+     * @throws InvalidParamException
+     */
+    public function addHometownAttachment(WfoHometownRequest $request, string $fileName, string $content, bool $byHr): array
+    {
+        return $this->addAttachment(
+            WfoAttachment::OWNER_HOMETOWN,
+            $request->getId(),
+            $request->getEmployee(),
+            fn () => $this->assertHometownEditable($request, $byHr),
+            $fileName,
+            $content
+        );
+    }
+
+    /**
+     * Same states as addHometownAttachment()
+     * @param int[] $ids all must be the request's (else 404)
+     * @return int[] the deleted ids
+     * @throws InvalidParamException|RecordNotFoundException
+     */
+    public function deleteHometownAttachments(WfoHometownRequest $request, array $ids, bool $byHr): array
+    {
+        return $this->deleteAttachments(
+            WfoAttachment::OWNER_HOMETOWN,
+            $request->getId(),
+            $request->getEmployee()->getEmpNumber(),
+            fn () => $this->assertHometownEditable($request, $byHr),
+            $ids
+        );
+    }
+
+    /**
+     * @param callable $assertState run under the employee lock; throws when the owner can't change
+     * @throws InvalidParamException
+     */
+    private function addAttachment(
+        string $ownerType,
+        int $ownerId,
+        Employee $employee,
+        callable $assertState,
+        string $fileName,
+        string $content
+    ): array {
         $fileName = $this->cleanFileName($fileName);
         $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
         $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($content);
@@ -118,18 +204,17 @@ class AttachmentService
             throw $this->invalidParam(sprintf(self::SIZE_MESSAGE, intdiv($maxBytes, 1024 * 1024)));
         }
         $dao = $this->getWfoAttachmentDao();
-        $employee = $exception->getEmployee();
         $id = $this->getWfoEmployeeLock()->run(
             $employee->getEmpNumber(),
-            function () use ($dao, $exception, $employee, $fileName, $type, $content) {
-                $this->assertPending($exception);
-                if ($dao->countAttachments(WfoAttachment::OWNER_EXCEPTION, $exception->getId()) >= self::MAX_FILES) {
+            function () use ($dao, $ownerType, $ownerId, $employee, $assertState, $fileName, $type, $content) {
+                $assertState();
+                if ($dao->countAttachments($ownerType, $ownerId) >= self::MAX_FILES) {
                     throw $this->invalidParam(self::COUNT_MESSAGE);
                 }
                 $attachment = new WfoAttachment();
                 $attachment->setEmployee($employee);
-                $attachment->setOwnerType(WfoAttachment::OWNER_EXCEPTION);
-                $attachment->setOwnerId($exception->getId());
+                $attachment->setOwnerType($ownerType);
+                $attachment->setOwnerId($ownerId);
                 $attachment->setFileName($fileName);
                 $attachment->setFileType($type);
                 $attachment->setFileSize(strlen($content));
@@ -146,23 +231,29 @@ class AttachmentService
     }
 
     /**
-     * @param int[] $ids all must be the exception's (else 404)
-     * @return int[] the deleted ids
+     * @param callable $assertState run under the employee lock
+     * @param int[] $ids
+     * @return int[]
      * @throws InvalidParamException|RecordNotFoundException
      */
-    public function deleteExceptionAttachments(WfoException $exception, array $ids): array
-    {
+    private function deleteAttachments(
+        string $ownerType,
+        int $ownerId,
+        int $empNumber,
+        callable $assertState,
+        array $ids
+    ): array {
         $dao = $this->getWfoAttachmentDao();
         return $this->getWfoEmployeeLock()->run(
-            $exception->getEmployee()->getEmpNumber(),
-            function () use ($dao, $exception, $ids) {
-                $this->assertPending($exception);
+            $empNumber,
+            function () use ($dao, $ownerType, $ownerId, $assertState, $ids) {
+                $assertState();
                 $ids = array_values(array_unique(array_map('intval', $ids)));
-                $owned = $dao->getOwnedIds(WfoAttachment::OWNER_EXCEPTION, $exception->getId(), $ids);
+                $owned = $dao->getOwnedIds($ownerType, $ownerId, $ids);
                 if ($ids === [] || count($owned) !== count($ids)) {
                     throw new RecordNotFoundException();
                 }
-                $dao->deleteAttachments(WfoAttachment::OWNER_EXCEPTION, $exception->getId(), $ids);
+                $dao->deleteAttachments($ownerType, $ownerId, $ids);
                 return $ids;
             }
         );
@@ -176,6 +267,21 @@ class AttachmentService
         $this->getEntityManager()->refresh($exception);
         if ($exception->getStatus() !== WfoException::STATUS_PENDING) {
             throw $this->invalidParam(self::NOT_PENDING_MESSAGE, 'status');
+        }
+    }
+
+    /**
+     * @throws InvalidParamException
+     */
+    private function assertHometownEditable(WfoHometownRequest $request, bool $byHr): void
+    {
+        $this->getEntityManager()->refresh($request);
+        $allowed = $byHr ? WfoHometownRequest::ACTIVE_STATUSES : [WfoHometownRequest::STATUS_PENDING];
+        if (!in_array($request->getStatus(), $allowed, true)) {
+            throw $this->invalidParam(
+                $byHr ? self::HOMETOWN_FINAL_MESSAGE : self::HOMETOWN_NOT_PENDING_MESSAGE,
+                'status'
+            );
         }
     }
 
