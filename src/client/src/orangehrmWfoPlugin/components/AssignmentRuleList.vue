@@ -441,6 +441,8 @@ export default {
     onSaved() {
       this.dialog = null;
       this.loadRules();
+      // The Everyone else count moves with the rules
+      this.loadDefault();
       this.$refs.applyDialog.showDialog().then((confirmation) => {
         if (confirmation === 'ok') {
           navigate('/wfo/applyAssignmentRules');
@@ -460,6 +462,7 @@ export default {
           .deleteAll({ids: [row.id]})
           .then(() => {
             this.$toast.deleteSuccess();
+            this.loadDefault();
             // Renumbered, so "Rule n" in Apply rules matches the # shown here
             const ids = this.rules
               .map((rule) => rule.id)

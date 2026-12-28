@@ -233,11 +233,11 @@ class WfoAssignmentRuleDao extends BaseDao
         $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
             "SELECT history.entity_id AS id, JSON_UNQUOTE(JSON_EXTRACT(history.new_value, '$.source')) AS source
              FROM ohrm_wfo_history history
-             WHERE history.id IN (
-                 SELECT MAX(latest.id) FROM ohrm_wfo_history latest
+             JOIN (
+                 SELECT MAX(latest.id) AS id FROM ohrm_wfo_history latest
                  WHERE latest.entity = 'assignment' AND latest.entity_id IN (:ids) AND latest.new_value IS NOT NULL
                  GROUP BY latest.entity_id
-             )",
+             ) newest ON newest.id = history.id",
             ['ids' => array_values($assignmentIds)],
             ['ids' => Connection::PARAM_INT_ARRAY]
         );

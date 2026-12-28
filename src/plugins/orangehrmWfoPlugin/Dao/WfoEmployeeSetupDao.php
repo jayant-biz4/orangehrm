@@ -456,6 +456,11 @@ class WfoEmployeeSetupDao extends BaseDao
         $this->remove($posting);
     }
 
+    public function getAssignmentById(int $id): ?WfoAssignment
+    {
+        return $this->getRepository(WfoAssignment::class)->find($id);
+    }
+
     public function deleteAssignment(WfoAssignment $assignment): void
     {
         $this->remove($assignment);

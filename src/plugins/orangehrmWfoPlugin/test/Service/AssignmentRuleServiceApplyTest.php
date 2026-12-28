@@ -342,9 +342,6 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
     }
 
     /**
-     * Review Focus 3: an assignment dated after effectiveFrom is not overwritten
-     */
-    /**
      * An assignment with a history entry whose source is given (rule, default) or none (set by hand)
      */
     private function addAssignment(int $empNumber, int $policyId, string $date, ?string $source): int
@@ -438,6 +435,83 @@ class AssignmentRuleServiceApplyTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertEquals(['2026-12-07 1'], $this->assignmentsOf(7));
     }
 
+    /**
+     * Review: a removal is not an assignment: the run lists and counts only what it assigned
+     */
+    public function testRunHistoryAndCountLeaveRemovalsOut(): void
+    {
+        $this->addAssignment(3, 2, '2027-01-04', 'rule');
+        $this->addAssignment(7, 2, '2027-01-04', 'rule');
+        $result = (new AssignmentRuleService())->apply(new DateTime('2026-12-21'));
+        // 3 and 5 assigned; 7 only had its later rule-made assignment removed
+        $this->assertEqualsCanonicalizing(
+            [3, 5],
+            array_map(fn (WfoAssignment $a) => $a->getEmployee()->getEmpNumber(), $result['assigned'])
+        );
+        $this->assertEquals(2, $result['bulkAssignment']->getAssignedCount());
+        $history = (new \OrangeHRM\Wfo\Dao\WfoBulkAssignmentDao())->getHistoryOfRun($result['bulkAssignment']->getId());
+        $this->assertEqualsCanonicalizing(
+            [3, 5],
+            array_map(fn (WfoHistory $h) => $h->getEmployee()->getEmpNumber(), $history)
+        );
+    }
+
+    /**
+     * Review: a later assignment edited by hand after the preview is not deleted: the employee is skipped
+     */
+    public function testHandEditAfterThePreviewIsNotDeleted(): void
+    {
+        $id = $this->addAssignment(3, 2, '2027-01-04', 'rule');
+        $choices = [3 => [
+            'policyId' => 1,
+            'ruleId' => $this->engineeringRule->getId(),
+            'effectiveFrom' => new DateTime('2026-12-21'),
+            'replaceIds' => [$id],
+            'assign' => true,
+        ]];
+        // Edited by hand between the preview and the run
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_history', [
+            'entity' => 'assignment',
+            'entity_id' => $id,
+            'emp_number' => 3,
+            'action' => 'UPDATE',
+            'new_value' => json_encode(['policyId' => 4, 'effectiveFrom' => '2027-01-04']),
+            'created_at' => '2026-12-02 00:00:00',
+        ]);
+        $result = (new AssignmentService())->assignByRules($choices, new DateTime('2026-12-21'), []);
+        $this->assertEquals([3], array_column($result['skipped'], 'empNumber'));
+        $this->assertEquals(['2027-01-04 2'], $this->assignmentsOf(3));
+    }
+
+    /**
+     * Review Focus 5: the start moves to the policy's first version; a rule-made assignment on it is replaced
+     */
+    public function testShiftedStartReplacesARuleMadeAssignmentOnIt(): void
+    {
+        $this->givePolicyFiveToEngineering();
+        $this->addAssignment(3, 2, '2027-01-04', 'rule');
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2027-01-01'));
+        $byEmp = array_column($preview['employees'], null, 'empNumber');
+        $this->assertEquals('2027-01-04', $byEmp[3]['effectiveFrom']);
+        $this->assertCount(1, $byEmp[3]['replaces']);
+        (new AssignmentRuleService())->apply(new DateTime('2027-01-01'));
+        $this->assertEquals(['2027-01-04 5'], $this->assignmentsOf(3));
+    }
+
+    /**
+     * Review: a future joiner whose automatic policy is already the rules' is left alone
+     */
+    public function testFutureJoinerOnTheRulesPolicyIsUnchanged(): void
+    {
+        $this->addAssignment(3, 1, '2027-01-11', 'rule');
+        $preview = (new AssignmentRuleService())->preview(new DateTime('2026-12-21'));
+        $this->assertContains(3, array_column($preview['unchanged'], 'empNumber'));
+        $this->assertNotContains(3, array_column($preview['employees'], 'empNumber'));
+    }
+
+    /**
+     * Review Focus 3: an assignment dated after effectiveFrom set by hand is not overwritten
+     */
     public function testAnEmployeeWithALaterAssignmentIsSkipped(): void
     {
         $this->getEntityManager()->getConnection()->executeStatement(

@@ -417,11 +417,20 @@ describe('orangehrmWfoPlugin/components/AssignmentRuleList.vue everyone else', (
 
   it('asks to apply the rules after a save: yes opens Apply rules', async () => {
     const {vm} = await mountList();
+    const loadsBefore = mockGetAll.mock.calls.filter(
+      ([path]: [string]) => path === '/api/v2/wfo/default-policy',
+    ).length;
     mockApplyAnswer.mockReturnValue('ok');
     mockNavigate.mockReset();
     vm.onSaved();
     await flushPromises();
     expect(mockNavigate).toHaveBeenCalledWith('/wfo/applyAssignmentRules');
+    // The Everyone else count is loaded again
+    expect(
+      mockGetAll.mock.calls.filter(
+        ([path]: [string]) => path === '/api/v2/wfo/default-policy',
+      ).length,
+    ).toBe(loadsBefore + 1);
   });
 
   it('asks to apply the rules after a save: no says they can be applied later', async () => {
