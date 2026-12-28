@@ -67,6 +67,38 @@ class LeavePolicyDao extends BaseDao
     }
 
     /**
+     * Highest active (pending, scheduled, taken) leave status of the type per date in the range.
+     *
+     * @param int $empNumber
+     * @param int $leaveTypeId
+     * @param DateTime $from
+     * @param DateTime $to
+     * @return array<string, int> 'Y-m-d' => leave status
+     */
+    public function getOptionalLeaveStatusByDate(int $empNumber, int $leaveTypeId, DateTime $from, DateTime $to): array
+    {
+        $q = $this->createQueryBuilder(Leave::class, 'leave');
+        $q->select('leave.date', 'leave.status')
+            ->andWhere('leave.employee = :empNumber')
+            ->setParameter('empNumber', $empNumber)
+            ->andWhere('leave.leaveType = :leaveTypeId')
+            ->setParameter('leaveTypeId', $leaveTypeId)
+            ->andWhere($q->expr()->in('leave.status', ':statuses'))
+            ->setParameter('statuses', self::ACTIVE_STATUSES)
+            ->andWhere('leave.lengthDays > 0')
+            ->andWhere($q->expr()->between('leave.date', ':fromDate', ':toDate'))
+            ->setParameter('fromDate', $from)
+            ->setParameter('toDate', $to)
+            ->orderBy('leave.date');
+        $map = [];
+        foreach ($q->getQuery()->getArrayResult() as $row) {
+            $date = $row['date']->format('Y-m-d');
+            $map[$date] = max($map[$date] ?? 0, (int)$row['status']);
+        }
+        return $map;
+    }
+
+    /**
      * Non-deleted entitlements of the types with days left (no_of_days > days_used) whose period ends
      * on or after $endingFrom.
      *

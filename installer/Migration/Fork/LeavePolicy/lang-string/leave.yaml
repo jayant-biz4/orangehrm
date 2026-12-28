@@ -14,3 +14,33 @@ langStrings:
   -
     value: 'Optional'
     unitId: optional_holiday_tag
+  -
+    value: 'Choose an optional holiday'
+    unitId: choose_optional_holiday
+  -
+    value: 'Available'
+    unitId: optional_holiday_available
+  -
+    value: 'Selected'
+    unitId: optional_holiday_selected
+  -
+    value: 'Past'
+    unitId: optional_holiday_past
+  -
+    value: 'No balance left'
+    unitId: optional_holiday_no_balance
+  -
+    value: 'You have used all your optional holidays for this leave period. To pick a different day, cancel a pending one from My Leave.'
+    unitId: optional_holiday_balance_used
+  -
+    value: 'No optional holidays declared for this leave period yet.'
+    unitId: no_optional_holidays_in_period
+  -
+    value: 'Full Day (optional holidays are full day only)'
+    unitId: optional_holiday_full_day_only
+  -
+    value: 'Could not load the optional holidays. Reload the page to try again.'
+    unitId: optional_holiday_load_failed
+  -
+    value: 'Select an employee to see their optional holidays'
+    unitId: optional_holiday_select_employee

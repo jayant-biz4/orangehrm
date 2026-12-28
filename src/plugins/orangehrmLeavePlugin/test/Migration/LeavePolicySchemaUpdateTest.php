@@ -144,4 +144,44 @@ class LeavePolicySchemaUpdateTest extends TestCase
         $this->assertSame([null, '2010-05-01'], $this->getDates()[1]);
         $this->assertEquals([[1, '2010-05-01', date('Y-m-d')]], $this->getBackupRows());
     }
+
+    public function testApplySeedsPicksDataGroupOnceForThreeRoles(): void
+    {
+        $name = SchemaUpdate::PICKS_API_DATA_GROUP;
+        $this->getConnection()->executeStatement(
+            'DELETE FROM ohrm_api_permission WHERE api_name = ?',
+            ['OrangeHRM\\Leave\\Api\\OptionalHolidayPickAPI']
+        );
+        $this->getConnection()->executeStatement(
+            'DELETE FROM ohrm_user_role_data_group
+             WHERE data_group_id IN (SELECT id FROM ohrm_data_group WHERE name = ?)',
+            [$name]
+        );
+        $this->getConnection()->executeStatement('DELETE FROM ohrm_data_group WHERE name = ?', [$name]);
+
+        (new SchemaUpdate($this->getConnection()))->apply();
+        (new SchemaUpdate($this->getConnection()))->apply();
+
+        $this->assertSame(
+            1,
+            (int)$this->getConnection()->fetchOne('SELECT COUNT(*) FROM ohrm_data_group WHERE name = ?', [$name])
+        );
+        $rows = $this->getConnection()->fetchAllAssociative(
+            'SELECT role.name AS role, permission.can_read, permission.can_create, permission.can_update,
+                    permission.can_delete
+             FROM ohrm_user_role_data_group permission
+             INNER JOIN ohrm_data_group dataGroup ON dataGroup.id = permission.data_group_id
+             INNER JOIN ohrm_user_role role ON role.id = permission.user_role_id
+             WHERE dataGroup.name = ? ORDER BY role.name',
+            [$name]
+        );
+        $this->assertEquals(
+            [
+                ['role' => 'Admin', 'can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0],
+                ['role' => 'ESS', 'can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0],
+                ['role' => 'Supervisor', 'can_read' => 1, 'can_create' => 0, 'can_update' => 0, 'can_delete' => 0],
+            ],
+            $rows
+        );
+    }
 }

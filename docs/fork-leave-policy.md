@@ -98,6 +98,29 @@ Index on (`location_id`, `date`).
 - For the leave rule, an optional holiday applies to an employee when it is org-wide or for the
   employee's own location.
 
+### Optional Holiday picker (Apply / Assign Leave)
+
+When the leave type is the Optional Holiday type, Apply Leave and Assign Leave replace From/To date,
+Partial Days and Duration with a **Leave Period** dropdown (current period by default) and one tile per
+optional holiday that applies to the employee in that period. Picking a tile sets From = To = that date
+and Duration = Full Day; submit then runs the normal leave request path, so every server rule above
+still applies. Other leave types keep the normal form.
+
+- Tile statuses from the server: `available`, `past`, `pending` (Pending Approval), `scheduled`, `taken`
+  (only Optional Holiday leave of the employee counts; rejected or cancelled leave frees the day).
+  The page adds `selected`, and on Apply `blocked` ("No balance left") when the balance for the
+  period is 0 or less, with a warning banner. Assign never blocks: admins get the usual
+  insufficient-balance confirmation.
+- API `GET /api/v2/leave/optional-holiday-picks?fromDate=&toDate=&empNumber=`: `data` is
+  `[{id, date, name, status}]` by date; `meta` is `{balance, leaveTypeId, empNumber}` (balance and
+  type null when the Optional Holiday type is not configured). `empNumber` defaults to the logged-in
+  employee; another employee must be accessible to the user (Admin: all, Supervisor: subordinates),
+  else 403. Data group `apiv2_leave_optional_holiday_picks`, read for Admin, ESS and Supervisor.
+- The pages get the type id from the server as prop `optional-leave-type-id`
+  (`leave.policy.optional_leave_type_id`); an empty setting turns the picker off.
+- Birthday and anniversary leave could get pickers the same way later (a prop naming the type, a
+  component replacing the date inputs).
+
 ### Marriage anniversary field
 
 New optional field **Marriage Anniversary** on PIM → Personal Details (column
@@ -236,6 +259,23 @@ leave lang strings: they belong to the release that has been live since 7 Dec an
 5. hr-automation: roll back its marriage anniversary change too (the job must read the licence field
    again).
 
+## Deploy: Optional Holiday picker (after v5.9.1-biz4.11)
+
+1. Back up the database, as for every release.
+2. `git pull --ff-only`, `chown -R www-data src web`.
+3. As www-data: `php bin/console orangehrm:leave:leave-policy-schema` (adds data group
+   `apiv2_leave_optional_holiday_picks` and the new lang strings; every other piece is already there and
+   is skipped), then `php bin/console cache:clear`.
+   Run steps 2 and 3 back to back, outside working hours: until step 3 runs the picker cannot load
+   (403) and shows raw `leave.optional_holiday_*` keys.
+4. Check in a private window (or hard-refresh): an ESS user on Leave → Apply, type Optional Holiday,
+   sees the tiles for the current period; an Admin on Assign Leave sees them after picking an employee.
+   Browsers cache `/core/i18n/messages` for the session idle time (default 30 minutes), so users who had
+   a page open just before the deploy may see the raw keys until then or until they reload hard.
+
+Rollback: check out the previous tag and `cache:clear`. The extra data group and lang strings are
+harmless and can stay.
+
 ## Files
 
 - Migration: `installer/Migration/Fork/LeavePolicy/` (`Migration.php`, `SchemaUpdate.php`,
@@ -245,6 +285,7 @@ leave lang strings: they belong to the release that has been live since 7 Dec an
   `Exception/LeaveAllocationServiceException.php`.
 - Optional holidays: `entity/OptionalHoliday.php` (+ decorator), `Dao/OptionalHolidayDao.php`,
   `Service/OptionalHolidayService.php`, `Api/OptionalHolidayAPI.php` (+ model, filter params),
+  `Api/OptionalHolidayPickAPI.php`,
   `Controller/OptionalHolidayController.php`, `Controller/SaveOptionalHolidayController.php`,
   `Menu/OptionalHolidayMenuConfigurator.php`, routes in `config/routes.yaml`, services and commands in
   `config/LeavePluginConfiguration.php`.
@@ -254,7 +295,9 @@ leave lang strings: they belong to the release that has been live since 7 Dec an
   `Api/EmployeePersonalDetailAPI.php`, `Api/Model/EmployeePersonalDetailModel.php`; GDPR strategies in
   `orangehrmMaintenancePlugin/config/`.
 - Frontend: `src/client/src/orangehrmLeavePlugin/pages/configure/optionalHoliday/`,
-  `pages/holiday/HolidayEmployeeList.vue`, `index.ts`;
+  `pages/holiday/HolidayEmployeeList.vue`, `index.ts`; picker:
+  `components/OptionalHolidayPicker.vue`, `pages/LeaveApply.vue`, `pages/LeaveAssign.vue`
+  (props from `Controller/ApplyLeaveController.php`, `Controller/AssignLeaveController.php`);
   `src/client/src/orangehrmPimPlugin/pages/employee/EmployeePersonalDetails.vue`.
 - Tests (Leave plugin): `test/Service/LeavePolicyServiceTest.php`, `test/Dao/LeavePolicyDaoTest.php`,
   `test/Service/OptionalHolidayServiceTest.php`, `test/Migration/LeavePolicySchemaUpdateTest.php`,

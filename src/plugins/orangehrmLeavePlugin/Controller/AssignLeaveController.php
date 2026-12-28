@@ -21,16 +21,29 @@ namespace OrangeHRM\Leave\Controller;
 
 use OrangeHRM\Core\Controller\AbstractVueController;
 use OrangeHRM\Core\Vue\Component;
+use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+// Fork patch (optional holiday tiles)
+use OrangeHRM\Leave\Service\LeavePolicyService;
+use OrangeHRM\Leave\Traits\Service\LeavePolicyServiceTrait;
 
 class AssignLeaveController extends AbstractVueController
 {
+    // Fork patch (optional holiday tiles)
+    use LeavePolicyServiceTrait;
+
     /**
      * @inheritDoc
      */
     public function preRender(Request $request): void
     {
         $component = new Component('leave-assign');
+        // Fork patch (optional holiday tiles)
+        $component->addProp(new Prop(
+            'optional-leave-type-id',
+            Prop::TYPE_NUMBER,
+            $this->getLeavePolicyService()->getIntSetting(LeavePolicyService::KEY_OPTIONAL_LEAVE_TYPE_ID)
+        ));
         $this->setComponent($component);
     }
 }

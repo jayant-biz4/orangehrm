@@ -25,6 +25,9 @@ use OrangeHRM\Core\Traits\Service\DateTimeHelperTrait;
 use OrangeHRM\Core\Vue\Component;
 use OrangeHRM\Core\Vue\Prop;
 use OrangeHRM\Framework\Http\Request;
+// Fork patch (optional holiday tiles)
+use OrangeHRM\Leave\Service\LeavePolicyService;
+use OrangeHRM\Leave\Traits\Service\LeavePolicyServiceTrait;
 use OrangeHRM\Leave\Traits\Service\WorkScheduleServiceTrait;
 
 class ApplyLeaveController extends AbstractVueController
@@ -32,6 +35,8 @@ class ApplyLeaveController extends AbstractVueController
     use WorkScheduleServiceTrait;
     use DateTimeHelperTrait;
     use AuthUserTrait;
+    // Fork patch (optional holiday tiles)
+    use LeavePolicyServiceTrait;
 
     /**
      * @inheritDoc
@@ -50,6 +55,12 @@ class ApplyLeaveController extends AbstractVueController
                 ->formatDateTimeToTimeString($workShiftStartEndTime->getEndTime()),
         ];
         $component->addProp(new Prop('work-shift', Prop::TYPE_OBJECT, $workShift));
+        // Fork patch (optional holiday tiles)
+        $component->addProp(new Prop(
+            'optional-leave-type-id',
+            Prop::TYPE_NUMBER,
+            $this->getLeavePolicyService()->getIntSetting(LeavePolicyService::KEY_OPTIONAL_LEAVE_TYPE_ID)
+        ));
         $this->setComponent($component);
     }
 }
