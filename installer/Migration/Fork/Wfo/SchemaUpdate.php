@@ -48,6 +48,7 @@ class SchemaUpdate
     public const MODULE = 'wfo';
     public const ROLE_HR = 'WfoHr';
     public const ROLE_VIEWER = 'WfoViewer';
+    public const ROLE_PLANNER = 'WfoPlanner';
     public const MY_WFO_SCREEN_URL = 'viewMyWfo';
 
     public const SETTING_TABLE = 'ohrm_wfo_setting';
@@ -873,7 +874,7 @@ class SchemaUpdate
 
     private function seedUserRoles(): void
     {
-        foreach ([self::ROLE_HR => 'WFO HR', self::ROLE_VIEWER => 'WFO Viewer'] as $name => $displayName) {
+        foreach ([self::ROLE_HR => 'WFO HR', self::ROLE_VIEWER => 'WFO Viewer', self::ROLE_PLANNER => 'WFO Planner'] as $name => $displayName) {
             $exists = $this->connection->createQueryBuilder()
                 ->select('userRole.id')
                 ->from('ohrm_user_role', 'userRole')

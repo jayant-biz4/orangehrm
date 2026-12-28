@@ -293,6 +293,11 @@ class NewEmployeeAssignmentTest extends AbstractWfoEmployeeSetupTestCase
 
         $this->actAs(5, 5);
         $this->assertNull((new AssignmentService())->getAddEmployeeChoices());
+        // A Planner does not choose either
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "INSERT INTO ohrm_wfo_role_rule (role, rule_type, ref_id, created_at) VALUES ('PLANNER', 'USER', 5, NOW())"
+        );
+        $this->assertNull((new AssignmentService())->getAddEmployeeChoices());
         $this->actAs(1, 1);
         $this->setModuleEnabled(false);
         $this->assertNull((new AssignmentService())->getAddEmployeeChoices());

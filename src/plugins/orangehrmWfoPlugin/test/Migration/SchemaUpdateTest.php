@@ -71,8 +71,8 @@ class SchemaUpdateTest extends KernelTestCase
 
         $this->assertEquals(1, $this->countRows("SELECT COUNT(*) FROM ohrm_module WHERE name = 'wfo'"));
         $this->assertEquals(
-            2,
-            $this->countRows("SELECT COUNT(*) FROM ohrm_user_role WHERE name IN ('WfoHr', 'WfoViewer')")
+            3,
+            $this->countRows("SELECT COUNT(*) FROM ohrm_user_role WHERE name IN ('WfoHr', 'WfoViewer', 'WfoPlanner')")
         );
         $this->assertEquals(1, $this->countRows("SELECT COUNT(*) FROM ohrm_i18n_group WHERE name = 'wfo'"));
         $this->assertEquals(3, $this->countRows('SELECT COUNT(*) FROM ohrm_wfo_policy'));

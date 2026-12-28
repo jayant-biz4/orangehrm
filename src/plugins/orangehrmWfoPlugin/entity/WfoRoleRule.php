@@ -34,6 +34,7 @@ class WfoRoleRule
 
     public const ROLE_HR = 'HR';
     public const ROLE_VIEWER = 'VIEWER';
+    public const ROLE_PLANNER = 'PLANNER';
     public const RULE_TYPE_SUBUNIT = 'SUBUNIT';
     public const RULE_TYPE_JOB_TITLE = 'JOB_TITLE';
     public const RULE_TYPE_USER = 'USER';
