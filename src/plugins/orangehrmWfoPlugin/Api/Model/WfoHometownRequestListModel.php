@@ -49,21 +49,38 @@ class WfoHometownRequestListModel implements CollectionNormalizable
     public function toArray(): array
     {
         $ids = array_map(fn (WfoHometownRequest $request) => $request->getId(), $this->requests);
-        $consulted = array_values(array_unique(array_merge(
-            [],
-            ...array_map(fn (WfoHometownRequest $request) => $request->getConsulted() ?? [], $this->requests)
-        )));
         $counts = (new WfoAttachmentDao())->countAttachmentsByOwner(WfoAttachment::OWNER_HOMETOWN, $ids);
-        $names = (new WfoHometownDao())->getEmployeeNames($consulted);
+        $names = [];
+        if ($this->withConsulted()) {
+            $consulted = array_values(array_unique(array_merge(
+                [],
+                ...array_map(fn (WfoHometownRequest $request) => $request->getConsulted() ?? [], $this->requests)
+            )));
+            $names = (new WfoHometownDao())->getEmployeeNames($consulted);
+        }
         $workWeek = (new WfoInputDao())->getWorkWeek();
         return array_map(
-            fn (WfoHometownRequest $request) => (new WfoHometownRequestModel(
-                $request,
-                $counts[$request->getId()] ?? 0,
-                $names,
-                $workWeek
-            ))->toArray(),
+            function (WfoHometownRequest $request) use ($counts, $names, $workWeek) {
+                $row = (new WfoHometownRequestModel(
+                    $request,
+                    $counts[$request->getId()] ?? 0,
+                    $names,
+                    $workWeek
+                ))->toArray();
+                if (!$this->withConsulted()) {
+                    unset($row['consulted']);
+                }
+                return $row;
+            },
             $this->requests
         );
+    }
+
+    /**
+     * Whether rows name the managers WFO HR consulted (not shown to the employee, on /my)
+     */
+    protected function withConsulted(): bool
+    {
+        return true;
     }
 }

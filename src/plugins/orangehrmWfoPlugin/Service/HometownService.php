@@ -32,7 +32,6 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoHistory;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Entity\WfoPolicyVersion;
-use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
 use OrangeHRM\Wfo\Dao\WfoExceptionDao;
 use OrangeHRM\Wfo\Dao\WfoHometownDao;
@@ -422,21 +421,12 @@ class HometownService
             fn ($exception) => $exception->getMakeupDate()->format('Y-m-d'),
             $dao->getActiveExceptionsWithMakeupIn($empNumber, $from, $to)
         )));
-        $workWeek = $this->getWfoInputDao()->getWorkWeek();
-        $workDays = 0;
-        $days = 0;
-        for ($day = new DateTimeImmutable($from); $day->format('Y-m-d') <= $to; $day = $day->modify('+1 day')) {
-            $days++;
-            if (($workWeek[EngineSupport::isoWeekday($day->format('Y-m-d'))] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY)
-                !== WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) {
-                $workDays++;
-            }
-        }
+        $days = (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days + 1;
         return [
             'exceptions' => $exceptions,
             'makeups' => $makeups,
             'warn' => $days > $this->getWarnDays(),
-            'workDays' => $workDays,
+            'workDays' => EngineSupport::countWorkDays($this->getWfoInputDao()->getWorkWeek(), $from, $to),
         ];
     }
 

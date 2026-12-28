@@ -34,8 +34,8 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
-use OrangeHRM\Wfo\Api\Model\WfoHometownRequestListModel;
-use OrangeHRM\Wfo\Api\Model\WfoHometownRequestModel;
+use OrangeHRM\Wfo\Api\Model\WfoMyHometownRequestListModel;
+use OrangeHRM\Wfo\Api\Model\WfoMyHometownRequestModel;
 use OrangeHRM\Wfo\Dto\WfoHometownSearchFilterParams;
 use OrangeHRM\Wfo\Service\HometownService;
 use OrangeHRM\Wfo\Traits\Service\HometownServiceTrait;
@@ -46,7 +46,7 @@ use OrangeHRM\Wfo\Traits\Service\HometownServiceTrait;
  * no employee get 403; someone else's id is not found. Applying is refused (403) when the setting
  * wfo.hometown_visibility is approvers_only.
  * Bodies: POST {fromDate, toDate, homeTown, reason}; PUT {action: CANCEL, reason?} cancels a pending one, or an
- * approved one before it starts.
+ * approved one before it starts. Rows leave out `consulted` (HR's notes; HR, viewers and supervisors see it).
  */
 class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
 {
@@ -80,7 +80,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
      *         response="200",
      *         description="Success",
      *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/Wfo-HometownRequestModel")),
+     *             @OA\Property(property="data", type="array", @OA\Items(ref="#/components/schemas/Wfo-MyHometownRequestModel")),
      *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"))
      *         )
      *     ),
@@ -99,7 +99,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
         );
         $dao = $this->getHometownService()->getWfoHometownDao();
         return new EndpointCollectionResult(
-            WfoHometownRequestListModel::class,
+            WfoMyHometownRequestListModel::class,
             $dao->getRequests($filterParams),
             new ParameterBag([CommonParams::PARAMETER_TOTAL => $dao->getRequestCount($filterParams)])
         );
@@ -126,7 +126,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
      *         response="200",
      *         description="Success",
      *         @OA\JsonContent(
-     *             @OA\Property(property="data", ref="#/components/schemas/Wfo-HometownRequestModel"),
+     *             @OA\Property(property="data", ref="#/components/schemas/Wfo-MyHometownRequestModel"),
      *             @OA\Property(property="meta", type="object")
      *         )
      *     ),
@@ -139,7 +139,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
     public function getOne(): EndpointResourceResult
     {
         return new EndpointResourceResult(
-            WfoHometownRequestModel::class,
+            WfoMyHometownRequestModel::class,
             $this->getHometownService()->getOwnRequest($this->getId())
         );
     }
@@ -170,7 +170,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
      *         response="200",
      *         description="Success",
      *         @OA\JsonContent(
-     *             @OA\Property(property="data", ref="#/components/schemas/Wfo-HometownRequestModel"),
+     *             @OA\Property(property="data", ref="#/components/schemas/Wfo-MyHometownRequestModel"),
      *             @OA\Property(property="meta", type="object")
      *         )
      *     ),
@@ -189,7 +189,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
             'homeTown' => $params->getString($body, self::PARAMETER_HOME_TOWN),
             'reason' => $params->getString($body, self::PARAMETER_REASON),
         ]);
-        return new EndpointResourceResult(WfoHometownRequestModel::class, $request);
+        return new EndpointResourceResult(WfoMyHometownRequestModel::class, $request);
     }
 
     public function getValidationRuleForCreate(): ParamRuleCollection
@@ -235,7 +235,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
      *         response="200",
      *         description="Success",
      *         @OA\JsonContent(
-     *             @OA\Property(property="data", ref="#/components/schemas/Wfo-HometownRequestModel"),
+     *             @OA\Property(property="data", ref="#/components/schemas/Wfo-MyHometownRequestModel"),
      *             @OA\Property(property="meta", type="object")
      *         )
      *     ),
@@ -250,7 +250,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
         $service = $this->getHometownService();
         $request = $service->getOwnRequest($this->getId());
         return new EndpointResourceResult(
-            WfoHometownRequestModel::class,
+            WfoMyHometownRequestModel::class,
             $service->cancel(
                 $request->getId(),
                 $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_REASON),

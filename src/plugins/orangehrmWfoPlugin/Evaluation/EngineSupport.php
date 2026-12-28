@@ -105,6 +105,23 @@ final class EngineSupport
             ->format('Y-m-d');
     }
 
+    /**
+     * Working days (full or half) of the work week in from..to inclusive; the one count for a home-town period,
+     * used by HometownService::preview() and WfoHometownRequestModel
+     * @param array<int, int> $workWeek WfoInputDao::getWorkWeek()
+     */
+    public static function countWorkDays(array $workWeek, string $from, string $to): int
+    {
+        $workDays = 0;
+        for ($day = $from; $day <= $to; $day = self::addDays($day, 1)) {
+            if (($workWeek[self::isoWeekday($day)] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY)
+                !== WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) {
+                $workDays++;
+            }
+        }
+        return $workDays;
+    }
+
     public static function isoWeekday(string $date): int
     {
         return (int)(new DateTimeImmutable($date, new DateTimeZone('UTC')))->format('N');

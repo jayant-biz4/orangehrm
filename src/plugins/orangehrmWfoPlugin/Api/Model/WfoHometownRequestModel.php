@@ -19,12 +19,10 @@
 
 namespace OrangeHRM\Wfo\Api\Model;
 
-use DateTimeImmutable;
 use OpenApi\Annotations as OA;
 use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
 use OrangeHRM\Entity\WfoAttachment;
 use OrangeHRM\Entity\WfoHometownRequest;
-use OrangeHRM\Entity\WorkWeek;
 use OrangeHRM\Wfo\Dao\WfoAttachmentDao;
 use OrangeHRM\Wfo\Dao\WfoHometownDao;
 use OrangeHRM\Wfo\Dao\WfoInputDao;
@@ -132,7 +130,7 @@ class WfoHometownRequestModel implements Normalizable
             'requestedTo' => $request->getRequestedTo()->format('Y-m-d'),
             'fromDate' => $fromDate,
             'toDate' => $toDate,
-            'workDays' => self::countWorkDays(
+            'workDays' => EngineSupport::countWorkDays(
                 $this->workWeek ?? (new WfoInputDao())->getWorkWeek(),
                 $fromDate,
                 $toDate
@@ -149,22 +147,6 @@ class WfoHometownRequestModel implements Normalizable
             'attachmentCount' => $this->attachmentCount ?? (new WfoAttachmentDao())
                 ->countAttachments(WfoAttachment::OWNER_HOMETOWN, $request->getId()),
         ];
-    }
-
-    /**
-     * Working days of the work week in from..to, as HometownService::preview() counts them
-     * @param array<int, int> $workWeek
-     */
-    public static function countWorkDays(array $workWeek, string $from, string $to): int
-    {
-        $workDays = 0;
-        for ($day = new DateTimeImmutable($from); $day->format('Y-m-d') <= $to; $day = $day->modify('+1 day')) {
-            if (($workWeek[EngineSupport::isoWeekday($day->format('Y-m-d'))] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY)
-                !== WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) {
-                $workDays++;
-            }
-        }
-        return $workDays;
     }
 
     private function getConsulted(): array

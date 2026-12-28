@@ -137,4 +137,22 @@ class WfoMyHometownRequestAPITest extends KernelTestCase
             fn () => Validator::validate($values + ['empNumber' => 2], $rules)
         );
     }
+
+    /**
+     * Ruling: the managers HR consulted are not shown to the employee
+     */
+    public function testConsultedIsNotShownToTheEmployee(): void
+    {
+        $id = WfoHometownRequestAPITest::insertRequest($this, 3, '2027-01-18', '2027-01-22', 'APPROVED');
+        $this->getEntityManager()->getConnection()
+            ->update('ohrm_wfo_hometown_request', ['consulted' => '[1,2]'], ['id' => $id]);
+
+        $one = $this->api([], [], ['id' => $id])->getOne()->normalize();
+        $this->assertArrayNotHasKey('consulted', $one);
+        $this->assertSame([$id, 5], [$one['id'], $one['workDays']]);
+        $rows = $this->api()->getAll()->normalize();
+        $this->assertCount(1, $rows);
+        $this->assertArrayNotHasKey('consulted', $rows[0]);
+        $this->assertSame($one, $rows[0]);
+    }
 }
