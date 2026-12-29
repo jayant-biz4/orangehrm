@@ -111,13 +111,14 @@
         <oxd-text tag="p" class="wfo-set-label">
           {{ $t('wfo.office_days') }}
         </oxd-text>
-        <weekday-tiles v-model="form.weekdays" />
+        <weekday-tiles v-model="form.weekdays" :disabled="isSaving" />
       </div>
       <div class="wfo-set-field wfo-effective">
         <date-input
           v-model="form.effectiveFrom"
           :label="$t('wfo.effective_from')"
           :rules="rules.effectiveFrom"
+          :disabled="isSaving"
           required
         />
       </div>
@@ -127,6 +128,7 @@
           type="textarea"
           :label="$t('wfo.remark')"
           :rules="rules.remark"
+          :disabled="isSaving"
           required
         />
       </div>
@@ -158,6 +160,7 @@
           type="button"
           display-type="ghost"
           :label="$t('general.cancel')"
+          :disabled="isSaving"
           @click="onCancel"
         />
         <oxd-button
@@ -188,6 +191,7 @@ import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {
   getErrorMessage,
   isMonday,
+  WEEKDAYS,
   wfoToday,
 } from '@/orangehrmWfoPlugin/util/wfo';
 import {nextMonday} from '@/orangehrmWfoPlugin/util/weekDays';
@@ -238,7 +242,7 @@ export default {
       },
       // The dry run of the current form: {saved, skipped} or null
       preview: null,
-      // The save: {saved, skipped} of the latest round, or null while on the form
+      // The save: {saved, skipped, days} of the latest round, or null while on the form
       result: null,
       // Everyone saved in earlier rounds of this popup
       savedBefore: [],
@@ -277,7 +281,7 @@ export default {
     },
     // Of the latest round: saved employees, then the skipped ones
     resultRows() {
-      const days = this.form.weekdays.join(', ');
+      const days = this.result.days.join(', ');
       const info = new Map(this.rows.map((item) => [item.empNumber, item]));
       const line = (item, label, detail) => ({
         empNumber: item.empNumber,
@@ -288,10 +292,10 @@ export default {
       });
       return [
         ...this.result.saved.map((item) =>
-          line(item, this.$t('wfo.result_saved'), days),
+          line(item, this.$t('wfo.saved'), days),
         ),
         ...this.result.skipped.map((item) =>
-          line(item, this.$t('wfo.result_skipped'), item.reason),
+          line(item, this.$t('wfo.skipped'), item.reason),
         ),
       ];
     },
@@ -357,6 +361,9 @@ export default {
       }, PREVIEW_DELAY);
     },
     onSave() {
+      // Copied now: the result must not depend on the preview or the form as they are when the save returns
+      const checkedSkipped = [...this.preview.skipped];
+      const days = WEEKDAYS.filter((day) => this.form.weekdays.includes(day));
       this.isSaving = true;
       return this.post(
         this.preview.saved.map((item) => item.empNumber),
@@ -366,7 +373,8 @@ export default {
           this.result = {
             saved: result.saved,
             // Skipped by the check, and by the save itself
-            skipped: [...this.preview.skipped, ...result.skipped],
+            skipped: [...checkedSkipped, ...result.skipped],
+            days,
           };
         })
         .catch((error) => {
@@ -399,7 +407,9 @@ export default {
     onDone() {
       this.$emit('close', this.savedIds());
     },
+    // Esc, the overlay and Cancel do nothing while a save is in flight
     onCancel() {
+      if (this.isSaving) return;
       this.$emit('close', this.savedIds());
     },
   },

@@ -21,7 +21,7 @@
 <template>
   <div class="wfo-today-schedule">
     <div class="wfo-set-top">
-      <oxd-text tag="p" class="wfo-set-hint">
+      <oxd-text v-if="meta.date" tag="p" class="wfo-set-hint">
         {{ $t('wfo.today_schedule_hint', {date: dateText}) }}
       </oxd-text>
       <a
@@ -123,11 +123,14 @@
         </oxd-text>
       </div>
       <oxd-text tag="p" class="wfo-hint wfo-today-footer">
-        {{ $t('wfo.today_footer_before') }}
-        <a class="wfo-daily-report-link" :href="dailyReportUrl">{{
-          $t('wfo.daily_report')
-        }}</a
-        >.
+        <template v-if="canViewDailyReport">
+          {{ $t('wfo.today_footer_before') }}
+          <a class="wfo-daily-report-link" :href="dailyReportUrl">{{
+            $t('wfo.daily_report')
+          }}</a
+          >.
+        </template>
+        <template v-else>{{ $t('wfo.today_footer_always_today') }}</template>
       </oxd-text>
     </div>
   </div>
@@ -148,6 +151,14 @@ export default {
   name: 'WfoTodayScheduleTab',
   components: {
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
+  },
+
+  props: {
+    // The Daily Report screen is for WFO HR and Viewer, not a Planner
+    canViewDailyReport: {
+      type: Boolean,
+      default: false,
+    },
   },
 
   setup() {
@@ -247,7 +258,7 @@ export default {
         case 'MAKEUP':
           return item.leavePending
             ? this.$t('wfo.why_makeup_leave_pending')
-            : this.$t('wfo.why_makeup');
+            : this.$t('wfo.legend_makeup_day');
         default:
           return item.leavePending || item.why === 'LEAVE_PENDING'
             ? this.$t('wfo.why_schedule_leave_pending')

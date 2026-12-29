@@ -22,7 +22,10 @@
   <div class="wfo-root">
     <wfo-tabs :model-value="tab" :tabs="tabs" @update:model-value="onTab" />
     <div class="orangehrm-background-container">
-      <today-schedule-tab v-if="tab === 'today'" />
+      <today-schedule-tab
+        v-if="tab === 'today'"
+        :can-view-daily-report="canViewDailyReport"
+      />
       <manage-schedule-tab
         v-else-if="tab === 'manage'"
         :emp-number="empNumber"
@@ -67,6 +70,11 @@ export default {
     canEdit: {
       type: Boolean,
       default: true,
+    },
+    // False for a WFO Planner: the Daily Report screen is not granted to the role
+    canViewDailyReport: {
+      type: Boolean,
+      default: false,
     },
   },
 

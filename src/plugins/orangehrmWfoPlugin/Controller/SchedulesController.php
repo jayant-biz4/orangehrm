@@ -59,6 +59,13 @@ class SchedulesController extends AbstractVueController
             Prop::TYPE_BOOLEAN,
             $userId !== null && $this->getWfoRoleResolver()->isHr($userId)
         ));
+        // The Daily Report screen is granted to WFO HR and Viewer only
+        $component->addProp(new Prop(
+            'can-view-daily-report',
+            Prop::TYPE_BOOLEAN,
+            $userId !== null
+            && ($this->getWfoRoleResolver()->isHr($userId) || $this->getWfoRoleResolver()->isViewer($userId))
+        ));
         $this->setComponent($component);
     }
 }

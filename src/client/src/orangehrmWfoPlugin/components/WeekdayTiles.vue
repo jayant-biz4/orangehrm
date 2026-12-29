@@ -28,7 +28,7 @@
         class="wfo-weekday-tile"
         :class="{'--on': modelValue.includes(day)}"
         :aria-pressed="modelValue.includes(day) ? 'true' : 'false'"
-        :disabled="disabledDays.includes(day)"
+        :disabled="disabled || disabledDays.includes(day)"
         @click="toggle(day)"
       >
         {{ day }}
@@ -53,6 +53,11 @@ export default {
       type: Array,
       default: () => [],
     },
+    // Locks every tile (a save in flight)
+    disabled: {
+      type: Boolean,
+      default: false,
+    },
     // Not in the work week
     disabledDays: {
       type: Array,
@@ -67,7 +72,7 @@ export default {
 
   methods: {
     toggle(day) {
-      if (this.disabledDays.includes(day)) return;
+      if (this.disabled || this.disabledDays.includes(day)) return;
       const picked = this.modelValue.includes(day)
         ? this.modelValue.filter((item) => item !== day)
         : [...this.modelValue, day];

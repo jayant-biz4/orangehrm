@@ -40,7 +40,17 @@ interface ScheduleRow {
 }
 
 const DASH = '—';
-const PERIOD_KEY = {W: 'weekly', M: 'monthly', Q: 'quarterly'};
+const PERIOD_KEY = {
+  W: 'pim.weekly',
+  M: 'pim.monthly',
+  Q: 'wfo.period_quarterly',
+};
+const KIND_KEY = {
+  FIXED: 'wfo.kind_fixed',
+  FLEX: 'wfo.type_flex',
+  BLOCK: 'wfo.type_block',
+  EXEMPT: 'wfo.exempt',
+};
 const PERIOD_UNIT = {W: 'week', M: 'month', Q: 'quarter'};
 
 const MONTHS = [
@@ -92,10 +102,10 @@ const sortDays = (days: string[]): string[] =>
 export const typeText = (row: ScheduleRow, t: Translate): string => {
   const policy = row.shown.policy;
   if (!policy || policy.scheduleType === 'NONE') return '';
-  const kind = t(`wfo.kind_${policy.scheduleType.toLowerCase()}`);
+  const kind = t(KIND_KEY[policy.scheduleType]);
   if (policy.scheduleType === 'EXEMPT' || !policy.period) return kind;
   return t('wfo.type_period_kind', {
-    period: t(`wfo.period_${PERIOD_KEY[policy.period]}`),
+    period: t(PERIOD_KEY[policy.period]),
     kind,
   });
 };
@@ -118,7 +128,7 @@ export const officeDaysText = (
           })
         : DASH;
     case 'BLOCK':
-      return t('wfo.kind_block');
+      return t('wfo.type_block');
     default:
       return DASH;
   }

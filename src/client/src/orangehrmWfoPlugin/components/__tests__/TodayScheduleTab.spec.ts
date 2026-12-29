@@ -89,7 +89,10 @@ const InputStub = {
     '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
 };
 
-const mountTab = async (rows: object[] = ROWS) => {
+const mountTab = async (
+  rows: object[] = ROWS,
+  props: object = {canViewDailyReport: true},
+) => {
   mockGetAll.mockImplementation(() =>
     Promise.resolve({
       data: {
@@ -105,6 +108,7 @@ const mountTab = async (rows: object[] = ROWS) => {
     }),
   );
   const wrapper = mount(TodayScheduleTab, {
+    props,
     global: {
       mocks: {$t},
       stubs: {
@@ -173,7 +177,7 @@ describe('orangehrmWfoPlugin/components/TodayScheduleTab.vue', () => {
     expect(wrapper.find('.wfo-count-makeup').text()).toContain('2');
     expect(wrapper.find('.wfo-count-client').text()).toContain('1');
     expect(wrapper.text()).toContain(
-      "Flexible and block policies don't fix a day, so they are not listed here.",
+      "Flexible and block policies don't fix a day, so they are not listed here unless the employee is on a client posting.",
     );
   });
 
@@ -231,6 +235,30 @@ describe('orangehrmWfoPlugin/components/TodayScheduleTab.vue', () => {
     expect(wrapper.text()).toContain(
       'Date is always today; to look at another day use',
     );
+  });
+
+  test('footer is plain text without a link for a user who cannot open the Daily Report', async () => {
+    const wrapper = await mountTab(ROWS, {canViewDailyReport: false});
+    expect(wrapper.find('a.wfo-daily-report-link').exists()).toBe(false);
+    expect(wrapper.find('.wfo-today-footer').text()).toBe(
+      'Date is always today.',
+    );
+  });
+
+  test('the hint is not shown until the date is known', async () => {
+    mockGetAll.mockReturnValue(new Promise(() => undefined));
+    const wrapper = mount(TodayScheduleTab, {
+      props: {canViewDailyReport: true},
+      global: {
+        mocks: {$t},
+        stubs: {
+          'oxd-input-field': InputStub,
+          'wfo-employee-autocomplete': true,
+        },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Employees due in the office today');
   });
 
   test('a failed load toasts the error', async () => {

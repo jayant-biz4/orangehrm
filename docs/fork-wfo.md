@@ -234,7 +234,9 @@ Location, Sub Unit, Why today, Office days this week. Sorted by Employee Id.
   `WfoHr` and `WfoPlanner`) in `installer/Migration/Fork/Wfo/permission/api.yaml`. Current employees only.
 - Nothing is stored and presence is not used: `WfoEngine::dueOn($in, $date)` applies the engine's calendar and
   excuse rules to the one date, with inputs from `WfoInputLoader::load()` limited to today. So leave applied
-  today shows at once, and the answer does not wait for the 23:30 evaluation.
+  today shows at once, and the answer does not wait for the 23:30 evaluation. There is no row cap: the loader works
+  in batches of 50 employees, so the query count is a few per 50 employees plus some per distinct location (it
+  grows with headcount, not with time).
 - Not listed: before go-live, not employed today, module off, or excused today (approved leave, holiday incl. the
   half-day setting, home town, an approved exception that is waived or an approved make-up). Otherwise:
   | Why today | When |
@@ -242,7 +244,8 @@ Location, Sub Unit, Why today, Office days this week. Sorted by Employee Id.
   | `Client posting · {client}` | a posting covers today and today is a working day |
   | `Schedule` / `Schedule · leave pending` | a FIXED policy, a valid schedule in force today with today's weekday; pending leave adds the suffix |
   | `Make-up day` | an approved exception names today as its make-up date |
-  FLEX, BLOCK, exempt and invalid or missing schedules are never listed.
+  FLEX, BLOCK, exempt and invalid or missing schedules are not listed, unless a client posting covers today: a
+  posted employee is listed as `Client posting` whatever the policy.
 - Counts: "Due in office" = Schedule, leave pending and Make-up rows; "Make-up days" is a subset of it; "At a
   client site" = posting rows (not in Due in office). "Office days this week" is the schedule in force today
   (`Client site` for posting rows).

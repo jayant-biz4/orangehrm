@@ -20,6 +20,7 @@
 namespace OrangeHRM\Wfo\Service;
 
 use DateTime;
+use DateTimeImmutable;
 use DateTimeInterface;
 use InvalidArgumentException;
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
@@ -82,7 +83,7 @@ class ScheduleBulkService
         $employees = $dao->getScheduleEmployeeRows($empNumbers);
         $empNumbers = array_column($employees, 'empNumber');
 
-        $today = $this->getWfoClock()->today();
+        $today = $this->inPhpZone($this->getWfoClock()->today());
         $schedules = $this->getSchedulesInForce($empNumbers, $today);
         $notSetOnly = !empty($filters['notSetOnly']);
         if ($notSetOnly) {
@@ -150,6 +151,15 @@ class ScheduleBulkService
     }
 
     /**
+     * The WFO clock's day is midnight in India but Doctrine dates are midnight in PHP's own zone, so DateTime
+     * objects of the two don't compare as the same calendar day: rebuild the day in PHP's zone.
+     */
+    private function inPhpZone(DateTimeInterface $day): DateTimeImmutable
+    {
+        return new DateTimeImmutable($day->format('Y-m-d'));
+    }
+
+    /**
      * What to show for each employee: the one in force today, or when none is yet, the first upcoming; and the one
      * after it. One query each for schedules, assignments and the versions of the policies involved.
      * @param int[] $empNumbers
@@ -157,6 +167,7 @@ class ScheduleBulkService
      */
     public function resolveShownAndNext(array $empNumbers, DateTimeInterface $today): array
     {
+        $today = $this->inPhpZone($today);
         $dao = $this->getWfoEmployeeSetupDao();
         $schedules = [];
         foreach ($dao->getSchedulesOf($empNumbers) as $schedule) {
@@ -387,6 +398,7 @@ class ScheduleBulkService
      */
     public function getSchedulesInForce(array $empNumbers, DateTimeInterface $today): array
     {
+        $today = $this->inPhpZone($today);
         $inForce = [];
         // by employee then effective_from: the last one on or before today wins
         foreach ($this->getWfoEmployeeSetupDao()->getSchedulesOf($empNumbers) as $schedule) {
@@ -403,6 +415,7 @@ class ScheduleBulkService
      */
     public function getPoliciesInForce(array $empNumbers, DateTimeInterface $today): array
     {
+        $today = $this->inPhpZone($today);
         $assignments = [];
         foreach ($this->getWfoEmployeeSetupDao()->getAssignmentsOf($empNumbers) as $assignment) {
             if ($assignment->getEffectiveFrom() <= $today) {

@@ -114,7 +114,7 @@
               <th>{{ $t('general.job_title') }}</th>
               <th>{{ $t('general.location') }}</th>
               <th>{{ $t('wfo.policy') }}</th>
-              <th>{{ $t('wfo.type_column') }}</th>
+              <th>{{ $t('general.type') }}</th>
               <th>{{ $t('wfo.office_days_col') }}</th>
               <th>{{ $t('general.from') }}</th>
               <th>{{ $t('wfo.set_by') }}</th>

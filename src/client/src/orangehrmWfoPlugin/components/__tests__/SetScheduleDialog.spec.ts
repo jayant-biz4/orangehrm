@@ -333,6 +333,78 @@ describe('orangehrmWfoPlugin/components/SetScheduleDialog.vue', () => {
     expect(wrapper.emitted('close')).toEqual([[[]]]);
   });
 
+  describe('while a save is in flight', () => {
+    const startSave = async () => {
+      const wrapper = await mountDialog();
+      await fillForm(wrapper);
+      let finish: (value: object) => void = () => undefined;
+      mockCreate.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      await save(wrapper).trigger('click');
+      await flushPromises();
+      return {wrapper, finish};
+    };
+    const SAVED = {
+      data: {
+        data: {
+          saved: [
+            {empNumber: 1, name: 'Aarav Mehta'},
+            {empNumber: 2, name: 'Neha Kulkarni'},
+          ],
+          skipped: [],
+        },
+      },
+    };
+
+    test('the inputs and Cancel are disabled', async () => {
+      const {wrapper} = await startSave();
+      expect(
+        wrapper
+          .findAll('.wfo-weekday-tile')
+          .every((tile) => tile.attributes('disabled') !== undefined),
+      ).toBe(true);
+      expect(
+        wrapper.find('.wfo-remark input').attributes('disabled'),
+      ).toBeDefined();
+      expect(
+        wrapper.find('.wfo-effective input').attributes('disabled'),
+      ).toBeDefined();
+      expect(
+        wrapper.find('button.wfo-set-cancel').attributes('disabled'),
+      ).toBeDefined();
+    });
+
+    test('Esc, the overlay and Cancel do not close the popup', async () => {
+      const {wrapper, finish} = await startSave();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (wrapper.vm as any).onCancel();
+      expect(wrapper.emitted('close')).toBeUndefined();
+      finish(SAVED);
+      await flushPromises();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (wrapper.vm as any).onCancel();
+      expect(wrapper.emitted('close')).toEqual([[[1, 2]]]);
+    });
+
+    test('the result still shows when the preview is gone by the time the save returns', async () => {
+      const {wrapper, finish} = await startSave();
+      await wrapper.setData({form: {remark: 'Changed meanwhile'}});
+      finish(SAVED);
+      await flushPromises();
+      expect(mockShowError).not.toHaveBeenCalled();
+      expect(wrapper.text()).toContain('Schedule saved for 2 of 3 employees');
+      const rows = wrapper.findAll('.wfo-set-result tbody tr');
+      expect(rows.map((tr) => tr.findAll('td')[2].text())).toEqual([
+        'Saved',
+        'Saved',
+        'Skipped',
+      ]);
+    });
+  });
+
   test('a failed save toasts the error and stays on the form', async () => {
     const wrapper = await mountDialog();
     await fillForm(wrapper);

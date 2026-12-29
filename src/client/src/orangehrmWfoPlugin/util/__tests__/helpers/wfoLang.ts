@@ -175,33 +175,30 @@ export const langStrings: {[key: string]: string} = {
   'wfo.makeup_days': 'Make-up days',
   'wfo.at_client_site': 'At a client site',
   'wfo.today_flex_note':
-    "Flexible and block policies don't fix a day, so they are not listed here.",
+    "Flexible and block policies don't fix a day, so they are not listed here unless the employee is on a client posting.",
   'wfo.why_today': 'Why today',
   'wfo.office_days_this_week': 'Office days this week',
   'wfo.client_site': 'Client site',
   'wfo.why_schedule': 'Schedule',
   'wfo.why_schedule_leave_pending': 'Schedule · leave pending',
-  'wfo.why_makeup': 'Make-up day',
   'wfo.why_makeup_leave_pending': 'Make-up day · leave pending',
   'wfo.why_client_posting': 'Client posting · {client}',
   'wfo.today_footer_before': 'Date is always today; to look at another day use',
+  'wfo.today_footer_always_today': 'Date is always today.',
   'wfo.nobody_due_today': 'Nobody is due in the office today.',
   'wfo.show_changes_coming': 'Changes coming',
   'wfo.employees_count_selected': 'Employees ({count}) · {selected} selected',
   'wfo.set_new_schedule_n': 'Set new schedule ({count})',
-  'wfo.type_column': 'Type',
   'wfo.next_change_line': 'From {date}: {value}',
-  'wfo.period_weekly': 'Weekly',
-  'wfo.period_monthly': 'Monthly',
   'wfo.period_quarterly': 'Quarterly',
   'wfo.kind_fixed': 'Fixed',
-  'wfo.kind_flex': 'Flexible',
-  'wfo.kind_block': 'Block',
-  'wfo.kind_exempt': 'Exempt',
   'wfo.type_period_kind': '{period} · {kind}',
-  'wfo.flex_days_week': '{count} days a week, any days',
-  'wfo.flex_days_month': '{count} days a month, any days',
-  'wfo.flex_days_quarter': '{count} days a quarter, any days',
+  'wfo.flex_days_week':
+    '{count,plural, one{# day a week, any days} other{# days a week, any days}}',
+  'wfo.flex_days_month':
+    '{count,plural, one{# day a month, any days} other{# days a month, any days}}',
+  'wfo.flex_days_quarter':
+    '{count,plural, one{# day a quarter, any days} other{# days a quarter, any days}}',
   'wfo.manage_footer_note':
     'Orange line = a change already saved that starts later. Block policies show "Block" without days.',
   'wfo.set_new_schedule_title': 'Set new schedule for {count} employees',
@@ -210,8 +207,6 @@ export const langStrings: {[key: string]: string} = {
   'wfo.preview_counts': '{saved} will be saved. {skipped} will be skipped.',
   'wfo.schedule_saved_for': 'Schedule saved for {saved} of {total} employees',
   'wfo.detail_column': 'Detail',
-  'wfo.result_saved': 'Saved',
-  'wfo.result_skipped': 'Skipped',
   'wfo.set_schedule_for_skipped': 'Set schedule for skipped ({count})',
   'wfo.done_button': 'Done',
   'wfo.policy': 'Policy',
@@ -231,6 +226,13 @@ export const langStrings: {[key: string]: string} = {
   'general.unexpected_error': 'Unexpected Error!',
   'general.date': 'Date',
   'general.status': 'Status',
+  'general.type': 'Type',
+  'pim.weekly': 'Weekly',
+  'pim.monthly': 'Monthly',
+  'wfo.exempt': 'Exempt',
+  'wfo.type_flex': 'Flexible',
+  'wfo.type_block': 'Block',
+  'wfo.skipped': 'Skipped',
   // Home-town periods
   'wfo.home_town': 'Home Town',
   'wfo.hometown_requests': 'Home-Town Requests',
@@ -300,8 +302,17 @@ export const langStrings: {[key: string]: string} = {
   'general.from': 'From',
   'general.to': 'To',
 };
-export const $t = (key: string, params: {[key: string]: string} = {}): string =>
-  (langStrings[key] ?? key).replace(
-    /{(\w+)}/g,
-    (_, name) => params[name] ?? '',
+// Only the "{name,plural, one{...} other{...}}" form of ICU, with # for the number
+const plural = (text: string, params: {[key: string]: string | number}) =>
+  text.replace(
+    /{(\w+),plural,\s*one{([^}]*)}\s*other{([^}]*)}}/g,
+    (_, name, one, other) =>
+      (Number(params[name]) === 1 ? one : other).replace('#', params[name]),
+  );
+export const $t = (
+  key: string,
+  params: {[key: string]: string | number} = {},
+): string =>
+  plural(langStrings[key] ?? key, params).replace(/{(\w+)}/g, (_, name) =>
+    String(params[name] ?? ''),
   );

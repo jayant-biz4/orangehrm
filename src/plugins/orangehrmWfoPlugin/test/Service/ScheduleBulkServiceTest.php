@@ -222,6 +222,33 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertNull($row['next']['schedule']);
     }
 
+    /**
+     * The WFO clock is midnight in India; Doctrine dates are midnight in PHP's own zone
+     */
+    public function testScheduleStartingTodayIsInForceWhateverThePhpTimezone(): void
+    {
+        $previous = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        try {
+            $this->getContainer()->set(Services::WFO_CLOCK, new class () extends WfoClock {
+                public function today(): \DateTimeImmutable
+                {
+                    return new \DateTimeImmutable('2027-01-04', new \DateTimeZone(WfoClock::TIMEZONE));
+                }
+            });
+            $this->schedule(7, '2027-01-04', ['Mon', 'Wed', 'Fri']);
+
+            $row = $this->employees()[7];
+            $this->assertSame(['Mon', 'Wed', 'Fri'], $row['weekdays']);
+
+            $inForce = (new ScheduleBulkService())->getSchedulesInForce([7], $this->getContainer()->get(Services::WFO_CLOCK)->today());
+            $this->assertArrayHasKey(7, $inForce);
+            $this->assertArrayNotHasKey(7, $this->employees(['show' => 'changesComing']));
+        } finally {
+            date_default_timezone_set($previous);
+        }
+    }
+
     public function testNextScheduleAfterShown(): void
     {
         $this->clockAt('2027-01-05');

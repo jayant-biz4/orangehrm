@@ -1336,7 +1336,7 @@ langStrings:
     value: 'At a client site'
     unitId: at_client_site
   -
-    value: 'Flexible and block policies don''t fix a day, so they are not listed here.'
+    value: 'Flexible and block policies don''t fix a day, so they are not listed here unless the employee is on a client posting.'
     unitId: today_flex_note
   -
     value: 'Why today'
@@ -1354,9 +1354,6 @@ langStrings:
     value: 'Schedule · leave pending'
     unitId: why_schedule_leave_pending
   -
-    value: 'Make-up day'
-    unitId: why_makeup
-  -
     value: 'Make-up day · leave pending'
     unitId: why_makeup_leave_pending
   -
@@ -1365,6 +1362,9 @@ langStrings:
   -
     value: 'Date is always today; to look at another day use'
     unitId: today_footer_before
+  -
+    value: 'Date is always today.'
+    unitId: today_footer_always_today
   -
     value: 'Nobody is due in the office today.'
     unitId: nobody_due_today
@@ -1378,17 +1378,8 @@ langStrings:
     value: 'Set new schedule ({count})'
     unitId: set_new_schedule_n
   -
-    value: 'Type'
-    unitId: type_column
-  -
     value: 'From {date}: {value}'
     unitId: next_change_line
-  -
-    value: 'Weekly'
-    unitId: period_weekly
-  -
-    value: 'Monthly'
-    unitId: period_monthly
   -
     value: 'Quarterly'
     unitId: period_quarterly
@@ -1396,25 +1387,16 @@ langStrings:
     value: 'Fixed'
     unitId: kind_fixed
   -
-    value: 'Flexible'
-    unitId: kind_flex
-  -
-    value: 'Block'
-    unitId: kind_block
-  -
-    value: 'Exempt'
-    unitId: kind_exempt
-  -
     value: '{period} · {kind}'
     unitId: type_period_kind
   -
-    value: '{count} days a week, any days'
+    value: '{count,plural, one{# day a week, any days} other{# days a week, any days}}'
     unitId: flex_days_week
   -
-    value: '{count} days a month, any days'
+    value: '{count,plural, one{# day a month, any days} other{# days a month, any days}}'
     unitId: flex_days_month
   -
-    value: '{count} days a quarter, any days'
+    value: '{count,plural, one{# day a quarter, any days} other{# days a quarter, any days}}'
     unitId: flex_days_quarter
   -
     value: 'Orange line = a change already saved that starts later. Block policies show "Block" without days.'
@@ -1434,12 +1416,6 @@ langStrings:
   -
     value: 'Detail'
     unitId: detail_column
-  -
-    value: 'Saved'
-    unitId: result_saved
-  -
-    value: 'Skipped'
-    unitId: result_skipped
   -
     value: 'Set schedule for skipped ({count})'
     unitId: set_schedule_for_skipped
