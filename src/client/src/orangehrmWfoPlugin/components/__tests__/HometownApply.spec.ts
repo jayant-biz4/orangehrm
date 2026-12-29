@@ -27,7 +27,10 @@ const mockUpdate = jest.fn();
 
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
   __esModule: true,
-  default: () => ({formatApiDate: (date: string) => (date ? `d:${date}` : '')}),
+  default: () => ({
+    formatApiDate: (date: string) => (date ? `d:${date}` : ''),
+    formatApiDateTime: (value: string) => `dt:${value}`,
+  }),
 }));
 jest.mock('@/core/util/composable/useDateFormat', () => ({
   __esModule: true,
@@ -252,7 +255,11 @@ describe('orangehrmWfoPlugin/components/HometownApply.vue', () => {
                 kind: 'HR_NOTE',
                 note: 'Add the report',
                 createdAt: '2027-01-21T04:30:00Z',
-                author: {empNumber: 6, firstName: 'Meera', lastName: 'Joshi'},
+                author: {
+                  empNumber: 6,
+                  firstName: 'Test',
+                  lastName: 'Applicant',
+                },
               },
             ],
           },

@@ -324,7 +324,7 @@ class HometownService
                     $request->setConsulted($consulted);
                 }
                 if ($managerComments !== null) {
-                    $request->setManagerComments($managerComments);
+                    $request->setManagerComments($managerComments === '' ? null : $managerComments);
                 }
                 $request->setStatus($decision);
                 $request->setDecisionComment($comment);
@@ -385,7 +385,7 @@ class HometownService
                     $request->setConsulted($consulted);
                 }
                 if ($managerComments !== null) {
-                    $request->setManagerComments($managerComments);
+                    $request->setManagerComments($managerComments === '' ? null : $managerComments);
                 }
                 $this->touch($request);
                 $this->getWfoHometownDao()->save($request);
@@ -640,7 +640,7 @@ class HometownService
         $request->setHomeTown($homeTown);
         $request->setReason($reason);
         $request->setConsulted($consulted);
-        $request->setManagerComments($managerComments);
+        $request->setManagerComments($managerComments === '' ? null : $managerComments);
         $request->setSource($byHr ? WfoHometownRequest::SOURCE_HR : WfoHometownRequest::SOURCE_EMPLOYEE);
         $request->setStatus($byHr ? WfoHometownRequest::STATUS_APPROVED : WfoHometownRequest::STATUS_PENDING);
         if ($byHr) {
@@ -771,12 +771,12 @@ class HometownService
     }
 
     /**
-     * What the PM and/or DM said: optional; null (or blank) leaves what is stored
+     * What the PM and/or DM said: optional; null (omitted) leaves what is stored, a blank value gives '' (clears it)
      * @throws InvalidParamException
      */
     private function validateManagerComments(?string $comments): ?string
     {
-        $comments = $comments === null || trim($comments) === '' ? null : trim($comments);
+        $comments = $comments === null ? null : trim($comments);
         if ($comments !== null && mb_strlen($comments) > self::MANAGER_COMMENTS_MAX_LENGTH) {
             throw $this->invalidParam('managerComments', self::MANAGER_COMMENTS_MESSAGE);
         }

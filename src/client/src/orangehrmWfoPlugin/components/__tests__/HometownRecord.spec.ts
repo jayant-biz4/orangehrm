@@ -102,6 +102,25 @@ describe('orangehrmWfoPlugin/components/HometownRecord.vue', () => {
     });
   });
 
+  test('the PM and/or DM comments are limited to 2000 characters', async () => {
+    mockCreate.mockClear();
+    const wrapper = mountRecord();
+    Object.assign(wrapper.vm.form, {
+      employee: {id: 3},
+      fromDate: '2027-02-01',
+      toDate: '2027-02-10',
+      homeTown: 'Nagpur',
+      reason: 'Surgery',
+      managerComments: 'x'.repeat(2001),
+    });
+    await wrapper.find('.wfo-hometown-record-save').trigger('click');
+    await flushPromises();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(wrapper.vm.errors.managerComments).toBe(
+      'Should not exceed 2000 characters',
+    );
+  });
+
   test('closing before anything was saved just closes', async () => {
     const wrapper = mountRecord();
     await wrapper.findAll('button')[0].trigger('click');

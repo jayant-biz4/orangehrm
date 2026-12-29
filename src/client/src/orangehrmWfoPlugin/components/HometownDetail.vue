@@ -194,6 +194,9 @@
         <oxd-text v-if="errors.comment" tag="p" class="wfo-field-error">
           {{ errors.comment }}
         </oxd-text>
+        <oxd-text v-if="canDecide" tag="p" class="wfo-send-back-hint">
+          {{ $t('wfo.send_back_comment_hint') }}
+        </oxd-text>
       </oxd-form-row>
       <div v-if="warnings.length" class="wfo-note wfo-hometown-warning">
         <oxd-text v-for="line in warnings" :key="line" tag="p">
@@ -292,6 +295,7 @@ import {
   getInvalidParamKeys,
 } from '@/orangehrmWfoPlugin/util/wfo';
 
+const MANAGER_COMMENTS_MAX = 2000;
 const REQUESTS_PATH = '/api/v2/wfo/hometown-requests';
 const MY_REQUESTS_PATH = '/api/v2/wfo/my/hometown-requests';
 const FIELDS = [
@@ -418,7 +422,8 @@ export default {
     canEnd() {
       return this.canAct && this.request.status === 'APPROVED';
     },
-    // The employee while pending; HR (not on their own request) while pending or approved
+    // The employee while pending or needs information; HR (not on their own request) while pending, needs
+    // information or approved
     canEditFiles() {
       if (this.mine) {
         return ['PENDING', 'INFO_REQUESTED'].includes(this.request.status);
@@ -570,9 +575,19 @@ export default {
     attachmentUrl(id) {
       return `${window.appGlobal.baseUrl}/wfo/attachments/${id}?view=1`;
     },
+    // Client-side mirror of the API limit; an empty value is sent as '' and clears what is stored
+    managerCommentsError() {
+      return this.managerComments.trim().length > MANAGER_COMMENTS_MAX
+        ? this.$t('general.should_be_less_n_characters', {
+            amount: MANAGER_COMMENTS_MAX,
+          })
+        : null;
+    },
     onApprove() {
       const required = this.$t('general.required');
       const errors = {};
+      const tooLong = this.managerCommentsError();
+      if (tooLong) errors.managerComments = tooLong;
       if (!this.approveFrom) errors.fromDate = required;
       if (!this.approveTo) errors.toDate = required;
       this.errors = errors;
@@ -582,7 +597,7 @@ export default {
         fromDate: this.approveFrom,
         toDate: this.approveTo,
         consulted: this.consulted.map((item) => item.id),
-        managerComments: this.managerComments.trim() || null,
+        managerComments: this.managerComments.trim(),
         comment: this.comment.trim() || null,
       });
     },
@@ -592,11 +607,16 @@ export default {
         this.errors = {comment: this.$t('general.required')};
         return;
       }
+      const tooLong = this.managerCommentsError();
+      if (tooLong) {
+        this.errors = {managerComments: tooLong};
+        return;
+      }
       this.save({
         action: 'SEND_BACK',
         note,
         consulted: this.consulted.map((item) => item.id),
-        managerComments: this.managerComments.trim() || null,
+        managerComments: this.managerComments.trim(),
       });
     },
     onReject() {
@@ -605,11 +625,16 @@ export default {
         this.errors = {comment: this.$t('general.required')};
         return;
       }
+      const tooLong = this.managerCommentsError();
+      if (tooLong) {
+        this.errors = {managerComments: tooLong};
+        return;
+      }
       this.save({
         action: 'REJECT',
         comment,
         consulted: this.consulted.map((item) => item.id),
-        managerComments: this.managerComments.trim() || null,
+        managerComments: this.managerComments.trim(),
       });
     },
     onEnd() {
@@ -668,5 +693,9 @@ export default {
 }
 .wfo-hometown-warning {
   margin-bottom: 0.75rem;
+}
+.wfo-send-back-hint {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
 }
 </style>

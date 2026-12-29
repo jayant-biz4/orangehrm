@@ -212,6 +212,8 @@ export const langStrings: {[key: string]: string} = {
   'wfo.hr_note': 'HR Note',
   'wfo.conversation': 'Conversation',
   'wfo.manager_comments': 'Comments from PM and/or DM',
+  'wfo.send_back_comment_hint':
+    'The comment is sent to the employee if you choose Send Back.',
   'wfo.hometown_warn_long': 'Longer than the home-town warning length.',
   'wfo.hometown_cancels_exceptions':
     'Approving cancels the exceptions on {dates}.',
@@ -241,6 +243,8 @@ export const langStrings: {[key: string]: string} = {
   'general.reject': 'Reject',
   'general.comment': 'Comment',
   'general.required': 'Required',
+  'general.should_be_less_n_characters':
+    'Should not exceed {amount} characters',
   'general.actions': 'Actions',
   'general.from': 'From',
   'general.to': 'To',

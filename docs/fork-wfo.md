@@ -923,7 +923,9 @@ policy; the page then shows only the Home town tab. Every document view or downl
 
 The name picker is labelled "PM and/or DM consulted". HR can also enter free-text "Comments from PM and/or DM"
 (optional, max 2000, column `manager_comments`) when approving, rejecting, sending back or recording. Like the
-names, they are never returned by the `/my` endpoints; HR, Viewers and supervisors see them.
+names, they are never returned by the `/my` endpoints; HR, Viewers and supervisors see them, except on their own
+request (an applicant who is WFO HR or a Viewer gets neither field there). Leaving the param out keeps the stored
+text; sending it blank clears it.
 
 ### Endpoints and data groups
 
@@ -957,7 +959,7 @@ Both are on the WFO Settings page.
 | `wfo.hometown.sent_back` | the employee, when HR sends the request back, with the note | My WFO |
 | `wfo.hometown.resubmitted` | WFO HR, when the employee resubmits, with the reply | Home town tab |
 | `wfo.hometown.employee_cancelled` | WFO HR, when the employee cancels | Home town tab |
-| `wfo.hometown.manager` | managers of the employee (below), on apply, HR recording, HR decisions and employee cancel | My WFO |
+| `wfo.hometown.manager` | managers of the employee (below), on apply, HR recording, HR decisions and employee cancel | Home town tab (`/wfo/viewRequests?tab=hometown`) |
 
 No manager mail for send-back or resubmit rounds, so managers learn of changed dates only at the decision.
 

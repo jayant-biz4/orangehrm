@@ -351,6 +351,39 @@ class WfoHometownRequestAPITest extends KernelTestCase
         $this->assertSame('DM okayed', $recorded['managerComments']);
     }
 
+    /**
+     * Ruling: HR's working notes are not shown to the applicant, even as WFO HR or Viewer themselves (employee 6)
+     */
+    public function testApplicantWhoIsHrOrViewerDoesNotSeeConsultedAndManagerComments(): void
+    {
+        $own = self::insertRequest($this, 6, '2027-02-01', '2027-02-05');
+        $other = self::insertRequest($this, 2, '2027-02-08', '2027-02-12');
+        $connection = $this->getEntityManager()->getConnection();
+        foreach ([$own, $other] as $id) {
+            $connection->update(
+                'ohrm_wfo_hometown_request',
+                ['consulted' => '[1,2]', 'manager_comments' => 'PM said no'],
+                ['id' => $id]
+            );
+        }
+        foreach ([WfoRoleResolver::ROLE_HR, WfoRoleResolver::ROLE_VIEWER] as $role) {
+            AttachmentServiceTest::actAs($this, 6, 90, [$role]);
+            $one = $this->api([], [], ['id' => $own])->getOne()->normalize();
+            $this->assertArrayNotHasKey('consulted', $one);
+            $this->assertArrayNotHasKey('managerComments', $one);
+            $rows = array_column($this->api()->getAll()->normalize(), null, 'id');
+            $this->assertArrayNotHasKey('consulted', $rows[$own]);
+            $this->assertArrayNotHasKey('managerComments', $rows[$own]);
+            // someone else's request still shows them
+            $this->assertSame('PM said no', $rows[$other]['managerComments']);
+            $this->assertSame([1, 2], array_column($rows[$other]['consulted'], 'empNumber'));
+            $this->assertSame(
+                'PM said no',
+                $this->api([], [], ['id' => $other])->getOne()->normalize()['managerComments']
+            );
+        }
+    }
+
     public function testHrCanNotActOnTheirOwnRequest(): void
     {
         $own = self::insertRequest($this, 6, '2027-01-18', '2027-01-22');

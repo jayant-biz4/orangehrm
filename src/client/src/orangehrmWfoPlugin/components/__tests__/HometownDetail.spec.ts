@@ -33,7 +33,10 @@ jest.mock('@ohrm/oxd', () => ({
 }));
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
   __esModule: true,
-  default: () => ({formatApiDate: (date: string) => (date ? `d:${date}` : '')}),
+  default: () => ({
+    formatApiDate: (date: string) => (date ? `d:${date}` : ''),
+    formatApiDateTime: (value: string) => `dt:${value}`,
+  }),
 }));
 jest.mock('@/core/util/services/api.service', () => ({
   APIService: class {
@@ -282,7 +285,7 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
         action: 'REJECT',
         comment: 'Too long',
         consulted: [9],
-        managerComments: null,
+        managerComments: '',
       },
     );
     expect(wrapper.emitted('saved')).toBeTruthy();
@@ -308,7 +311,7 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
         fromDate: '2027-02-01',
         toDate: '2027-02-28',
         consulted: [9],
-        managerComments: null,
+        managerComments: '',
         comment: null,
       },
     );
@@ -331,6 +334,52 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
         managerComments: 'Fine by both',
       }),
     );
+  });
+
+  test('approving with the PM/DM comments emptied sends an empty string, which clears them', async () => {
+    const wrapper = await mountDetail({
+      isHr: true,
+      request: request({managerComments: 'Old text'}),
+    });
+    field(wrapper, 'Comments from PM and/or DM').vm.$emit(
+      'update:modelValue',
+      '  ',
+    );
+    await flushPromises();
+    await wrapper.find('.wfo-hometown-approve').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+      expect.objectContaining({action: 'APPROVE', managerComments: ''}),
+    );
+  });
+
+  test('the PM/DM comments are limited to 2000 characters', async () => {
+    const wrapper = await mountDetail({isHr: true});
+    field(wrapper, 'Comments from PM and/or DM').vm.$emit(
+      'update:modelValue',
+      'x'.repeat(2001),
+    );
+    await flushPromises();
+    await wrapper.find('.wfo-hometown-approve').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(wrapper.find('.wfo-field-error').text()).toBe(
+      'Should not exceed 2000 characters',
+    );
+  });
+
+  test('on a pending request HR is told the comment goes to the employee on send back', async () => {
+    const wrapper = await mountDetail({isHr: true});
+    expect(wrapper.find('.wfo-send-back-hint').text()).toBe(
+      'The comment is sent to the employee if you choose Send Back.',
+    );
+    const sentBack = await mountDetail({
+      isHr: true,
+      request: request({status: 'INFO_REQUESTED'}),
+    });
+    expect(sentBack.find('.wfo-send-back-hint').exists()).toBe(false);
   });
 
   test('send back requires a note, then sends it with consulted and the PM/DM comments', async () => {
@@ -399,7 +448,7 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
               kind: 'HR_NOTE',
               note: 'Add the report',
               createdAt: '2027-01-21T04:30:00Z',
-              author: {empNumber: 6, firstName: 'Meera', lastName: 'Joshi'},
+              author: {empNumber: 6, firstName: 'Test', lastName: 'Applicant'},
             },
             {
               id: 2,
@@ -415,9 +464,11 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
     const wrapper = await mountDetail({mine: true});
     expect(mockGet).toHaveBeenCalledWith('/api/v2/wfo/my/hometown-requests', 1);
     const text = wrapper.find('.wfo-hometown-thread').text();
+    // each note is formatted from its UTC createdAt (see useWfoDate.spec.ts)
+    expect(text).toContain('dt:2027-01-21T04:30:00Z');
     [
       'HR Note',
-      'Meera Joshi',
+      'Test Applicant',
       'Add the report',
       'Reply',
       'Attached now',

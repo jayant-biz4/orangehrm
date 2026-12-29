@@ -31,7 +31,7 @@
         <template v-if="item.author">
           · {{ item.author.firstName }} {{ item.author.lastName }}
         </template>
-        · {{ formatApiDate(item.createdAt.slice(0, 10)) }}
+        · {{ formatApiDateTime(item.createdAt) }}
       </oxd-text>
       <oxd-text class="wfo-pre-line">{{ item.note }}</oxd-text>
     </div>
@@ -42,7 +42,7 @@
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 
 /**
- * The notes thread of a home-town request, oldest first: each HR note and applicant reply with author and date.
+ * The notes thread of a home-town request, oldest first: each HR note and applicant reply with author and local date and time.
  * Shown to everyone who can see the request
  */
 export default {
@@ -55,8 +55,8 @@ export default {
   },
 
   setup() {
-    const {formatApiDate} = useWfoDate();
-    return {formatApiDate};
+    const {formatApiDateTime} = useWfoDate();
+    return {formatApiDateTime};
   },
 };
 </script>

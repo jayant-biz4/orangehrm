@@ -21,6 +21,7 @@ namespace OrangeHRM\Wfo\Api\Model;
 
 use OpenApi\Annotations as OA;
 use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
+use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Entity\WfoAttachment;
 use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
@@ -66,7 +67,7 @@ use OrangeHRM\Wfo\Evaluation\EngineSupport;
  *             @OA\Property(property="lastName", type="string")
  *         )
  *     ),
- *     @OA\Property(property="managerComments", type="string", nullable=true, description="What the PM and/or DM said (HR's notes; not on /my)"),
+ *     @OA\Property(property="managerComments", type="string", nullable=true, description="What the PM and/or DM said (HR's notes; not on /my, nor on the caller's own request)"),
  *     @OA\Property(property="decisionComment", type="string", nullable=true),
  *     @OA\Property(
  *         property="decidedBy",
@@ -105,6 +106,8 @@ use OrangeHRM\Wfo\Evaluation\EngineSupport;
  */
 class WfoHometownRequestModel implements Normalizable
 {
+    use AuthUserTrait;
+
     public const UTC_FORMAT = 'Y-m-d\\TH:i:s\\Z';
 
     private WfoHometownRequest $request;
@@ -176,6 +179,10 @@ class WfoHometownRequestModel implements Normalizable
             'attachmentCount' => $this->attachmentCount ?? (new WfoAttachmentDao())
                 ->countAttachments(WfoAttachment::OWNER_HOMETOWN, $request->getId()),
         ];
+        if ($employee->getEmpNumber() === $this->getAuthUser()->getEmpNumber()) {
+            // HR's working notes are not shown to the applicant, even when they are WFO HR or a Viewer themselves
+            unset($row['consulted'], $row['managerComments']);
+        }
         if ($this->withNotes) {
             $row['notes'] = $this->getNotes();
         }

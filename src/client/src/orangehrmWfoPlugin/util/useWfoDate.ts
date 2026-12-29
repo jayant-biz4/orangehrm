@@ -21,10 +21,10 @@ import useLocale from '@/core/util/composable/useLocale';
 import {formatDate, parseDate} from '@/core/util/helper/datefns';
 
 /**
- * API dates (yyyy-MM-dd) in the user's date format
+ * API dates (yyyy-MM-dd) and UTC timestamps in the user's date format
  */
 export default function useWfoDate() {
-  const {jsDateFormat} = useDateFormat();
+  const {jsDateFormat, jsTimeFormat} = useDateFormat();
   const {locale} = useLocale();
 
   const formatApiDate = (date: string | null | undefined): string => {
@@ -32,5 +32,15 @@ export default function useWfoDate() {
     return parsed ? formatDate(parsed, jsDateFormat, {locale}) ?? '' : '';
   };
 
-  return {formatApiDate};
+  /**
+   * An API UTC timestamp (ISO 8601) as the user's local date and time
+   */
+  const formatApiDateTime = (value: string | null | undefined): string => {
+    const parsed = value ? new Date(value) : null;
+    return parsed && !isNaN(parsed.getTime())
+      ? formatDate(parsed, `${jsDateFormat} ${jsTimeFormat}`, {locale}) ?? ''
+      : '';
+  };
+
+  return {formatApiDate, formatApiDateTime};
 }

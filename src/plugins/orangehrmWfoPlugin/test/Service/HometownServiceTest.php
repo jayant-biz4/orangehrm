@@ -732,6 +732,29 @@ class HometownServiceTest extends KernelTestCase
         $this->assertSame('DM okayed', $this->stored($id)->getManagerComments());
     }
 
+    public function testBlankManagerCommentsClearAndOmittedKeepsThem(): void
+    {
+        $this->actAs(self::EMPLOYEE);
+        $id = $this->apply('2027-02-01', '2027-02-05')->getId();
+        $this->actAs(self::HR);
+        $this->sendBack($id, 'Note', null, 'PM agrees');
+        $this->assertSame('PM agrees', $this->stored($id)->getManagerComments());
+
+        // omitted (null) keeps; an explicit blank clears
+        (new HometownService())->decide($id, WfoHometownRequest::STATUS_REJECTED, 'No', null, null, null, null);
+        $this->assertSame('PM agrees', $this->stored($id)->getManagerComments());
+
+        $this->actAs(self::EMPLOYEE);
+        $other = $this->apply('2027-03-01', '2027-03-05')->getId();
+        $this->actAs(self::HR);
+        $this->sendBack($other, 'Note', null, 'PM agrees');
+        $this->actAs(self::EMPLOYEE);
+        (new HometownService())->resubmit($other, $this->data('2027-03-01', '2027-03-05'), 'Reply');
+        $this->actAs(self::HR);
+        (new HometownService())->decide($other, WfoHometownRequest::STATUS_APPROVED, null, null, null, null, '  ');
+        $this->assertNull($this->stored($other)->getManagerComments());
+    }
+
     public function testEmployeeCanCancelInfoRequested(): void
     {
         $id = $this->sentBack();

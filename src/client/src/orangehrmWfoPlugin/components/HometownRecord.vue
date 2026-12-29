@@ -156,6 +156,7 @@ import {
 } from '@/orangehrmWfoPlugin/util/wfo';
 import {uploadHometownFiles} from '@/orangehrmWfoPlugin/util/hometown';
 
+const MANAGER_COMMENTS_MAX = 2000;
 const REQUESTS_PATH = '/api/v2/wfo/hometown-requests';
 const FIELDS = [
   'empNumber',
@@ -227,6 +228,12 @@ export default {
       if (!form.toDate) errors.toDate = required;
       if (!form.homeTown.trim()) errors.homeTown = required;
       if (!form.reason.trim()) errors.reason = required;
+      if (form.managerComments.trim().length > MANAGER_COMMENTS_MAX) {
+        errors.managerComments = this.$t(
+          'general.should_be_less_n_characters',
+          {amount: MANAGER_COMMENTS_MAX},
+        );
+      }
       return errors;
     },
     async onSave() {

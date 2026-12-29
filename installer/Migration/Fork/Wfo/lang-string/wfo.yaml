@@ -1309,6 +1309,9 @@ langStrings:
     value: 'Comments from PM and/or DM'
     unitId: manager_comments
   -
+    value: 'The comment is sent to the employee if you choose Send Back.'
+    unitId: send_back_comment_hint
+  -
     value: 'Longer than the home-town warning length.'
     unitId: hometown_warn_long
   -
