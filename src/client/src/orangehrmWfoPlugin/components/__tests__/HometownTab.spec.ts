@@ -162,6 +162,27 @@ describe('orangehrmWfoPlugin/components/HometownTab.vue', () => {
     expect(row.text()).toContain('Request pending');
   });
 
+  test('a sent-back request reads Needs information, and the status filter offers it', async () => {
+    mockGetAll.mockResolvedValue({
+      data: {
+        data: [{...REQUESTS[0], status: 'INFO_REQUESTED'}],
+        meta: {total: 1},
+      },
+    });
+    const wrapper = await mountTab({isHr: true});
+    expect(wrapper.find('.wfo-hometown-row').text()).toContain(
+      'Needs information',
+    );
+    const options = wrapper
+      .findAllComponents(FieldStub)
+      .find((item) => item.props('label') === 'Status')
+      ?.props('options') as {id: string; label: string}[];
+    expect(options).toContainEqual({
+      id: 'INFO_REQUESTED',
+      label: 'Needs information',
+    });
+  });
+
   test('a viewer reads with the full filters but cannot record', async () => {
     const wrapper = await mountTab({isViewer: true});
     expect(wrapper.find('.wfo-hometown-record').exists()).toBe(false);

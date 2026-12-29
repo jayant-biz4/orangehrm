@@ -1249,7 +1249,7 @@ langStrings:
     value: 'Approve To'
     unitId: approve_to
   -
-    value: 'Consulted'
+    value: 'PM and/or DM consulted'
     unitId: consulted
   -
     value: 'End Early'
@@ -1287,6 +1287,27 @@ langStrings:
   -
     value: 'Request cancelled'
     unitId: hometown_status_cancelled
+  -
+    value: 'Needs information'
+    unitId: hometown_status_info_requested
+  -
+    value: 'Send Back'
+    unitId: send_back
+  -
+    value: 'Resubmit'
+    unitId: resubmit
+  -
+    value: 'Reply'
+    unitId: reply
+  -
+    value: 'HR Note'
+    unitId: hr_note
+  -
+    value: 'Conversation'
+    unitId: conversation
+  -
+    value: 'Comments from PM and/or DM'
+    unitId: manager_comments
   -
     value: 'Longer than the home-town warning length.'
     unitId: hometown_warn_long

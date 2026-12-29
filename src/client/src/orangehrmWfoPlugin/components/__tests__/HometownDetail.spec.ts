@@ -21,6 +21,7 @@ import {$t} from '@/orangehrmWfoPlugin/util/__tests__/helpers/wfoLang';
 import HometownDetail from '../HometownDetail.vue';
 
 const mockGetAll = jest.fn();
+const mockGet = jest.fn();
 const mockUpdate = jest.fn();
 const mockCreate = jest.fn();
 const mockDeleteAll = jest.fn();
@@ -45,6 +46,9 @@ jest.mock('@/core/util/services/api.service', () => ({
     }
     getAll(params: object) {
       return mockGetAll(this.path, params);
+    }
+    get(id: number) {
+      return mockGet(this.path, id);
     }
     update(id: number, data: object) {
       return mockUpdate(this.path, id, data);
@@ -170,6 +174,8 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
   beforeEach(() => {
     Object.assign(window, {appGlobal: {baseUrl: '', publicPath: ''}});
     mockGetAll.mockReset();
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({data: {data: {notes: []}}});
     mockUpdate.mockReset();
     mockCreate.mockReset();
     mockDeleteAll.mockReset();
@@ -275,6 +281,8 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
       {
         action: 'REJECT',
         comment: 'Too long',
+        consulted: [9],
+        managerComments: null,
       },
     );
     expect(wrapper.emitted('saved')).toBeTruthy();
@@ -286,7 +294,7 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
       request: request({consulted: []}),
     });
     field(wrapper, 'Approve To').vm.$emit('update:modelValue', '2027-02-28');
-    field(wrapper, 'Consulted').vm.$emit('update:modelValue', [
+    field(wrapper, 'PM and/or DM consulted').vm.$emit('update:modelValue', [
       {id: 9, label: 'Yogesh Mane'},
     ]);
     await flushPromises();
@@ -300,9 +308,135 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
         fromDate: '2027-02-01',
         toDate: '2027-02-28',
         consulted: [9],
+        managerComments: null,
         comment: null,
       },
     );
+  });
+
+  test('approve sends the PM and/or DM comments', async () => {
+    const wrapper = await mountDetail({isHr: true});
+    field(wrapper, 'Comments from PM and/or DM').vm.$emit(
+      'update:modelValue',
+      ' Fine by both ',
+    );
+    await flushPromises();
+    await wrapper.find('.wfo-hometown-approve').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+      expect.objectContaining({
+        action: 'APPROVE',
+        managerComments: 'Fine by both',
+      }),
+    );
+  });
+
+  test('send back requires a note, then sends it with consulted and the PM/DM comments', async () => {
+    const wrapper = await mountDetail({isHr: true});
+    await wrapper.find('.wfo-hometown-send-back').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(wrapper.find('.wfo-field-error').text()).toBe('Required');
+
+    field(wrapper, 'Comment').vm.$emit('update:modelValue', 'Add the report');
+    field(wrapper, 'Comments from PM and/or DM').vm.$emit(
+      'update:modelValue',
+      'DM agrees',
+    );
+    await flushPromises();
+    await wrapper.find('.wfo-hometown-send-back').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+      {
+        action: 'SEND_BACK',
+        note: 'Add the report',
+        consulted: [9],
+        managerComments: 'DM agrees',
+      },
+    );
+    expect(wrapper.emitted('saved')).toBeTruthy();
+  });
+
+  test('a sent-back request: HR can reject or cancel, not approve or send back again', async () => {
+    const wrapper = await mountDetail({
+      isHr: true,
+      request: request({status: 'INFO_REQUESTED'}),
+    });
+    expect(wrapper.text()).toContain('Needs information');
+    ['.wfo-hometown-approve', '.wfo-hometown-send-back'].forEach((selector) =>
+      expect(wrapper.find(selector).exists()).toBe(false),
+    );
+    expect(previewCalls()).toHaveLength(0);
+    field(wrapper, 'Comment').vm.$emit('update:modelValue', 'Not needed');
+    await flushPromises();
+    await wrapper.find('.wfo-hometown-reject').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+      expect.objectContaining({action: 'REJECT', comment: 'Not needed'}),
+    );
+    await wrapper.find('.wfo-hometown-cancel').trigger('click');
+    await flushPromises();
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+      {action: 'CANCEL', reason: 'Not needed'},
+    );
+  });
+
+  test('the notes thread comes from the single request, for every viewer', async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          notes: [
+            {
+              id: 1,
+              kind: 'HR_NOTE',
+              note: 'Add the report',
+              createdAt: '2027-01-21T04:30:00Z',
+              author: {empNumber: 6, firstName: 'Meera', lastName: 'Joshi'},
+            },
+            {
+              id: 2,
+              kind: 'REPLY',
+              note: 'Attached now',
+              createdAt: '2027-01-22T04:30:00Z',
+              author: null,
+            },
+          ],
+        },
+      },
+    });
+    const wrapper = await mountDetail({mine: true});
+    expect(mockGet).toHaveBeenCalledWith('/api/v2/wfo/my/hometown-requests', 1);
+    const text = wrapper.find('.wfo-hometown-thread').text();
+    [
+      'HR Note',
+      'Meera Joshi',
+      'Add the report',
+      'Reply',
+      'Attached now',
+    ].forEach((item) => expect(text).toContain(item));
+    const hr = await mountDetail({isViewer: true});
+    expect(mockGet).toHaveBeenLastCalledWith(
+      '/api/v2/wfo/hometown-requests',
+      1,
+    );
+    expect(hr.find('.wfo-hometown-thread').exists()).toBe(true);
+  });
+
+  test('the PM/DM comments are read-only when HR cannot decide', async () => {
+    const wrapper = await mountDetail({
+      isViewer: true,
+      request: request({managerComments: 'DM agrees'}),
+    });
+    expect(wrapper.text()).toContain('DM agrees');
+    expect(wrapper.find('.wfo-hometown-approve').exists()).toBe(false);
   });
 
   test.each([
@@ -374,6 +508,16 @@ describe('orangehrmWfoPlugin/components/HometownDetail.vue', () => {
       'the employee on an approved request',
       {mine: true, request: request({status: 'APPROVED'})},
       false,
+    ],
+    [
+      'the employee on a sent-back request',
+      {mine: true, request: request({status: 'INFO_REQUESTED'})},
+      true,
+    ],
+    [
+      'HR on a sent-back request',
+      {isHr: true, request: request({status: 'INFO_REQUESTED'})},
+      true,
     ],
     ['a viewer', {isViewer: true}, false],
     ['a supervisor', {}, false],

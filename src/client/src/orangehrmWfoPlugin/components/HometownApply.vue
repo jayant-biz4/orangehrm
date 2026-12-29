@@ -24,6 +24,7 @@
       {{ $t('wfo.work_from_home_town') }}
     </oxd-text>
     <oxd-divider />
+    <hometown-thread :notes="notes" />
     <oxd-form :loading="isLoading" @submit-valid="onSave">
       <oxd-form-row>
         <oxd-grid :cols="3" class="orangehrm-full-width-grid">
@@ -78,6 +79,19 @@
           {{ errors.reason }}
         </oxd-text>
       </oxd-form-row>
+      <oxd-form-row v-if="editing">
+        <oxd-input-field
+          v-model="form.reply"
+          type="textarea"
+          :label="$t('wfo.reply')"
+          :rules="rules.reply"
+          :disabled="saved"
+          required
+        />
+        <oxd-text v-if="errors.reply" tag="p" class="wfo-field-error">
+          {{ errors.reply }}
+        </oxd-text>
+      </oxd-form-row>
       <oxd-form-row>
         <hometown-files
           v-model="files"
@@ -115,7 +129,7 @@
           class="orangehrm-left-space wfo-hometown-submit"
           display-type="secondary"
           type="submit"
-          :label="$t('general.submit')"
+          :label="editing ? $t('wfo.resubmit') : $t('general.submit')"
         />
       </oxd-form-actions>
     </oxd-form>
@@ -132,6 +146,7 @@ import {
 import useDateFormat from '@/core/util/composable/useDateFormat';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import HometownFiles from '@/orangehrmWfoPlugin/components/HometownFiles';
+import HometownThread from '@/orangehrmWfoPlugin/components/HometownThread';
 import {uploadHometownFiles} from '@/orangehrmWfoPlugin/util/hometown';
 import {
   getErrorMessage,
@@ -140,20 +155,28 @@ import {
 } from '@/orangehrmWfoPlugin/util/wfo';
 
 const MY_REQUESTS_PATH = '/api/v2/wfo/my/hometown-requests';
-const FIELDS = ['fromDate', 'toDate', 'homeTown', 'reason'];
+const FIELDS = ['fromDate', 'toDate', 'homeTown', 'reason', 'reply'];
 
 /**
  * The employee applies to work from their home town (spec "Screens" 1): from, to, home town, reason and
  * documents. Once both dates are set, the form warns about the employee's exceptions in the range, which approval
  * would cancel. The request is created first, then the documents are uploaded one per request; a failed upload
- * keeps the request and submitting again uploads the files left
+ * keeps the request and submitting again uploads the files left.
+ * Given a sent-back request ("needs information"), the form is prefilled and the applicant changes it, writes a
+ * reply (required) and resubmits it (PUT RESUBMIT), under the notes thread; documents are uploaded as on apply
  */
 export default {
   name: 'WfoHometownApply',
   components: {
     'hometown-files': HometownFiles,
+    'hometown-thread': HometownThread,
   },
   props: {
+    // The sent-back request to resubmit; none: a new application
+    request: {
+      type: Object,
+      default: null,
+    },
     // Bytes per file (wfo.attachment_max_mb)
     maxFileSize: {
       type: Number,
@@ -173,8 +196,15 @@ export default {
   data() {
     return {
       isLoading: false,
-      form: {fromDate: null, toDate: null, homeTown: '', reason: ''},
+      form: {
+        fromDate: this.request?.fromDate ?? null,
+        toDate: this.request?.toDate ?? null,
+        homeTown: this.request?.homeTown ?? '',
+        reason: this.request?.reason ?? '',
+        reply: '',
+      },
       files: [],
+      notes: [],
       exceptionDates: [],
       savedId: null,
       errors: {},
@@ -182,6 +212,7 @@ export default {
         date: [required, validDateFormat(this.userDateFormat)],
         homeTown: [required, shouldNotExceedCharLength(100)],
         reason: [required, shouldNotExceedCharLength(5000)],
+        reply: [required, shouldNotExceedCharLength(1000)],
       },
     };
   },
@@ -189,6 +220,9 @@ export default {
   computed: {
     saved() {
       return this.savedId !== null;
+    },
+    editing() {
+      return this.request !== null;
     },
   },
 
@@ -199,6 +233,21 @@ export default {
     'form.toDate'() {
       this.loadPreview();
     },
+  },
+
+  created() {
+    if (!this.editing) return;
+    this.loadPreview();
+    // Lists carry no notes: the single request does
+    new APIService(window.appGlobal.baseUrl, MY_REQUESTS_PATH)
+      .get(this.request.id)
+      .then(({data}) => {
+        this.notes = data.data.notes ?? [];
+      })
+      .catch(() => {
+        // The API service shows the error toast
+        this.notes = [];
+      });
   },
 
   methods: {
@@ -233,13 +282,23 @@ export default {
       this.errors = {};
       try {
         if (!this.saved) {
-          const {data} = await this.http.create({
+          const body = {
             fromDate: this.form.fromDate,
             toDate: this.form.toDate,
             homeTown: this.form.homeTown.trim(),
             reason: this.form.reason,
-          });
-          this.savedId = data.data.id;
+          };
+          if (this.editing) {
+            await this.http.update(this.request.id, {
+              action: 'RESUBMIT',
+              ...body,
+              reply: this.form.reply.trim(),
+            });
+            this.savedId = this.request.id;
+          } else {
+            const {data} = await this.http.create(body);
+            this.savedId = data.data.id;
+          }
         }
         await uploadHometownFiles(
           `${MY_REQUESTS_PATH}/${this.savedId}/attachments`,

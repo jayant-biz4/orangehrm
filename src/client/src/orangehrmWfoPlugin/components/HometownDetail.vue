@@ -70,6 +70,12 @@
         <oxd-text class="wfo-detail-label">{{ $t('wfo.consulted') }}</oxd-text>
         <oxd-text>{{ consultedNames }}</oxd-text>
       </template>
+      <template v-if="request.managerComments && !showReviewFields">
+        <oxd-text class="wfo-detail-label">
+          {{ $t('wfo.manager_comments') }}
+        </oxd-text>
+        <oxd-text class="wfo-pre-line">{{ request.managerComments }}</oxd-text>
+      </template>
       <template v-if="request.decidedBy">
         <oxd-text class="wfo-detail-label">{{ $t('wfo.decided_by') }}</oxd-text>
         <oxd-text>{{ request.decidedBy.name }}</oxd-text>
@@ -126,7 +132,8 @@
         </template>
       </div>
     </div>
-    <oxd-form v-if="canDecide || canEnd" :loading="isLoading">
+    <hometown-thread :notes="notes" />
+    <oxd-form v-if="canDecide || canReview || canEnd" :loading="isLoading">
       <oxd-divider />
       <oxd-form-row v-if="canDecide">
         <oxd-grid :cols="2" class="orangehrm-full-width-grid">
@@ -152,7 +159,7 @@
           </oxd-grid-item>
         </oxd-grid>
       </oxd-form-row>
-      <oxd-form-row v-if="canDecide">
+      <oxd-form-row v-if="showReviewFields">
         <wfo-employee-autocomplete
           v-model="consulted"
           :label="$t('wfo.consulted')"
@@ -160,6 +167,16 @@
         />
         <oxd-text v-if="errors.consulted" tag="p" class="wfo-field-error">
           {{ errors.consulted }}
+        </oxd-text>
+      </oxd-form-row>
+      <oxd-form-row v-if="showReviewFields">
+        <oxd-input-field
+          v-model="managerComments"
+          type="textarea"
+          :label="$t('wfo.manager_comments')"
+        />
+        <oxd-text v-if="errors.managerComments" tag="p" class="wfo-field-error">
+          {{ errors.managerComments }}
         </oxd-text>
       </oxd-form-row>
       <oxd-form-row v-if="canEnd">
@@ -187,12 +204,28 @@
         {{ errors.other }}
       </oxd-text>
       <oxd-form-actions>
-        <template v-if="canDecide">
+        <template v-if="canDecide || canReview">
           <oxd-button
             class="wfo-hometown-reject"
             display-type="label-danger"
             :label="$t('general.reject')"
             @click="onReject"
+          />
+        </template>
+        <template v-if="canReview">
+          <oxd-button
+            class="wfo-hometown-cancel orangehrm-left-space"
+            display-type="ghost"
+            :label="$t('wfo.cancel_period')"
+            @click="onCancel"
+          />
+        </template>
+        <template v-if="canDecide">
+          <oxd-button
+            class="wfo-hometown-send-back orangehrm-left-space"
+            display-type="ghost"
+            :label="$t('wfo.send_back')"
+            @click="onSendBack"
           />
           <oxd-button
             class="wfo-hometown-approve orangehrm-left-space"
@@ -249,6 +282,7 @@ import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
 import DeleteConfirmationDialog from '@/core/components/dialogs/DeleteConfirmationDialog';
 import HometownFiles from '@/orangehrmWfoPlugin/components/HometownFiles';
+import HometownThread from '@/orangehrmWfoPlugin/components/HometownThread';
 import {uploadHometownFiles} from '@/orangehrmWfoPlugin/util/hometown';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 import WfoHistoryPanel from '@/orangehrmWfoPlugin/components/WfoHistoryPanel';
@@ -260,13 +294,22 @@ import {
 
 const REQUESTS_PATH = '/api/v2/wfo/hometown-requests';
 const MY_REQUESTS_PATH = '/api/v2/wfo/my/hometown-requests';
-const FIELDS = ['fromDate', 'toDate', 'consulted', 'comment', 'reason'];
+const FIELDS = [
+  'fromDate',
+  'toDate',
+  'consulted',
+  'managerComments',
+  'comment',
+  'reason',
+];
 
 /**
  * One home-town request (spec "Screens" 3). WFO HR, on someone else's pending request, approves (the range can be
- * shortened; consulted managers and a comment are optional) or rejects (comment required), and sees what approving
- * would do: the long-range warning, the exceptions it cancels and the make-up dates it releases. On an approved
- * one HR ends it early or cancels it. Viewers, supervisors and the employee (mine) get the same dialog without
+ * shortened; consulted PM/DM, their comments and a comment are optional), rejects (comment required) or sends it
+ * back (the comment is the note, required), and sees what approving would do: the long-range warning, the
+ * exceptions it cancels and the make-up dates it releases. On a sent-back one ("needs information") HR can only
+ * reject or cancel; on an approved one HR ends it early or cancels it. Everyone who sees the request sees the
+ * notes thread (loaded from the single-request endpoint). Viewers, supervisors and the employee (mine) get the same dialog without
  * actions; documents open for the employee, HR and viewers only, supervisors see the file names
  */
 export default {
@@ -276,6 +319,7 @@ export default {
     'confirmation-dialog': ConfirmationDialog,
     'delete-confirmation': DeleteConfirmationDialog,
     'hometown-files': HometownFiles,
+    'hometown-thread': HometownThread,
     'wfo-employee-autocomplete': WfoEmployeeAutocomplete,
     'wfo-history-panel': WfoHistoryPanel,
   },
@@ -322,6 +366,7 @@ export default {
       isLoading: false,
       attachments: [],
       attachmentsFailed: false,
+      notes: [],
       newFiles: [],
       approveFrom: this.request.fromDate,
       approveTo: this.request.toDate,
@@ -329,6 +374,7 @@ export default {
         id: item.empNumber,
         label: `${item.firstName} ${item.lastName}`,
       })),
+      managerComments: this.request.managerComments ?? '',
       endDate: null,
       comment: '',
       preview: null,
@@ -362,14 +408,24 @@ export default {
     canDecide() {
       return this.canAct && this.request.status === 'PENDING';
     },
+    // A sent-back request: HR waits for the resubmit, and can only reject or cancel it
+    canReview() {
+      return this.canAct && this.request.status === 'INFO_REQUESTED';
+    },
+    showReviewFields() {
+      return this.canDecide || this.canReview;
+    },
     canEnd() {
       return this.canAct && this.request.status === 'APPROVED';
     },
     // The employee while pending; HR (not on their own request) while pending or approved
     canEditFiles() {
-      if (this.mine) return this.request.status === 'PENDING';
+      if (this.mine) {
+        return ['PENDING', 'INFO_REQUESTED'].includes(this.request.status);
+      }
       return (
-        this.canAct && ['PENDING', 'APPROVED'].includes(this.request.status)
+        this.canAct &&
+        ['PENDING', 'INFO_REQUESTED', 'APPROVED'].includes(this.request.status)
       );
     },
     attachmentsPath() {
@@ -421,6 +477,7 @@ export default {
 
   created() {
     this.loadAttachments();
+    this.loadNotes();
     this.loadPreview();
   },
 
@@ -436,6 +493,21 @@ export default {
           // The API service shows the error toast
           this.attachments = [];
           this.attachmentsFailed = true;
+        });
+    },
+    // Lists carry no notes: the single request does
+    loadNotes() {
+      return new APIService(
+        window.appGlobal.baseUrl,
+        this.mine ? MY_REQUESTS_PATH : REQUESTS_PATH,
+      )
+        .get(this.request.id)
+        .then(({data}) => {
+          this.notes = data.data.notes ?? [];
+        })
+        .catch(() => {
+          // The API service shows the error toast
+          this.notes = [];
         });
     },
     onDeleteFile(file) {
@@ -510,7 +582,21 @@ export default {
         fromDate: this.approveFrom,
         toDate: this.approveTo,
         consulted: this.consulted.map((item) => item.id),
+        managerComments: this.managerComments.trim() || null,
         comment: this.comment.trim() || null,
+      });
+    },
+    onSendBack() {
+      const note = this.comment.trim();
+      if (!note) {
+        this.errors = {comment: this.$t('general.required')};
+        return;
+      }
+      this.save({
+        action: 'SEND_BACK',
+        note,
+        consulted: this.consulted.map((item) => item.id),
+        managerComments: this.managerComments.trim() || null,
       });
     },
     onReject() {
@@ -519,7 +605,12 @@ export default {
         this.errors = {comment: this.$t('general.required')};
         return;
       }
-      this.save({action: 'REJECT', comment});
+      this.save({
+        action: 'REJECT',
+        comment,
+        consulted: this.consulted.map((item) => item.id),
+        managerComments: this.managerComments.trim() || null,
+      });
     },
     onEnd() {
       if (!this.endDate) {
@@ -554,7 +645,7 @@ export default {
             'other';
           // End early's toDate is the new end date; cancel's reason is the comment box
           if (body.action === 'END' && key === 'toDate') key = 'endDate';
-          if (key === 'reason') key = 'comment';
+          if (key === 'reason' || key === 'note') key = 'comment';
           this.errors = {
             [key]: getErrorMessage(error) ?? this.$t('general.invalid'),
           };

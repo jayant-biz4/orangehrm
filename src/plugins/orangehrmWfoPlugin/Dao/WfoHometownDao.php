@@ -62,8 +62,13 @@ class WfoHometownDao extends BaseDao
         $this->setSortingAndPaginationParams($q, $filterParams);
         if ($filterParams->isPendingFirst()) {
             $sortBy = $q->getDQLPart('orderBy');
-            $q->addSelect('CASE WHEN request.status = :pending THEN 0 ELSE 1 END AS HIDDEN pendingOrder')
+            // both pending and sent-back requests are open: pending first, then those needing information
+            $q->addSelect(
+                'CASE WHEN request.status = :pending THEN 0 WHEN request.status = :infoRequested THEN 1 ELSE 2 END'
+                . ' AS HIDDEN pendingOrder'
+            )
                 ->setParameter('pending', WfoHometownRequest::STATUS_PENDING)
+                ->setParameter('infoRequested', WfoHometownRequest::STATUS_INFO_REQUESTED)
                 ->orderBy('pendingOrder', 'ASC');
             foreach ($sortBy as $orderBy) {
                 $q->addOrderBy($orderBy);
@@ -122,8 +127,8 @@ class WfoHometownDao extends BaseDao
     }
 
     /**
-     * The employee's PENDING and APPROVED requests whose period overlaps from..to (inclusive; touching ranges
-     * don't overlap)
+     * The employee's PENDING, INFO_REQUESTED (needs information) and APPROVED requests whose period overlaps from..to
+     * (inclusive; touching ranges don't overlap)
      *
      * @return WfoHometownRequest[]
      */

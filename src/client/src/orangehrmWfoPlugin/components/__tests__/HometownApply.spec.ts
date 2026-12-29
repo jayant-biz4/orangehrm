@@ -22,6 +22,8 @@ import HometownApply from '../HometownApply.vue';
 
 const mockGetAll = jest.fn();
 const mockCreate = jest.fn();
+const mockGet = jest.fn();
+const mockUpdate = jest.fn();
 
 jest.mock('@/orangehrmWfoPlugin/util/useWfoDate', () => ({
   __esModule: true,
@@ -50,12 +52,18 @@ jest.mock('@/core/util/services/api.service', () => ({
     create(data: object) {
       return mockCreate(this.path, data);
     }
+    get(id: number) {
+      return mockGet(this.path, id);
+    }
+    update(id: number, data: object) {
+      return mockUpdate(this.path, id, data);
+    }
   },
 }));
 
 const FieldStub = {
   name: 'FieldStub',
-  props: ['label', 'type', 'modelValue'],
+  props: ['label', 'type', 'modelValue', 'rules'],
   emits: ['update:modelValue'],
   template: '<div class="field" :data-label="label"><slot /></div>',
 };
@@ -66,9 +74,9 @@ const ButtonStub = {
 };
 const slot = {template: '<div><slot /></div>'};
 
-const mountForm = async () => {
+const mountForm = async (request: object | null = null) => {
   const wrapper = mount(HometownApply, {
-    props: {maxFileSize: 1048576},
+    props: {maxFileSize: 1048576, request},
     global: {
       mocks: {$t, $toast: {saveSuccess: jest.fn()}},
       stubs: {
@@ -124,6 +132,10 @@ describe('orangehrmWfoPlugin/components/HometownApply.vue', () => {
     Object.assign(window, {appGlobal: {baseUrl: '', publicPath: ''}});
     mockGetAll.mockReset();
     mockCreate.mockReset();
+    mockGet.mockReset();
+    mockUpdate.mockReset();
+    mockGet.mockResolvedValue({data: {data: {notes: []}}});
+    mockUpdate.mockResolvedValue({data: {data: {id: 7}}});
     mockGetAll.mockResolvedValue({
       data: {
         data: {
@@ -218,5 +230,87 @@ describe('orangehrmWfoPlugin/components/HometownApply.vue', () => {
     await wrapper.findAll('button')[0].trigger('click');
     expect(wrapper.emitted('close')).toBeTruthy();
     expect(wrapper.emitted('saved')).toBeFalsy();
+  });
+
+  describe('resubmitting a sent-back request', () => {
+    const sentBack = {
+      id: 7,
+      fromDate: '2027-02-01',
+      toDate: '2027-03-15',
+      homeTown: 'Nagpur',
+      reason: 'Surgery',
+      status: 'INFO_REQUESTED',
+    };
+
+    test('is prefilled, shows the thread and has no reply yet', async () => {
+      mockGet.mockResolvedValue({
+        data: {
+          data: {
+            notes: [
+              {
+                id: 1,
+                kind: 'HR_NOTE',
+                note: 'Add the report',
+                createdAt: '2027-01-21T04:30:00Z',
+                author: {empNumber: 6, firstName: 'Meera', lastName: 'Joshi'},
+              },
+            ],
+          },
+        },
+      });
+      const wrapper = await mountForm(sentBack);
+      expect(mockGet).toHaveBeenCalledWith(
+        '/api/v2/wfo/my/hometown-requests',
+        7,
+      );
+      expect(field(wrapper, 'Home Town').props('modelValue')).toBe('Nagpur');
+      expect(field(wrapper, 'From').props('modelValue')).toBe('2027-02-01');
+      expect(field(wrapper, 'Reply').props('modelValue')).toBe('');
+      expect(wrapper.find('.wfo-hometown-thread').text()).toContain(
+        'Add the report',
+      );
+      expect(wrapper.find('.wfo-hometown-submit').text()).toBe('Resubmit');
+    });
+
+    test('puts RESUBMIT with the new values and the reply, never creating', async () => {
+      const wrapper = await mountForm(sentBack);
+      await setRange(wrapper, '2027-02-01', '2027-03-01');
+      field(wrapper, 'Reply').vm.$emit(
+        'update:modelValue',
+        ' Report attached ',
+      );
+      await flushPromises();
+      await wrapper.find('form').trigger('submit');
+      await flushPromises();
+      expect(mockUpdate).toHaveBeenCalledWith(
+        '/api/v2/wfo/my/hometown-requests',
+        7,
+        {
+          action: 'RESUBMIT',
+          fromDate: '2027-02-01',
+          toDate: '2027-03-01',
+          homeTown: 'Nagpur',
+          reason: 'Surgery',
+          reply: 'Report attached',
+        },
+      );
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(wrapper.emitted('saved')).toBeTruthy();
+    });
+
+    test('the reply is a required field of the form', async () => {
+      const wrapper = await mountForm(sentBack);
+      const reply = field(wrapper, 'Reply');
+      expect(reply.attributes('required')).toBeDefined();
+      const rules = reply.props('rules') as ((value: string) => unknown)[];
+      expect(rules.some((rule) => rule('') !== true)).toBe(true);
+      expect(rules.every((rule) => rule('ok') === true)).toBe(true);
+      expect(rules.some((rule) => rule('x'.repeat(1001)) !== true)).toBe(true);
+    });
+
+    test('a new application has no reply field', async () => {
+      const wrapper = await mountForm();
+      expect(() => field(wrapper, 'Reply')).toThrow();
+    });
   });
 });

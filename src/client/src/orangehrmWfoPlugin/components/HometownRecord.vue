@@ -102,6 +102,17 @@
         </oxd-text>
       </oxd-form-row>
       <oxd-form-row>
+        <oxd-input-field
+          v-model="form.managerComments"
+          type="textarea"
+          :label="$t('wfo.manager_comments')"
+          :disabled="saved"
+        />
+        <oxd-text v-if="errors.managerComments" tag="p" class="wfo-field-error">
+          {{ errors.managerComments }}
+        </oxd-text>
+      </oxd-form-row>
+      <oxd-form-row>
         <hometown-files
           v-model="files"
           :max-file-size="maxFileSize"
@@ -153,6 +164,7 @@ const FIELDS = [
   'homeTown',
   'reason',
   'consulted',
+  'managerComments',
 ];
 
 /**
@@ -190,6 +202,7 @@ export default {
         homeTown: '',
         reason: '',
         consulted: [],
+        managerComments: '',
       },
       files: [],
       // Set once the period is saved
@@ -230,6 +243,7 @@ export default {
             homeTown: form.homeTown.trim(),
             reason: form.reason,
             consulted: form.consulted.map((item) => item.id),
+            managerComments: form.managerComments.trim() || null,
           });
           this.savedId = data.data.id;
         }

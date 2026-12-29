@@ -16,9 +16,11 @@
  */
 
 // Fork patch (WFO)
-import {mount} from '@vue/test-utils';
+import {flushPromises, mount} from '@vue/test-utils';
 import {$t} from '@/orangehrmWfoPlugin/util/__tests__/helpers/wfoLang';
 import HometownRecord from '../HometownRecord.vue';
+
+const mockCreate = jest.fn();
 
 jest.mock('@ohrm/oxd', () => ({
   OxdDialog: {template: '<div class="dialog"><slot /></div>'},
@@ -27,6 +29,9 @@ jest.mock('@/core/util/services/api.service', () => ({
   APIService: class {
     setIgnorePath() {
       return undefined;
+    }
+    create(data: object) {
+      return mockCreate(data);
     }
   },
 }));
@@ -70,6 +75,31 @@ describe('orangehrmWfoPlugin/components/HometownRecord.vue', () => {
     await wrapper.findAll('button')[0].trigger('click');
     expect(wrapper.emitted('saved')).toBeTruthy();
     expect(wrapper.emitted('close')).toBeFalsy();
+  });
+
+  test('records the period with the PM and/or DM comments', async () => {
+    mockCreate.mockResolvedValue({data: {data: {id: 5}}});
+    const wrapper = mountRecord();
+    Object.assign(wrapper.vm.form, {
+      employee: {id: 3},
+      fromDate: '2027-02-01',
+      toDate: '2027-02-10',
+      homeTown: 'Nagpur',
+      reason: 'Surgery',
+      consulted: [{id: 9}],
+      managerComments: ' DM agrees ',
+    });
+    await wrapper.find('.wfo-hometown-record-save').trigger('click');
+    await flushPromises();
+    expect(mockCreate).toHaveBeenCalledWith({
+      empNumber: 3,
+      fromDate: '2027-02-01',
+      toDate: '2027-02-10',
+      homeTown: 'Nagpur',
+      reason: 'Surgery',
+      consulted: [9],
+      managerComments: 'DM agrees',
+    });
   });
 
   test('closing before anything was saved just closes', async () => {

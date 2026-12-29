@@ -89,6 +89,7 @@ const ROWS = [
     toDate: '2027-01-12',
   }),
   row({id: 4, status: 'REJECTED', source: 'HR'}),
+  row({id: 5, status: 'INFO_REQUESTED'}),
 ];
 
 const mountList = async () => {
@@ -102,6 +103,11 @@ const mountList = async () => {
         },
         'oxd-divider': true,
         'oxd-pagination': true,
+        'hometown-apply': {
+          props: ['request'],
+          emits: ['saved', 'close'],
+          template: '<div class="apply-stub" />',
+        },
         'hometown-detail': {
           props: ['request', 'mine'],
           template: '<div class="detail-stub" />',
@@ -128,7 +134,7 @@ describe('orangehrmWfoPlugin/components/MyHometownRequests.vue', () => {
     mockGetAll.mockReset();
     mockUpdate.mockReset();
     mockConfirm.mockReset();
-    mockGetAll.mockResolvedValue({data: {data: ROWS, meta: {total: 4}}});
+    mockGetAll.mockResolvedValue({data: {data: ROWS, meta: {total: 5}}});
     mockUpdate.mockResolvedValue({data: {data: {}}});
     mockConfirm.mockResolvedValue('ok');
   });
@@ -136,7 +142,7 @@ describe('orangehrmWfoPlugin/components/MyHometownRequests.vue', () => {
   test('lists the own requests with from, to, home town and status', async () => {
     const wrapper = await mountList();
     const rows = wrapper.findAll('.wfo-my-hometown-row');
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
     ['d:2027-02-01', 'd:2027-03-15', 'Nagpur', 'Request pending'].forEach(
       (text) => expect(rows[0].text()).toContain(text),
     );
@@ -147,7 +153,7 @@ describe('orangehrmWfoPlugin/components/MyHometownRequests.vue', () => {
     const cancels = wrapper
       .findAll('.wfo-my-hometown-row')
       .map((item) => item.find('.wfo-cancel').exists());
-    expect(cancels).toEqual([true, true, false, false]);
+    expect(cancels).toEqual([true, true, false, false, true]);
   });
 
   test('cancelling asks first, then reloads', async () => {
@@ -169,6 +175,27 @@ describe('orangehrmWfoPlugin/components/MyHometownRequests.vue', () => {
     await wrapper.find('.wfo-cancel').trigger('click');
     await flushPromises();
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  test('only a sent-back request has Resubmit, which opens the form prefilled and reloads on save', async () => {
+    const wrapper = await mountList();
+    const resubmits = wrapper
+      .findAll('.wfo-my-hometown-row')
+      .map((item) => item.find('.wfo-resubmit').exists());
+    expect(resubmits).toEqual([false, false, false, false, true]);
+    expect(wrapper.findAll('.wfo-my-hometown-row')[4].text()).toContain(
+      'Needs information',
+    );
+    expect(wrapper.find('.apply-stub').exists()).toBe(false);
+    await wrapper.find('.wfo-resubmit').trigger('click');
+    expect(wrapper.find('.apply-stub').exists()).toBe(true);
+    const before = listCalls().length;
+    await (
+      wrapper.vm as unknown as {onResubmitted: () => Promise<void>}
+    ).onResubmitted();
+    await flushPromises();
+    expect(listCalls().length).toBe(before + 1);
+    expect(wrapper.find('.apply-stub').exists()).toBe(false);
   });
 
   test('view opens the own detail', async () => {

@@ -167,7 +167,13 @@ import HometownDetail from '@/orangehrmWfoPlugin/components/HometownDetail';
 import HometownRecord from '@/orangehrmWfoPlugin/components/HometownRecord';
 import WfoEmployeeAutocomplete from '@/orangehrmWfoPlugin/components/WfoEmployeeAutocomplete';
 
-const HOMETOWN_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
+const HOMETOWN_STATUSES = [
+  'PENDING',
+  'INFO_REQUESTED',
+  'APPROVED',
+  'REJECTED',
+  'CANCELLED',
+];
 
 /**
  * The Home town tab of WFO › Requests: home-town requests, pending first. WFO HR and viewers see everyone's and

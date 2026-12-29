@@ -123,6 +123,12 @@ class WfoHometownDaoTest extends KernelTestCase
         $this->assertSame([3, 1, 2, 4], $this->ids($this->dao->getRequests($filter)));
         $filter->setPendingFirst(true);
         $this->assertSame([1, 3, 2, 4], $this->ids($this->dao->getRequests($filter)));
+
+        // a request needing information is open too: after the pending ones, before the closed ones
+        $sentBack = $this->dao->find(4);
+        $sentBack->setStatus(WfoHometownRequest::STATUS_INFO_REQUESTED);
+        $this->dao->save($sentBack);
+        $this->assertSame([1, 4, 3, 2], $this->ids($this->dao->getRequests($filter)));
     }
 
     public function testNotesAreOrderedByTimeThenId(): void

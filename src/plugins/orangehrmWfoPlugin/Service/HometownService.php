@@ -85,7 +85,7 @@ class HometownService
     public const BEFORE_GO_LIVE_MESSAGE = 'The start date can not be before the WFO go-live date (%s)';
     public const HOME_TOWN_MESSAGE = 'The home town is required (at most 100 characters)';
     public const REASON_MESSAGE = 'The reason is required (at most 5000 characters)';
-    public const OVERLAP_MESSAGE = 'The period overlaps another pending or approved home-town period';
+    public const OVERLAP_MESSAGE = 'The period overlaps another pending, needs-information or approved home-town period';
     public const BLOCK_MESSAGE = 'A home-town period is not available while the employee is on a block schedule';
     public const CONSULTED_MESSAGE = 'The consulted managers must be employees';
     public const DECISION_MESSAGE = 'The decision must be APPROVED or REJECTED';

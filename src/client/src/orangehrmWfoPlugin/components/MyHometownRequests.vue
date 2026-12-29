@@ -46,6 +46,16 @@
               <a class="wfo-view" href="#" @click.prevent="viewing = item">
                 {{ $t('general.view') }}
               </a>
+              <template v-if="item.status === 'INFO_REQUESTED'">
+                ·
+                <a
+                  class="wfo-resubmit"
+                  href="#"
+                  @click.prevent="resubmitting = item"
+                >
+                  {{ $t('wfo.resubmit') }}
+                </a>
+              </template>
               <template v-if="canCancel(item)">
                 ·
                 <a class="wfo-cancel" href="#" @click.prevent="onCancel(item)">
@@ -72,6 +82,13 @@
       :cancel-label="$t('general.no_cancel')"
       :confirm-label="$t('wfo.yes_cancel_application')"
     />
+    <hometown-apply
+      v-if="resubmitting"
+      :request="resubmitting"
+      :max-file-size="maxFileSize"
+      @close="resubmitting = null"
+      @saved="onResubmitted"
+    />
     <hometown-detail
       v-if="viewing"
       :request="viewing"
@@ -89,16 +106,19 @@ import ConfirmationDialog from '@/core/components/dialogs/ConfirmationDialog';
 import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import {wfoToday} from '@/orangehrmWfoPlugin/util/wfo';
 import HometownDetail from '@/orangehrmWfoPlugin/components/HometownDetail';
+import HometownApply from '@/orangehrmWfoPlugin/components/HometownApply';
 
 /**
  * My WFO › My home-town requests: the employee's own requests, those HR recorded included, with View and Cancel
- * (a pending one, or an approved one before it starts; the API has the last word)
+ * (a pending or sent-back one, or an approved one before it starts; the API has the last word). A sent-back
+ * ("needs information") request also has Resubmit, which opens the apply form prefilled with a required reply
  */
 export default {
   name: 'WfoMyHometownRequests',
   components: {
     'confirmation-dialog': ConfirmationDialog,
     'hometown-detail': HometownDetail,
+    'hometown-apply': HometownApply,
   },
   props: {
     // Bytes per home-town document (wfo.attachment_max_mb)
@@ -131,6 +151,7 @@ export default {
   data() {
     return {
       viewing: null,
+      resubmitting: null,
     };
   },
 
@@ -143,7 +164,7 @@ export default {
   methods: {
     canCancel(item) {
       return (
-        item.status === 'PENDING' ||
+        ['PENDING', 'INFO_REQUESTED'].includes(item.status) ||
         (item.status === 'APPROVED' && item.fromDate > wfoToday())
       );
     },
@@ -158,6 +179,10 @@ export default {
       }
       this.$toast.updateSuccess();
       await this.reload();
+    },
+    onResubmitted() {
+      this.resubmitting = null;
+      return this.reload();
     },
     reload() {
       return this.execQuery();
@@ -186,6 +211,10 @@ export default {
   &.--pending {
     color: #1d4f86;
     background: #e5f0fb;
+  }
+  &.--info_requested {
+    color: #8a5a00;
+    background: #fff3d6;
   }
   &.--approved {
     color: #2f6f3e;
