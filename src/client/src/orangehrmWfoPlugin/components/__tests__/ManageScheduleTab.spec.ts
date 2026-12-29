@@ -271,7 +271,7 @@ describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
       '/api/v2/wfo/schedule-employees',
       {show: 'tracked'},
     );
-    expect(wrapper.vm.filters.show.label).toBe('Tracked employees');
+    expect(wrapper.vm.filters.show.label).toBe('Non-Exempt Only');
     await wrapper.setData({
       filters: {
         ...wrapper.vm.filters,
