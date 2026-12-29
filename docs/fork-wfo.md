@@ -875,8 +875,8 @@ decision maker: there is no manager approval step.
 
 | Who | Sees | Can do |
 |---|---|---|
-| Employee | own requests (`/my` endpoints; the "consulted" list is never returned) | apply (setting `link`), cancel a pending request, cancel an approved one before it starts, add/remove documents while pending |
-| WFO HR | all | record a period (approved at once), approve (optionally shorter dates), reject (comment required), end an approved period early, cancel an approved period (asks to confirm). The screen offers Reject, not Cancel, on a pending request; the API itself accepts `CANCEL` from HR on a pending one |
+| Employee | own requests (`/my` endpoints; the "consulted" list is never returned) | apply (setting `link`), cancel a pending or "Needs information" request, cancel an approved one before it starts, add/remove documents while pending or "Needs information", resubmit a sent-back request |
+| WFO HR | all | record a period (approved at once), approve (optionally shorter dates), reject (comment required), send a pending request back for more information, end an approved period early, cancel an approved period (asks to confirm). The screen offers Reject, not Cancel, on a pending request; the API itself accepts `CANCEL` from HR on a pending one |
 | WFO Viewer (incl. DMs, CXOs) | all, documents included | read only |
 | Supervisor | requests of employees who report **directly** to them (any reporting method), file names only | read only |
 
@@ -904,14 +904,35 @@ policy; the page then shows only the Home town tab. Every document view or downl
 - The decision dialog warns when the approved range exceeds `wfo.hometown_warn_days`; it does not block.
 - Every create, decision, cancel and end-early writes a `WfoHistory` row (entity `hometown`).
 
+### Send back and resubmit
+
+- Status `INFO_REQUESTED`, shown as "Needs information". It is active: it blocks overlapping requests like
+  PENDING and never excuses days.
+- HR sends a PENDING request back with a note (required, max 1000; never on their own request). The applicant
+  changes dates, home town, reason and documents and must write a reply (required, max 1000) to resubmit:
+  the status returns to PENDING and `requested_from/to` and `from/to` take the new dates. The apply rules run
+  again (overlap excluding itself, block policy, back-dating, visibility setting). Any number of rounds.
+- While "Needs information": the applicant can cancel and add/remove documents; HR can reject or cancel. HR
+  cannot approve until it is resubmitted, because approval decides on what the applicant last sent.
+- Thread: every HR note and applicant reply is kept in `ohrm_wfo_hometown_note` (kinds `HR_NOTE`, `REPLY`),
+  in order with author and time, and shown to everyone who can see the request, the applicant included. It is
+  purged with the request and is in the GDPR access export.
+- Sorting with `pendingFirst`: PENDING, then INFO_REQUESTED, then the rest.
+
+### PM and/or DM comments
+
+The name picker is labelled "PM and/or DM consulted". HR can also enter free-text "Comments from PM and/or DM"
+(optional, max 2000, column `manager_comments`) when approving, rejecting, sending back or recording. Like the
+names, they are never returned by the `/my` endpoints; HR, Viewers and supervisors see them.
+
 ### Endpoints and data groups
 
 | Endpoint | Data group |
 |---|---|
-| `/api/v2/wfo/hometown-requests` (GET, POST), `/{id}` (GET, PUT: `APPROVE`, `REJECT`, `END`, `CANCEL`) | `apiv2_wfo_hometown_requests` |
+| `/api/v2/wfo/hometown-requests` (GET, POST), `/{id}` (GET, PUT: `APPROVE`, `REJECT`, `END`, `CANCEL`, `SEND_BACK` with `note`, optional `consulted`, `managerComments`) | `apiv2_wfo_hometown_requests` |
 | `/api/v2/wfo/hometown-requests/{requestId}/attachments` | `apiv2_wfo_hometown_request_attachments` |
 | `/api/v2/wfo/hometown-preview` (what an approval would cancel or release) | `apiv2_wfo_hometown_preview` (WfoHr read) |
-| `/api/v2/wfo/my/hometown-requests` (GET, POST), `/{id}` (GET, PUT cancel) | `apiv2_wfo_my_hometown_requests` |
+| `/api/v2/wfo/my/hometown-requests` (GET, POST), `/{id}` (GET, PUT `CANCEL` or `RESUBMIT` with `fromDate`, `toDate`, `homeTown`, `reason`, `reply`) | `apiv2_wfo_my_hometown_requests` |
 | `/api/v2/wfo/my/hometown-requests/{requestId}/attachments` | `apiv2_wfo_my_hometown_request_attachments` |
 | `/api/v2/wfo/my/hometown-preview` | `apiv2_wfo_my_hometown_preview` (ESS read) |
 
@@ -933,6 +954,20 @@ Both are on the WFO Settings page.
 |---|---|---|
 | `wfo.hometown.submitted` | WFO HR, when an employee applies | `/wfo/viewRequests?tab=hometown` (opens the Home town tab) |
 | `wfo.hometown.decided` | the employee, on approve, reject, end early, cancel or HR recording; lists cancelled exceptions and released make-up dates in one mail | My WFO |
+| `wfo.hometown.sent_back` | the employee, when HR sends the request back, with the note | My WFO |
+| `wfo.hometown.resubmitted` | WFO HR, when the employee resubmits, with the reply | Home town tab |
+| `wfo.hometown.employee_cancelled` | WFO HR, when the employee cancels | Home town tab |
+| `wfo.hometown.manager` | managers of the employee (below), on apply, HR recording, HR decisions and employee cancel | My WFO |
+
+No manager mail for send-back or resubmit rounds, so managers learn of changed dates only at the decision.
+
+**Managers** (`Service/HometownManagerResolver.php`): the employee's direct supervisors (Report-to) plus their
+DM. The DM is found by walking up Report-to level by level (supervisor, their supervisor, ...); the first level
+containing a WFO Viewer gives the DM(s), whether or not they have a work email (one without email gets nothing
+and the walk does not go further). Other Viewers are not managers. Each person gets one mail; never the
+performer or the employee; terminated employees and those without a work email get nothing; the walk is
+cycle-safe. For the events HR is also mailed about (apply, employee cancel) a manager who is also WFO HR gets
+only the HR mail.
 
 Links are absolute only when `instance.base_url` is set.
 
