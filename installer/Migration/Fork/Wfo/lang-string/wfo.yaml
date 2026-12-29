@@ -958,15 +958,6 @@ langStrings:
     value: 'Set by'
     unitId: set_by
   -
-    value: 'Upload {date}'
-    unitId: source_upload
-  -
-    value: 'Edit {date}'
-    unitId: source_edit
-  -
-    value: 'Earlier setup'
-    unitId: source_earlier
-  -
     value: 'Not set'
     unitId: source_not_set
   -

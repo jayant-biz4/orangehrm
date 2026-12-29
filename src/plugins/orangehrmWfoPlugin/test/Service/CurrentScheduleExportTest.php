@@ -160,6 +160,18 @@ class CurrentScheduleExportTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertNull($three['Next change']);
     }
 
+    public function testRowsSortedByEmployeeIdNaturally(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE hs_hr_employee SET employee_id = 'E10' WHERE emp_number = 3"
+        );
+        $ids = array_keys($this->rows($this->sheet()));
+        $sorted = $ids;
+        natsort($sorted);
+        $this->assertSame(array_values($sorted), $ids);
+        $this->assertSame('E10', end($ids));
+    }
+
     public function testExportHasAutofilterAndFrozenHeader(): void
     {
         $sheet = $this->sheet();

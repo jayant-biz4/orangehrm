@@ -113,11 +113,8 @@
               <th>{{ $t('general.employee_name') }}</th>
               <th>{{ $t('general.job_title') }}</th>
               <th>{{ $t('general.location') }}</th>
-              <th>{{ $t('wfo.policy') }}</th>
               <th>{{ $t('general.type') }}</th>
               <th>{{ $t('wfo.office_days_col') }}</th>
-              <th>{{ $t('general.from') }}</th>
-              <th>{{ $t('wfo.set_by') }}</th>
               <th>{{ $t('general.actions') }}</th>
             </tr>
           </thead>
@@ -137,12 +134,11 @@
               <td>{{ item.jobTitle ?? '' }}</td>
               <td>{{ (item.locations ?? []).join(', ') }}</td>
               <td>
-                {{ item.shown.policy?.name ?? '' }}
+                {{ typeText(item) }}
                 <div v-if="nextPolicy(item)" class="wfo-next-change">
                   {{ nextPolicy(item) }}
                 </div>
               </td>
-              <td>{{ typeText(item) }}</td>
               <td>
                 <span v-if="officeDays(item) === null" class="wfo-chip">
                   {{ $t('wfo.source_not_set') }}
@@ -152,8 +148,6 @@
                   {{ nextSchedule(item) }}
                 </div>
               </td>
-              <td>{{ fromText(item) }}</td>
-              <td>{{ setByText(item) }}</td>
               <td>
                 <oxd-button
                   class="wfo-history-open"
@@ -189,13 +183,11 @@
 import {APIService} from '@/core/util/services/api.service';
 import {loadWfoLookups} from '@/orangehrmWfoPlugin/util/lookups';
 import {
-  fromDate,
   nextPolicyText,
   nextScheduleText,
   officeDaysText,
   typeText,
 } from '@/orangehrmWfoPlugin/util/scheduleView';
-import useWfoDate from '@/orangehrmWfoPlugin/util/useWfoDate';
 import useWfoError from '@/orangehrmWfoPlugin/util/useWfoError';
 import {getErrorMessage} from '@/orangehrmWfoPlugin/util/wfo';
 import EmployeeScheduleHistory from '@/orangehrmWfoPlugin/components/EmployeeScheduleHistory';
@@ -233,7 +225,6 @@ export default {
   },
 
   setup() {
-    const {formatApiDate} = useWfoDate();
     const {showError} = useWfoError();
     const employeesHttp = new APIService(
       window.appGlobal.baseUrl,
@@ -241,7 +232,7 @@ export default {
     );
     // 422 and 400 are shown here, with the server's message
     employeesHttp.setIgnorePath('/wfo/schedule-employees');
-    return {formatApiDate, showError, employeesHttp};
+    return {showError, employeesHttp};
   },
 
   data() {
@@ -361,27 +352,6 @@ export default {
     },
     nextPolicy(item) {
       return nextPolicyText(item, this.$t);
-    },
-    fromText(item) {
-      const from = fromDate(item);
-      return from ? this.formatApiDate(from) : DASH;
-    },
-    setByText(item) {
-      const schedule = item.shown.schedule;
-      if (item.shown.policy?.scheduleType !== 'FIXED' || !schedule) {
-        return DASH;
-      }
-      const date = this.formatApiDate(schedule.source.date ?? schedule.from);
-      switch (schedule.source.type) {
-        case 'UPLOAD':
-          return this.$t('wfo.source_upload', {date});
-        case 'EDIT':
-          return this.$t('wfo.source_edit', {date});
-        case 'EARLIER':
-          return this.$t('wfo.source_earlier');
-        default:
-          return this.$t('wfo.source_not_set');
-      }
     },
     onSelectAll(checked) {
       this.selected = checked

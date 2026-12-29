@@ -80,7 +80,7 @@ class ScheduleBulkService
     {
         $empNumbers = $this->getMatchingEmpNumbers($filters);
         $dao = $this->getWfoEmployeeSetupDao();
-        $employees = $dao->getScheduleEmployeeRows($empNumbers);
+        $employees = self::sortByEmployeeId($dao->getScheduleEmployeeRows($empNumbers));
         $empNumbers = array_column($employees, 'empNumber');
 
         $today = $this->inPhpZone($this->getWfoClock()->today());
@@ -376,6 +376,20 @@ class ScheduleBulkService
      * @param array{locationId?: int|null, subunitId?: int|null, jobTitleId?: int|null, empNumber?: int|null} $filters
      * @return int[]|null null: no filter
      */
+    /**
+     * @param array[] $rows each with employeeId and empNumber
+     * @return array[] the rows by Employee Id in natural order (E2 before E10), then employee number
+     */
+    public static function sortByEmployeeId(array $rows): array
+    {
+        usort(
+            $rows,
+            fn (array $a, array $b) => strnatcmp((string)$a['employeeId'], (string)$b['employeeId'])
+                ?: $a['empNumber'] <=> $b['empNumber']
+        );
+        return $rows;
+    }
+
     public function getMatchingEmpNumbers(array $filters): ?array
     {
         $listFilters = [];

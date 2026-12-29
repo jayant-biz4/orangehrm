@@ -269,20 +269,19 @@ same Monday replaces the row, its remark and its upload.
 
 - Filters: location, sub-unit (with its sub-units), job title, employee, and Show employees: Show all
   (default) / Office days not set / Changes coming. `GET /api/v2/wfo/schedule-employees` returns current
-  employees, sorted by name and not paginated; over 1000 matches it is a 422 "Narrow the filters" (`show` is
-  applied before the cap). Columns: tick, Id, Employee Name, Job Title, Location, Policy, Type, Office days,
-  From, Set by, Actions (History).
+  employees, sorted by Employee Id (natural order, E2 before E10) and not paginated; over 1000 matches it is a 422 "Narrow the filters" (`show` is
+  applied before the cap). Columns: tick, Id, Employee Name, Job Title, Location, Type, Office days, Actions
+  (History). Schedule start and source are in History; policy name and dates in the Excel.
 - Shown and next, per row (`ScheduleBulkService::resolveShownAndNext`, one set of queries per request):
   - `shown.schedule` = the schedule in force today, else the earliest one starting after today;
     `shown.policy` = the assignment in force today, else the earliest starting after today, with its version on
     the later of today and the assignment's start (`from` = the assignment start).
   - `next.schedule` = the earliest schedule after the shown one; `next.policy` = the earliest of a later
     assignment or a later version of the shown policy. Shown as an orange "From 11 Jan: ..." line under Office
-    days / Policy.
+    days / Type.
   - Type: period x schedule type ("Weekly · Fixed", "Quarterly · Block"), "Exempt", or empty. Office days: FIXED =
     the shown weekdays ("Not set" when none), FLEX = "n days a week|month|quarter, any days", BLOCK = "Block",
-    Exempt = "—". From = the shown schedule's start (FIXED) or the shown assignment's start. Set by = the shown
-    schedule's source (FIXED only; "—" otherwise).
+    Exempt = "—".
   - The existing fields (`policy`, `weekdays`, `effectiveFrom`, `source`) keep their meaning (in force today);
     `shown` and `next` are additive. `getPoliciesInForce()` is unchanged (upload check and exports use it).
 - `show=all|notSet|changesComing`: `notSet` = FIXED shown policy and no shown schedule; `changesComing` = a next
@@ -375,7 +374,7 @@ not only where Apache is used.
 ### Current schedule export
 
 `/wfo/export/current-schedule.xlsx` (the button on Manage Schedule and Schedule Uploads, still unfiltered) has one row per current
-employee. Columns: Employee Id, Name, Location(s), Sub-unit, Job title, Policy, Type, Office days, Effective
+employee, sorted by Employee Id like the screen. Columns: Employee Id, Name, Location(s), Sub-unit, Job title, Policy, Type, Office days, Effective
 from, Set by, Upload, Remark, Next change, Next office days. Policy, Type, Office days and Effective from follow
 the Manage "shown" rules; Set by, Upload and Remark follow the shown schedule; the Next columns the next one. The header is frozen with an autofilter, so the
 sheet can be filtered in Excel. Every cell is written as text.

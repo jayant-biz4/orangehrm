@@ -134,14 +134,6 @@ export const officeDaysText = (
   }
 };
 
-/** The start date shown in From: the schedule's (fixed) or the assignment's (others) */
-export const fromDate = (row: ScheduleRow): string | null => {
-  const policy = row.shown.policy;
-  if (!policy) return null;
-  if (policy.scheduleType === 'FIXED') return row.shown.schedule?.from ?? null;
-  return policy.from;
-};
-
 /** "From 11 Jan: Tue, Thu, Fri" under the office days, or null */
 export const nextScheduleText = (
   row: ScheduleRow,
@@ -154,7 +146,7 @@ export const nextScheduleText = (
       })
     : null;
 
-/** "From 1 Feb: Managers monthly" under the policy, or null */
+/** "From 1 Feb: Managers monthly" under the type, or null */
 export const nextPolicyText = (row: ScheduleRow, t: Translate): string | null =>
   row.next.policy
     ? t('wfo.next_change_line', {

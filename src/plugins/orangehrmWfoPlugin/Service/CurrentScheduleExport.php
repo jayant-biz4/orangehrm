@@ -124,7 +124,7 @@ class CurrentScheduleExport
     {
         $dao = $this->getWfoEmployeeSetupDao();
         $today = $this->getWfoClock()->today();
-        $employees = $dao->getScheduleEmployeeRows(null);
+        $employees = ScheduleBulkService::sortByEmployeeId($dao->getScheduleEmployeeRows(null));
         $empNumbers = array_column($employees, 'empNumber');
         $locations = $dao->getLocationNamesOf($empNumbers);
         $resolved = $this->getScheduleBulkService()->resolveShownAndNext($empNumbers, $today);

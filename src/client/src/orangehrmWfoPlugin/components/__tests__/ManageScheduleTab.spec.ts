@@ -198,8 +198,8 @@ const mountTab = async (props: object = {}) => {
 
 const cells = (wrapper: Awaited<ReturnType<typeof mountTab>>, index: number) =>
   wrapper.findAll('tbody tr')[index].findAll('td');
-// With ticks: [tick, Id, Name, Job Title, Location, Policy, Type, Office days, From, Set by, Actions]
-const COL = {policy: 5, type: 6, days: 7, from: 8, setBy: 9};
+// With ticks: [tick, Id, Name, Job Title, Location, Type, Office days, Actions]
+const COL = {type: 5, days: 6};
 
 describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
   beforeEach(() => {
@@ -214,33 +214,27 @@ describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
       'Employee Name',
       'Job Title',
       'Location',
-      'Policy',
       'Type',
       'Office days',
-      'From',
-      'Set by',
       'Actions',
     ]);
     expect(wrapper.findAll('tbody tr')).toHaveLength(7);
   });
 
-  test('shows the shown days, From and Set by of a plain fixed row', async () => {
+  test('shows the type and shown days of a plain fixed row', async () => {
     const wrapper = await mountTab();
     const row = cells(wrapper, 0);
-    expect(row[COL.policy].text()).toBe('Standard 2 days');
     expect(row[COL.type].text()).toBe('Weekly · Fixed');
     expect(row[COL.days].text()).toBe('Tue, Thu');
-    expect(row[COL.from].text()).toBe('2027-01-04');
-    expect(row[COL.setBy].text()).toBe('Upload 2027-01-04');
   });
 
-  test('shows the next changes as orange lines under days and policy', async () => {
+  test('shows the next changes as orange lines under days and type', async () => {
     const wrapper = await mountTab();
     const row = cells(wrapper, 1);
     expect(row[COL.days].find('.wfo-next-change').text()).toBe(
       'From 11 Jan: Mon, Wed',
     );
-    expect(row[COL.policy].find('.wfo-next-change').text()).toBe(
+    expect(row[COL.type].find('.wfo-next-change').text()).toBe(
       'From 1 Feb: Managers monthly',
     );
     expect(cells(wrapper, 0)[COL.days].find('.wfo-next-change').exists()).toBe(
@@ -248,29 +242,23 @@ describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
     );
   });
 
-  test('a row with only an upcoming schedule shows its days and date, not Not set', async () => {
+  test('a row with only an upcoming schedule shows its days, not Not set', async () => {
     const wrapper = await mountTab();
     const row = cells(wrapper, 2);
     expect(row[COL.days].text()).toBe('Mon, Fri');
     expect(row[COL.days].find('.wfo-chip').exists()).toBe(false);
-    expect(row[COL.from].text()).toBe('2027-01-18');
-    expect(row[COL.setBy].text()).toBe('Edit 2027-01-05');
   });
 
   test('a fixed row with no schedule shows a Not set chip', async () => {
     const wrapper = await mountTab();
     const row = cells(wrapper, 3);
     expect(row[COL.days].find('.wfo-chip').text()).toBe('Not set');
-    expect(row[COL.from].text()).toBe('—');
-    expect(row[COL.setBy].text()).toBe('—');
   });
 
   test('type and office days text per policy type', async () => {
     const wrapper = await mountTab();
     expect(cells(wrapper, 4)[COL.type].text()).toBe('Monthly · Flexible');
     expect(cells(wrapper, 4)[COL.days].text()).toBe('8 days a month, any days');
-    expect(cells(wrapper, 4)[COL.from].text()).toBe('2027-01-01');
-    expect(cells(wrapper, 4)[COL.setBy].text()).toBe('—');
     expect(cells(wrapper, 5)[COL.type].text()).toBe('Quarterly · Block');
     expect(cells(wrapper, 5)[COL.days].text()).toBe('Block');
     expect(cells(wrapper, 6)[COL.type].text()).toBe('Exempt');
@@ -374,7 +362,7 @@ describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
     expect(wrapper.find('.wfo-select-all').exists()).toBe(false);
     expect(wrapper.find('.wfo-select-row').exists()).toBe(false);
     expect(wrapper.find('.wfo-set-new').exists()).toBe(false);
-    expect(wrapper.findAll('thead th')).toHaveLength(10);
+    expect(wrapper.findAll('thead th')).toHaveLength(7);
   });
 
   test('the Excel link is the current schedule', async () => {

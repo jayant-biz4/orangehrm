@@ -81,11 +81,11 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
     {
         // Mumbai holds 2 and 7 (two locations)
         $this->assertEqualsCanonicalizing([2, 7], array_keys($this->employees(['locationId' => 2])));
-        // Engineering (3) includes Platform (4): 3, 4, 5 and 7, sorted by last name (Admin, Engineer, Joiner, Manager)
+        // Engineering (3) includes Platform (4): 3, 4, 5 and 7, sorted by Employee Id
         $rows = (new ScheduleBulkService())->getEmployees(['subunitId' => 3]);
-        $this->assertSame([5, 7, 3, 4], array_column($rows, 'empNumber'));
+        $this->assertSame([3, 4, 5, 7], array_column($rows, 'empNumber'));
         $this->assertSame(['E005', 'Ada Admin', 'Engineering'], [
-            $rows[0]['employeeId'], $rows[0]['name'], $rows[0]['subunit'],
+            $rows[2]['employeeId'], $rows[2]['name'], $rows[2]['subunit'],
         ]);
         $this->assertSame([7], array_keys($this->employees(['subunitId' => 3, 'jobTitleId' => 2])));
         $this->assertEqualsCanonicalizing([4, 7], array_keys($this->employees(['subunitId' => 3, 'locationId' => 1])));
@@ -95,6 +95,15 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertNotContains(6, array_keys($this->employees()));
         $this->assertSame('Engineer', $this->employees()[7]['jobTitle']);
         $this->assertSame(['Mumbai', 'Pune'], $this->employees()[7]['locations']);
+    }
+
+    public function testEmployeesSortedByEmployeeIdNaturally(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            "UPDATE hs_hr_employee SET employee_id = 'E10' WHERE emp_number = 3"
+        );
+        $rows = (new ScheduleBulkService())->getEmployees(['subunitId' => 3]);
+        $this->assertSame(['E004', 'E005', 'E007', 'E10'], array_column($rows, 'employeeId'));
     }
 
     private function makeUpload(): WfoScheduleUpload

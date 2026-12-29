@@ -103,11 +103,7 @@ class TodayScheduleService
             $row['locations'] = $locations[$row['empNumber']] ?? [];
         }
         unset($row);
-        usort(
-            $rows,
-            fn (array $a, array $b) => strnatcmp((string)$a['employeeId'], (string)$b['employeeId'])
-                ?: $a['empNumber'] <=> $b['empNumber']
-        );
+        $rows = ScheduleBulkService::sortByEmployeeId($rows);
 
         $whys = array_count_values(array_column($rows, 'why'));
         $makeup = $whys[self::WHY_MAKEUP] ?? 0;
