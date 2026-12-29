@@ -245,12 +245,17 @@ export default {
         employee: this.empNumber
           ? {id: this.empNumber, label: this.empName}
           : null,
-        show: {id: 'all', label: this.$t('wfo.show_all')},
+        // Exempt people are hidden by default; one employee opened by link is shown whatever their policy
+        show: this.empNumber
+          ? {id: 'all', label: this.$t('wfo.show_all')}
+          : {id: 'tracked', label: this.$t('wfo.show_tracked')},
       },
       showOptions: [
-        {id: 'all', label: this.$t('wfo.show_all')},
+        {id: 'tracked', label: this.$t('wfo.show_tracked')},
         {id: 'notSet', label: this.$t('wfo.not_set_only')},
         {id: 'changesComing', label: this.$t('wfo.show_changes_coming')},
+        {id: 'exempt', label: this.$t('wfo.show_exempt_only')},
+        {id: 'all', label: this.$t('wfo.show_all')},
       ],
       employees: [],
       selected: [],
@@ -392,6 +397,7 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  margin-bottom: 1rem;
 }
 .wfo-cap-hint {
   margin: 0.5rem 1.25rem;

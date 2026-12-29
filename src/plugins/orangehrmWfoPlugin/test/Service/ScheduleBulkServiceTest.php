@@ -340,6 +340,21 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertContains(4, array_keys($this->employees(['show' => 'all'])));
     }
 
+    public function testShowTrackedAndExempt(): void
+    {
+        // 5 is exempt; 7 is FIXED; an employee with no assignment counts as tracked
+        $this->sql("INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (5, NULL, '2026-12-07', '2026-12-01 00:00:00')");
+
+        $tracked = array_keys($this->employees(['show' => 'tracked']));
+        $exempt = array_keys($this->employees(['show' => 'exempt']));
+        $all = array_keys($this->employees(['show' => 'all']));
+
+        $this->assertNotContains(5, $tracked);
+        $this->assertContains(7, $tracked);
+        $this->assertSame([5], $exempt);
+        $this->assertEqualsCanonicalizing($all, array_merge($tracked, $exempt));
+    }
+
     public function testShowNotSetCombinesWithNotSetOnly(): void
     {
         // 7 and 4 are FIXED with nothing set; 7 gets an upcoming schedule only: not in force, so notSetOnly keeps it

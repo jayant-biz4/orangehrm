@@ -1363,6 +1363,12 @@ langStrings:
     value: 'Changes coming'
     unitId: show_changes_coming
   -
+    value: 'Tracked employees'
+    unitId: show_tracked
+  -
+    value: 'Exempt only'
+    unitId: show_exempt_only
+  -
     value: 'Employees ({count}) · {selected} selected'
     unitId: employees_count_selected
   -

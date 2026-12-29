@@ -111,6 +111,11 @@ class WfoScheduleEmployeeAPITest extends EndpointIntegrationTestCase
         $api = $this->getApi($query);
         $this->assertSame([], $api->getAll()->normalize());
 
+        foreach (['tracked', 'exempt'] as $show) {
+            $query = ['show' => $show];
+            $this->assertTrue($this->validate($query, $this->getApi($query, false)->getValidationRuleForGetAll()));
+        }
+
         $query = ['show' => 'bogus'];
         $this->expectInvalidParamException();
         $this->validate($query, $this->getApi($query, false)->getValidationRuleForGetAll());

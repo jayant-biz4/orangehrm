@@ -269,8 +269,9 @@ describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
     const wrapper = await mountTab();
     expect(mockGetAll).toHaveBeenLastCalledWith(
       '/api/v2/wfo/schedule-employees',
-      {show: 'all'},
+      {show: 'tracked'},
     );
+    expect(wrapper.vm.filters.show.label).toBe('Tracked employees');
     await wrapper.setData({
       filters: {
         ...wrapper.vm.filters,
@@ -284,14 +285,14 @@ describe('orangehrmWfoPlugin/components/ManageScheduleTab.vue', () => {
     );
     expect(
       wrapper.vm.showOptions.map((option: {id: string}) => option.id),
-    ).toEqual(['all', 'notSet', 'changesComing']);
+    ).toEqual(['tracked', 'notSet', 'changesComing', 'exempt', 'all']);
   });
 
   test('asks for the one employee when opened with an empNumber', async () => {
     await mountTab({empNumber: 3, empName: 'Rohan Joshi'});
     expect(mockGetAll).toHaveBeenCalledWith(
       '/api/v2/wfo/schedule-employees',
-      expect.objectContaining({empNumber: 3}),
+      expect.objectContaining({empNumber: 3, show: 'all'}),
     );
   });
 

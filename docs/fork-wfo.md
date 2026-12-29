@@ -267,8 +267,11 @@ same Monday replaces the row, its remark and its upload.
 
 ### Manage Schedule
 
-- Filters: location, sub-unit (with its sub-units), job title, employee, and Show employees: Show all
-  (default) / Office days not set / Changes coming. `GET /api/v2/wfo/schedule-employees` returns current
+- Filters: location, sub-unit (with its sub-units), job title, employee, and Show employees: Tracked
+  employees (default: everyone not Exempt) / Office days not set / Changes coming / Exempt only / Show all.
+  Opened for one employee (the Needs Setup link) it starts at Show all. People WFO doesn't track (office
+  staff, app/dummy accounts) are made Exempt by an assignment rule (e.g. a sub-unit or job-title rule) so
+  they drop out of the screen, Today's Schedule and the reports alike. `GET /api/v2/wfo/schedule-employees` returns current
   employees, sorted by Employee Id (natural order, E2 before E10) and not paginated; over 1000 matches it is a 422 "Narrow the filters" (`show` is
   applied before the cap). Columns: tick, Id, Employee Name, Job Title, Location, Type, Office days, Actions
   (History). Schedule start and source are in History; policy name and dates in the Excel.
@@ -284,7 +287,8 @@ same Monday replaces the row, its remark and its upload.
     Exempt = "—".
   - The existing fields (`policy`, `weekdays`, `effectiveFrom`, `source`) keep their meaning (in force today);
     `shown` and `next` are additive. `getPoliciesInForce()` is unchanged (upload check and exports use it).
-- `show=all|notSet|changesComing`: `notSet` = FIXED shown policy and no shown schedule; `changesComing` = a next
+- `show=all|tracked|exempt|notSet|changesComing` (API default `all`): `tracked` = the shown policy is not
+  Exempt (no policy counts as tracked); `exempt` = it is; `notSet` = FIXED shown policy and no shown schedule; `changesComing` = a next
   policy or schedule exists, or the shown one starts after today. `notSetOnly=true` still means "no schedule in
   force today"; sent with `show`, both apply.
 - HR ticks employees and presses "Set new schedule (k)" (disabled at 0; hidden for Planner) to open the popup.

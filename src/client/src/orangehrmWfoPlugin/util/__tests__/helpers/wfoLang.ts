@@ -184,6 +184,8 @@ export const langStrings: {[key: string]: string} = {
   'wfo.today_footer_always_today': 'Date is always today.',
   'wfo.nobody_due_today': 'Nobody is due in the office today.',
   'wfo.show_changes_coming': 'Changes coming',
+  'wfo.show_tracked': 'Tracked employees',
+  'wfo.show_exempt_only': 'Exempt only',
   'wfo.employees_count_selected': 'Employees ({count}) · {selected} selected',
   'wfo.set_new_schedule_n': 'Set new schedule ({count})',
   'wfo.next_change_line': 'From {date}: {value}',

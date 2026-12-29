@@ -94,12 +94,15 @@ class ScheduleBulkService
         }
         $resolved = $this->resolveShownAndNext($empNumbers, $today);
         $show = $filters['show'] ?? 'all';
-        if ($show === 'notSet' || $show === 'changesComing') {
+        if ($show !== 'all') {
             $employees = array_values(array_filter(
                 $employees,
-                fn (array $employee) => $show === 'notSet'
-                    ? $this->isNotSet($resolved[$employee['empNumber']])
-                    : $this->hasChangesComing($resolved[$employee['empNumber']], $today)
+                fn (array $employee) => match ($show) {
+                    'notSet' => $this->isNotSet($resolved[$employee['empNumber']]),
+                    'changesComing' => $this->hasChangesComing($resolved[$employee['empNumber']], $today),
+                    'tracked' => !$this->isExempt($resolved[$employee['empNumber']]),
+                    'exempt' => $this->isExempt($resolved[$employee['empNumber']]),
+                }
             ));
         }
         if (count($employees) > self::MAX_EMPLOYEES) {
@@ -271,6 +274,11 @@ class ScheduleBulkService
     {
         return ($found['shownPolicy']['scheduleType'] ?? null) === WfoPolicyVersion::SCHEDULE_TYPE_FIXED
             && $found['shownSchedule'] === null;
+    }
+
+    private function isExempt(array $found): bool
+    {
+        return ($found['shownPolicy']['scheduleType'] ?? null) === 'EXEMPT';
     }
 
     private function hasChangesComing(array $found, DateTimeInterface $today): bool
