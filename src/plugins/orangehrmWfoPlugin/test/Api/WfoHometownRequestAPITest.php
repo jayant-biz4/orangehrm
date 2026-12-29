@@ -288,6 +288,19 @@ class WfoHometownRequestAPITest extends KernelTestCase
         $this->assertNotFound(fn () => $this->api([], ['action' => 'CANCEL'], ['id' => 999999])->update());
     }
 
+    public function testBlankManagerCommentsClearOmittedKeep(): void
+    {
+        $kept = self::insertRequest($this, 2, '2027-03-01', '2027-03-05');
+        $this->api([], ['action' => 'SEND_BACK', 'note' => 'n', 'managerComments' => 'first'], ['id' => $kept])->update();
+        $this->assertSame('first', $this->api([], ['action' => 'REJECT', 'comment' => 'c'], ['id' => $kept])
+            ->update()->normalize()['managerComments']);
+
+        $cleared = self::insertRequest($this, 2, '2027-03-10', '2027-03-12');
+        $this->api([], ['action' => 'SEND_BACK', 'note' => 'n', 'managerComments' => 'first'], ['id' => $cleared])->update();
+        $this->assertNull($this->api([], ['action' => 'REJECT', 'comment' => 'c', 'managerComments' => ''], ['id' => $cleared])
+            ->update()->normalize()['managerComments']);
+    }
+
     public function testHrResponseShowsManagerCommentsAndNotes(): void
     {
         $id = self::insertRequest($this, 2, '2027-02-01', '2027-02-10');

@@ -143,13 +143,13 @@ class HometownManagerResolverTest extends KernelTestCase
 
     public function testTwoSupervisorsAtOneLevelOnlyOneViewer(): void
     {
-        // 3 reports to 2 and 4; 2 reports to 1; 4 reports to 5; only 4 and 5 and 1 are Viewers
+        // 3 reports to 2; 2 reports to 1 and 4 (level 2); only 1 is a Viewer
         $this->chain([3, 2, 1]);
-        $this->chain([3, 4, 5]);
-        $this->viewers(4, 5);
+        $this->chain([2, 4]);
+        $this->viewers(1);
 
-        // both supervisors; 4 is the DM, so the walk stops and 5 (Viewer, level 2) is not a manager
-        $this->assertSame([2, 4], $this->managers());
+        // the DM is the Viewer at level 2; 4 shares the level but isn't a Viewer, so isn't a manager
+        $this->assertSame([1, 2], $this->managers());
     }
 
     public function testDmWalkIsCycleSafe(): void

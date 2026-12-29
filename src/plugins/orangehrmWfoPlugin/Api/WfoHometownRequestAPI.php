@@ -238,7 +238,7 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
                 'reason' => $params->getString($body, self::PARAMETER_REASON),
             ],
             $this->getConsulted(),
-            $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS)
+            $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS, null, false)
         );
         return new EndpointResourceResult(WfoHometownRequestModel::class, $request);
     }
@@ -320,7 +320,7 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
                 $id,
                 $params->getString($body, self::PARAMETER_NOTE),
                 $this->getConsulted(),
-                $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS)
+                $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS, null, false)
             );
         } elseif ($action === self::ACTION_CANCEL) {
             $request = $service->cancel($id, $params->getStringOrNull($body, self::PARAMETER_REASON), true);
@@ -334,7 +334,7 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
                 $params->getStringOrNull($body, self::PARAMETER_FROM_DATE),
                 $params->getStringOrNull($body, self::PARAMETER_TO_DATE),
                 $this->getConsulted(),
-                $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS)
+                $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS, null, false)
             );
         }
         return new EndpointResourceResult(WfoHometownRequestModel::class, $request);
