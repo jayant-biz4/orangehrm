@@ -127,8 +127,8 @@ Step 1 only records who is expected to come in; nothing is evaluated yet.
   `"source": "default"`. On Add Employee, a `WfoHr` user picks the policy instead
   (pre-filled with the default; `"source": "add_employee"`). No WFO field appears in PIM after creation;
   later changes are made in WFO > Employee Policies. Edits to existing employees assign nothing.
-- Schedules (WFO > Schedules, `WfoHr` only): three tabs, Set schedule, Uploads and Client postings. See
-  "Schedules page" below.
+- Schedules (WFO > Schedules; `WfoHr` edits, `WfoPlanner` reads): four tabs, Today's Schedule, Manage Schedule,
+  Schedule Uploads and Client Postings (HR only). See "Schedules page" below.
 - The one-time Bulk Assign form is gone: assignment rules plus Apply Rules replace it, and `POST
   /api/v2/wfo/assignments` takes one employee only (no `filters`). Each rule apply is stored as a run
   (`ohrm_wfo_bulk_assignment`, its skips, and `ohrm_wfo_history.bulk_assignment_id`) and listed under Previous
@@ -215,8 +215,41 @@ sources passed are the ones the caller looks for, not a filter.
 
 ## Schedules page
 
-WFO > Schedules (`/wfo/viewSchedules?tab=set|uploads|postings`, `WfoHr` only) has three tabs.
-Plan: `docs/superpowers/plans/2026-12-17-wfo-schedules-redesign.md`.
+WFO > Schedules (`/wfo/viewSchedules?tab=today|manage|uploads|postings`) has four tabs: **Today's Schedule**
+(default), **Manage Schedule**, **Schedule Uploads** and **Client Postings**. `?tab=set` (old links) opens
+Manage; an employee arriving from Needs Setup (`empNumber`) always opens Manage filtered to that employee. An
+unknown tab, or `postings` for a non-editor, falls back to Today. `WfoHr` can edit; `WfoPlanner` sees Today,
+Manage (no ticks, no Set new schedule button) and Uploads read-only, with no Client Postings tab.
+Plans: `docs/superpowers/plans/2026-12-17-wfo-schedules-redesign.md`; screens rework spec
+`docs/superpowers/specs/2026-12-29-wfo-schedule-screens-design.md`.
+
+### Today's Schedule
+
+Employees due in the office today (`WfoClock::today()`, `Asia/Kolkata`); the date is always today (other days:
+Daily Report). Filters: location, sub-unit, job title, employee. Columns: Id, Employee Name, Job Title,
+Location, Sub Unit, Why today, Office days this week. Sorted by Employee Id.
+
+- `GET /api/v2/wfo/schedule-today` (`WfoScheduleTodayAPI`, `Service/TodayScheduleService.php`) returns `date`,
+  `rows` and `counts` (`dueInOffice`, `makeup`, `atClient`). Permission `apiv2_wfo_schedule_today` (read for
+  `WfoHr` and `WfoPlanner`) in `installer/Migration/Fork/Wfo/permission/api.yaml`. Current employees only.
+- Nothing is stored and presence is not used: `WfoEngine::dueOn($in, $date)` applies the engine's calendar and
+  excuse rules to the one date, with inputs from `WfoInputLoader::load()` limited to today. So leave applied
+  today shows at once, and the answer does not wait for the 23:30 evaluation.
+- Not listed: before go-live, not employed today, module off, or excused today (approved leave, holiday incl. the
+  half-day setting, home town, an approved exception that is waived or an approved make-up). Otherwise:
+  | Why today | When |
+  |---|---|
+  | `Client posting · {client}` | a posting covers today and today is a working day |
+  | `Schedule` / `Schedule · leave pending` | a FIXED policy, a valid schedule in force today with today's weekday; pending leave adds the suffix |
+  | `Make-up day` | an approved exception names today as its make-up date |
+  FLEX, BLOCK, exempt and invalid or missing schedules are never listed.
+- Counts: "Due in office" = Schedule, leave pending and Make-up rows; "Make-up days" is a subset of it; "At a
+  client site" = posting rows (not in Due in office). "Office days this week" is the schedule in force today
+  (`Client site` for posting rows).
+- Excel: `/wfo/export/today-schedule.xlsx?locationId&subunitId&jobTitleId&empNumber`
+  (`Controller/File/TodayScheduleExportController.php`, `Service/TodayScheduleExport.php`; `WfoHr` and
+  `WfoPlanner`, 403 otherwise). Same rows as the tab; columns Employee Id, Name, Job title, Location(s),
+  Sub-unit, Why today, Office days this week.
 
 ### Where a schedule came from
 
@@ -229,12 +262,39 @@ Plan: `docs/superpowers/plans/2026-12-17-wfo-schedules-redesign.md`.
 An upload and an edit carry the same weight: the row with the latest effective date wins, and a save on the
 same Monday replaces the row, its remark and its upload.
 
-### Set schedule
+### Manage Schedule
 
-- Filters: location, sub-unit (with its sub-units), job title, employee, and "Not set only". `GET
-  /api/v2/wfo/schedule-employees` returns current employees with their policy today, office days, effective
-  date and source. It is capped at 1000 (422 "Narrow the filters").
-- HR ticks employees, picks the office days on Mon–Sun tiles, a Monday and a remark (required).
+- Filters: location, sub-unit (with its sub-units), job title, employee, and Show employees: Show all
+  (default) / Office days not set / Changes coming. `GET /api/v2/wfo/schedule-employees` returns current
+  employees, sorted by name and not paginated; over 1000 matches it is a 422 "Narrow the filters" (`show` is
+  applied before the cap). Columns: tick, Id, Employee Name, Job Title, Location, Policy, Type, Office days,
+  From, Set by, Actions (History).
+- Shown and next, per row (`ScheduleBulkService::resolveShownAndNext`, one set of queries per request):
+  - `shown.schedule` = the schedule in force today, else the earliest one starting after today;
+    `shown.policy` = the assignment in force today, else the earliest starting after today, with its version on
+    the later of today and the assignment's start (`from` = the assignment start).
+  - `next.schedule` = the earliest schedule after the shown one; `next.policy` = the earliest of a later
+    assignment or a later version of the shown policy. Shown as an orange "From 11 Jan: ..." line under Office
+    days / Policy.
+  - Type: period x schedule type ("Weekly · Fixed", "Quarterly · Block"), "Exempt", or empty. Office days: FIXED =
+    the shown weekdays ("Not set" when none), FLEX = "n days a week|month|quarter, any days", BLOCK = "Block",
+    Exempt = "—". From = the shown schedule's start (FIXED) or the shown assignment's start. Set by = the shown
+    schedule's source (FIXED only; "—" otherwise).
+  - The existing fields (`policy`, `weekdays`, `effectiveFrom`, `source`) keep their meaning (in force today);
+    `shown` and `next` are additive. `getPoliciesInForce()` is unchanged (upload check and exports use it).
+- `show=all|notSet|changesComing`: `notSet` = FIXED shown policy and no shown schedule; `changesComing` = a next
+  policy or schedule exists, or the shown one starts after today. `notSetOnly=true` still means "no schedule in
+  force today"; sent with `show`, both apply.
+- HR ticks employees and presses "Set new schedule (k)" (disabled at 0; hidden for Planner) to open the popup.
+
+### Set new schedule popup
+
+`components/SetScheduleDialog.vue`, opened from Manage with the ticked employees.
+- Form: the chosen employees (Id, Name, Policy, Office days now), Mon–Sun tiles, a Monday (default next Monday)
+  and a remark (required).
+- `POST /api/v2/wfo/schedules/bulk` runs first with `dryRun: true`, as the form is filled in. The note says
+  saving sets each person's days from the effective date, a change saved for that same date is overwritten, and
+  changes saved for later dates stay.
 - `POST /api/v2/wfo/schedules/bulk` runs first with `dryRun: true`. Each employee goes through
   `ScheduleService::save()` in its own transaction, so the policy check, lock, history and Monday rule are
   the usual ones.
@@ -242,7 +302,10 @@ same Monday replaces the row, its remark and its upload.
   - The UI lists the skipped employees, and "Save for N of M" saves the rest.
   - A client-posted employee on a fixed policy is saved.
   - Evaluation runs once, after the real save.
-- Each row has a History action that lists the employee's schedule rows with their source and remark.
+- After Save the same popup shows "Schedule saved for N of M employees": Id, Name, Result (Saved / Skipped) and
+  Detail (the new days or the skip reason). "Set schedule for skipped (n)" returns to the form with only the
+  skipped employees (days and remark kept); "Done" closes, reloads the list and keeps the saved rows ticked.
+- On Manage, each row has a History action that lists the employee's schedule rows with their source and remark.
 
 ### Uploads
 
@@ -308,9 +371,10 @@ not only where Apache is used.
 
 ### Current schedule export
 
-`/wfo/export/current-schedule.xlsx` (the button on Set schedule and Uploads) has one row per current
-employee. Columns: Employee Id, Name, Location(s), Sub-unit, Job title, Policy, Office days (today), Effective
-from, Set by, Upload, Remark, Next change, Next office days. The header is frozen with an autofilter, so the
+`/wfo/export/current-schedule.xlsx` (the button on Manage Schedule and Schedule Uploads, still unfiltered) has one row per current
+employee. Columns: Employee Id, Name, Location(s), Sub-unit, Job title, Policy, Type, Office days, Effective
+from, Set by, Upload, Remark, Next change, Next office days. Policy, Type, Office days and Effective from follow
+the Manage "shown" rules; Set by, Upload and Remark follow the shown schedule; the Next columns the next one. The header is frozen with an autofilter, so the
 sheet can be filtered in Excel. Every cell is written as text.
 
 ### Client postings
@@ -833,10 +897,14 @@ DELETE FROM hs_hr_config WHERE name = 'wfo.assignment_rules_migrated';
   `Api/WfoMySummaryAPI.php`; pages in `src/client/src/orangehrmWfoPlugin/` (Daily Report, My WFO).
 - My WFO redesign: `Service/MyWfoService.php`; components `WeekTiles`, `UpcomingOfficeDays`, `MissedDaysList`
   (My WFO) and `MyExceptionView` (WFO Exceptions) in `src/client/src/orangehrmWfoPlugin/components/`.
+- Schedules screens: `Api/WfoScheduleTodayAPI.php`, `Service/TodayScheduleService.php`, `TodayScheduleExport.php`,
+  `Evaluation/WfoEngine.php` (`dueOn`), `Controller/File/TodayScheduleExportController.php`; components
+  `TodayScheduleTab`, `ManageScheduleTab`, `SetScheduleDialog` and page `Schedules.vue`
+  (`SetScheduleTab` is gone).
 - Schedules redesign: `Service/ScheduleBulkService.php`, `ScheduleUploadService.php`, `ScheduleUploadStatus.php`,
   `ScheduleFileStore.php`, `CurrentScheduleExport.php`, `Dao/WfoScheduleUploadDao.php`, `entity/WfoScheduleUpload.php`,
   `Controller/ScheduleUploadController.php`, `Controller/File/{ScheduleTemplate,CurrentScheduleExport,ScheduleUploadFile}Controller.php`;
-  components `WfoTabs`, `WeekdayTiles`, `SetScheduleTab`, `EmployeeScheduleHistory`, `UploadsTab`, `ClientPostingsTab`
+  components `WfoTabs`, `WeekdayTiles`, `EmployeeScheduleHistory`, `UploadsTab`, `ClientPostingsTab`
   and page `ScheduleUploadDetail`.
 - New-employee hook: `Subscriber/WfoNewEmployeeSubscriber.php` (Doctrine `postPersist` on `Employee` marks
   it new; PIM's `EMPLOYEE_SAVED`/`EMPLOYEE_ADDED` then assigns) and `Service/WfoNewEmployees.php`.
