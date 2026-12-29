@@ -150,12 +150,13 @@ class WfoHometownDao extends BaseDao
     }
 
     /**
-     * APPROVED periods of the employees, as the evaluation reads them
+     * APPROVED periods of the employees, as the evaluation reads them; with $from and $to only those overlapping
+     * from..to
      *
      * @param int[] $empNumbers
      * @return array<int, array{from: string, to: string}[]> by emp number, oldest period first
      */
-    public function getApprovedPeriodsOf(array $empNumbers): array
+    public function getApprovedPeriodsOf(array $empNumbers, ?string $from = null, ?string $to = null): array
     {
         if ($empNumbers === []) {
             return [];
@@ -167,6 +168,10 @@ class WfoHometownDao extends BaseDao
             ->andWhere('request.employee IN (:empNumbers)')
             ->setParameter('empNumbers', $empNumbers)
             ->orderBy('request.fromDate', 'ASC');
+        if ($from !== null && $to !== null) {
+            $q->andWhere('request.toDate >= :from')->setParameter('from', $from)
+                ->andWhere('request.fromDate <= :to')->setParameter('to', $to);
+        }
         $periods = [];
         foreach ($q->getQuery()->getArrayResult() as $row) {
             $periods[(int)$row['empNumber']][] = [

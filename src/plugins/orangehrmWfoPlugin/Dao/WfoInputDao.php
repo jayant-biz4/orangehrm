@@ -278,19 +278,23 @@ class WfoInputDao extends BaseDao
     }
 
     /**
-     * Active exceptions (PENDING / APPROVED_*): at most one per employee and date
+     * Active exceptions (PENDING / APPROVED_*): at most one per employee and date. With $orMakeupDate, also those
+     * whose make-up date is in from..to
      * @param int[] $empNumbers
      * @return array<int, array<string, array{status: string, makeupDate: ?string, decidedAt: ?string}>>
      *     empNumber => date => exception, ascending; decidedAt is UTC 'Y-m-d H:i:s'
      */
-    public function getActiveExceptions(array $empNumbers, string $from, string $to): array
+    public function getActiveExceptions(array $empNumbers, string $from, string $to, bool $orMakeupDate = false): array
     {
+        $inRange = $orMakeupDate
+            ? '(date BETWEEN :from AND :to OR makeup_date BETWEEN :from AND :to)'
+            : 'date BETWEEN :from AND :to';
         if ($empNumbers === []) {
             return [];
         }
         $rows = $this->getConnection()->fetchAllAssociative(
             'SELECT emp_number, date, makeup_date, status, decided_at FROM ohrm_wfo_exception
-             WHERE emp_number IN (:empNumbers) AND date BETWEEN :from AND :to AND status IN (:statuses)
+             WHERE emp_number IN (:empNumbers) AND ' . $inRange . ' AND status IN (:statuses)
              ORDER BY emp_number, date',
             [
                 'empNumbers' => array_values($empNumbers),

@@ -149,9 +149,9 @@ class EmployeeInputsBuilder
         return $this;
     }
 
-    public function posting(string $from, ?string $to = null): self
+    public function posting(string $from, ?string $to = null, string $clientName = 'Northwind Traders'): self
     {
-        $this->postings[] = ['from' => $from, 'to' => $to];
+        $this->postings[] = ['from' => $from, 'to' => $to, 'clientName' => $clientName];
         return $this;
     }
 

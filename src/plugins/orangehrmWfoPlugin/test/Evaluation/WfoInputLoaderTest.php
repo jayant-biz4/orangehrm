@@ -103,7 +103,10 @@ class WfoInputLoaderTest extends KernelTestCase
             ['from' => '2027-02-01', 'id' => 11, 'period' => 'W', 'scheduleType' => 'FIXED', 'requiredDays' => 3],
         ]], $in->versions);
         $this->assertSame([['from' => '2027-01-04', 'weekdays' => 10], ['from' => '2027-02-01', 'weekdays' => 21]], $in->schedules);
-        $this->assertSame([['from' => '2027-01-18', 'to' => '2027-01-22'], ['from' => '2027-03-01', 'to' => null]], $in->postings);
+        $this->assertSame([
+            ['from' => '2027-01-18', 'to' => '2027-01-22', 'clientName' => 'Globex'],
+            ['from' => '2027-03-01', 'to' => null, 'clientName' => 'Acme'],
+        ], $in->postings);
         $this->assertSame([1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 4, 6 => 8, 7 => 8], $in->workWeek);
         // Pune (location 1) from go-live to today + 28
         $this->assertSame(['2027-01-14' => 4, '2027-01-26' => 0], $in->holidays);
@@ -112,6 +115,30 @@ class WfoInputLoaderTest extends KernelTestCase
         $this->assertSame(['in' => null, 'out' => null, 'webOnly' => true], $in->presence['2027-01-08']);
         $this->assertSame(['2027-01-05' => true, '2027-01-07' => false], $in->corrections);
         $this->assertNull($in->noPresenceSourceSince);
+    }
+
+    public function testRangeLimitsOnlyDatedInputs(): void
+    {
+        $in = $this->loader()->load([1], self::TODAY, '2027-01-08', '2027-01-08')[1];
+
+        $this->assertSame('2027-01-04', $in->goLiveDate);
+        $this->assertSame([['from' => '2026-09-01', 'to' => '2026-10-01']], $in->gaps);
+        $this->assertSame([['from' => '2027-01-04', 'policyId' => 1]], $in->assignments);
+        $this->assertCount(2, $in->versions[1]);
+        $this->assertCount(2, $in->schedules);
+        $this->assertCount(2, $in->postings);
+        $this->assertCount(3, $in->moduleSwitches);
+        $this->assertSame([], $in->holidays);
+        $this->assertSame(['2027-01-08' => 'HALF'], $in->leave);
+        $this->assertSame([], $in->corrections);
+        $this->assertSame(['2027-01-08'], array_keys($in->presence));
+        // Dated 7 Jan, outside the range, but it names 8 Jan as its make-up date
+        $this->assertSame([
+            '2027-01-07' => ['status' => 'APPROVED_MAKEUP', 'makeupDate' => '2027-01-08', 'decidedOn' => '2027-01-07'],
+        ], $in->exceptions);
+
+        $this->assertSame(['2027-01-14' => 4], $this->loader()->load([1], self::TODAY, '2027-01-14', '2027-01-14')[1]->holidays);
+        $this->assertSame(['2027-01-05' => 'FULL'], $this->loader()->load([1], self::TODAY, '2027-01-05', '2027-01-05')[1]->leave);
     }
 
     public function testExemptAssignmentAndUnknownJoinedDate(): void

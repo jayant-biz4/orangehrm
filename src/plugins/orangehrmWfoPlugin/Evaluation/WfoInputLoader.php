@@ -32,8 +32,8 @@ use OrangeHRM\Wfo\Traits\Service\WfoClockTrait;
 /**
  * Fork patch (WFO)
  *
- * Turns database rows into the engine's EmployeeInputs, in batches of 50 employees. Inputs cover go-live to
- * today + 28, the widest evaluation range.
+ * Turns database rows into the engine's EmployeeInputs, in batches of 50 employees. Dated inputs cover go-live to
+ * today + 28, the widest evaluation range, unless the caller gives a narrower range.
  */
 class WfoInputLoader
 {
@@ -93,17 +93,25 @@ class WfoInputLoader
     /**
      * @param int[] $empNumbers
      * @param string $today local 'Y-m-d'
+     * @param string|null $from with $to: load leave, holidays, exceptions (also by make-up date), home town,
+     *     presence and corrections of from..to only (default go-live to today + 28)
      * @return array<int, EmployeeInputs> by empNumber; only employees with an assignment, none before go-live is set
      */
-    public function load(array $empNumbers, string $today): array
+    public function load(array $empNumbers, string $today, ?string $from = null, ?string $to = null): array
     {
         $goLive = $this->getWfoSettingsService()->getGoLiveDate();
         if ($goLive === null) {
             return [];
         }
-        $from = $goLive->format('Y-m-d');
-        $to = (new DateTimeImmutable($today))->modify('+' . self::DAYS_AHEAD . ' days')->format('Y-m-d');
+        $ranged = $from !== null && $to !== null;
+        $goLiveDate = $goLive->format('Y-m-d');
+        if (!$ranged) {
+            $from = $goLiveDate;
+            $to = (new DateTimeImmutable($today))->modify('+' . self::DAYS_AHEAD . ' days')->format('Y-m-d');
+        }
         $shared = [
+            'goLiveDate' => $goLiveDate,
+            'ranged' => $ranged,
             'workWeek' => $this->getWfoInputDao()->getWorkWeek(),
             'moduleSwitches' => $this->getModuleSwitches(),
             'settings' => $this->getSettings(),
@@ -163,10 +171,13 @@ class WfoInputLoader
             $postings[$posting->getEmployee()->getEmpNumber()][] = [
                 'from' => $posting->getFromDate()->format('Y-m-d'),
                 'to' => $posting->getToDate()?->format('Y-m-d'),
+                'clientName' => $posting->getClientName(),
             ];
         }
 
-        $hometown = $this->getWfoHometownDao()->getApprovedPeriodsOf($empNumbers);
+        $hometown = $shared['ranged']
+            ? $this->getWfoHometownDao()->getApprovedPeriodsOf($empNumbers, $from, $to)
+            : $this->getWfoHometownDao()->getApprovedPeriodsOf($empNumbers);
 
         $dao = $this->getWfoInputDao();
         $facts = $dao->getEmployeeFacts($empNumbers);
@@ -174,7 +185,7 @@ class WfoInputLoader
         $corrections = $dao->getCorrections($empNumbers, $from, $to);
         $leave = $dao->getLeave($empNumbers, $from, $to);
         $presence = $dao->getPresence($empNumbers, $from, $to, $shared['presenceKeys']);
-        $exceptions = $dao->getActiveExceptions($empNumbers, $from, $to);
+        $exceptions = $dao->getActiveExceptions($empNumbers, $from, $to, $shared['ranged']);
 
         $inputs = [];
         foreach ($empNumbers as $empNumber) {
@@ -189,7 +200,7 @@ class WfoInputLoader
             $inputs[$empNumber] = new EmployeeInputs(
                 $empNumber,
                 $fact['joined'],
-                $from,
+                $shared['goLiveDate'],
                 $this->withTermination($gaps[$empNumber] ?? [], $fact['terminatedOn']),
                 $shared['moduleSwitches'],
                 $assignments[$empNumber],

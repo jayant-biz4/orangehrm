@@ -295,9 +295,9 @@ class EvaluationServiceTest extends KernelTestCase
         $loader = new class () extends WfoInputLoader {
             public $afterLoad;
 
-            public function load(array $empNumbers, string $today): array
+            public function load(array $empNumbers, string $today, ?string $from = null, ?string $to = null): array
             {
-                $inputs = parent::load($empNumbers, $today);
+                $inputs = parent::load($empNumbers, $today, $from, $to);
                 ($this->afterLoad)();
                 return $inputs;
             }
@@ -326,12 +326,12 @@ class EvaluationServiceTest extends KernelTestCase
     public function testFailedBatchLoadDoesNotStopTheRun(): void
     {
         $loader = new class () extends WfoInputLoader {
-            public function load(array $empNumbers, string $today): array
+            public function load(array $empNumbers, string $today, ?string $from = null, ?string $to = null): array
             {
                 if (in_array(2, $empNumbers, true)) {
                     throw new RuntimeException('load failed');
                 }
-                return parent::load($empNumbers, $today);
+                return parent::load($empNumbers, $today, $from, $to);
             }
         };
         $service = $this->getMockBuilder(EvaluationService::class)->onlyMethods(['getWfoInputLoader'])->getMock();

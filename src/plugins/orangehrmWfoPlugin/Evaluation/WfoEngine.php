@@ -71,6 +71,42 @@ final class WfoEngine
     }
 
     /**
+     * Today's Schedule: why the employee is due in the office on $date, treating $date as past for excuses;
+     * null when not due. Not before go-live, when not employed or with the module off; not when excused (step 4
+     * excuses except pending leave, or any approved exception); a client posting on a work-week working day;
+     * a scheduled day of a valid FIXED schedule; the make-up date of an approved make-up exception.
+     *
+     * @return array{why: string, leavePending: bool, clientName: ?string}|null why: SCHEDULE | MAKEUP | POSTING
+     */
+    public function dueOn(EmployeeInputs $in, string $date): ?array
+    {
+        $day = $this->dayOf($in, $date);
+        if ($date < $in->goLiveDate || !$day['employed'] || !$day['moduleOn']) {
+            return null;
+        }
+        $excuse = $this->excuseFor($in, $date);
+        if (($excuse !== null && $excuse[0] !== WfoDayResult::STATUS_EXCUSED_PENDING)
+            || EngineSupport::approvedException($in, $date) !== null) {
+            return null;
+        }
+        if ($day['posting']) {
+            if ($day['workWeek'] === WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY) {
+                return null;
+            }
+            $clientName = $this->postingOn($in, $date)['clientName'] ?? null;
+            return ['why' => 'POSTING', 'leavePending' => false, 'clientName' => $clientName];
+        }
+        $leavePending = $excuse !== null;
+        if ($day['expected']) {
+            return ['why' => 'SCHEDULE', 'leavePending' => $leavePending, 'clientName' => null];
+        }
+        if ($this->isNamedMakeupDate($in, $date)) {
+            return ['why' => 'MAKEUP', 'leavePending' => $leavePending, 'clientName' => null];
+        }
+        return null;
+    }
+
+    /**
      * Step 1 and 2: the state of every date in [$start, $end].
      *
      * @return array<string, array> date => [
@@ -82,35 +118,43 @@ final class WfoEngine
     {
         $calendar = [];
         for ($date = $start; $date <= $end; $date = EngineSupport::addDays($date, 1)) {
-            $assignment = EngineSupport::lastFrom($in->assignments, $date);
-            $policyId = $assignment['policyId'] ?? null;
-            $version = $policyId === null ? null : EngineSupport::lastFrom($in->versions[$policyId] ?? [], $date);
-            $workWeek = (int)($in->workWeek[EngineSupport::isoWeekday($date)] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY);
-            $day = [
-                'date' => $date,
-                'workWeek' => $workWeek,
-                'version' => $version,
-                'exempt' => $policyId === null,
-                'posting' => $this->isPosted($in, $date),
-                'employed' => $this->isEmployed($in, $date),
-                'moduleOn' => $this->isModuleOn($in, $date),
-                'invalidSchedule' => false,
-                'expected' => false,
-            ];
-            $obliged = $day['employed'] && $day['moduleOn'] && !$day['posting'] && $version !== null;
-            // FLEX and BLOCK days are not expected in step 2a (ruling 9).
-            if ($obliged && $version['scheduleType'] === WfoPolicyVersion::SCHEDULE_TYPE_FIXED) {
-                $schedule = EngineSupport::lastFrom($in->schedules, $date);
-                if ($schedule === null || !$this->isValidSchedule($in, (int)$schedule['weekdays'], (int)$version['requiredDays'])) {
-                    $day['invalidSchedule'] = true;
-                } else {
-                    $bit = 1 << (EngineSupport::isoWeekday($date) - 1);
-                    $day['expected'] = ((int)$schedule['weekdays'] & $bit) !== 0;
-                }
-            }
-            $calendar[$date] = $day;
+            $calendar[$date] = $this->dayOf($in, $date);
         }
         return $calendar;
+    }
+
+    /**
+     * The state of one date, as in buildCalendar().
+     */
+    private function dayOf(EmployeeInputs $in, string $date): array
+    {
+        $assignment = EngineSupport::lastFrom($in->assignments, $date);
+        $policyId = $assignment['policyId'] ?? null;
+        $version = $policyId === null ? null : EngineSupport::lastFrom($in->versions[$policyId] ?? [], $date);
+        $workWeek = (int)($in->workWeek[EngineSupport::isoWeekday($date)] ?? WorkWeek::WORKWEEK_LENGTH_NON_WORKING_DAY);
+        $day = [
+            'date' => $date,
+            'workWeek' => $workWeek,
+            'version' => $version,
+            'exempt' => $policyId === null,
+            'posting' => $this->isPosted($in, $date),
+            'employed' => $this->isEmployed($in, $date),
+            'moduleOn' => $this->isModuleOn($in, $date),
+            'invalidSchedule' => false,
+            'expected' => false,
+        ];
+        $obliged = $day['employed'] && $day['moduleOn'] && !$day['posting'] && $version !== null;
+        // FLEX and BLOCK days are not expected in step 2a (ruling 9).
+        if ($obliged && $version['scheduleType'] === WfoPolicyVersion::SCHEDULE_TYPE_FIXED) {
+            $schedule = EngineSupport::lastFrom($in->schedules, $date);
+            if ($schedule === null || !$this->isValidSchedule($in, (int)$schedule['weekdays'], (int)$version['requiredDays'])) {
+                $day['invalidSchedule'] = true;
+            } else {
+                $bit = 1 << (EngineSupport::isoWeekday($date) - 1);
+                $day['expected'] = ((int)$schedule['weekdays'] & $bit) !== 0;
+            }
+        }
+        return $day;
     }
 
     /**
@@ -170,39 +214,43 @@ final class WfoEngine
      */
     private function applyExcuse(EmployeeInputs $in, DayResult $row): bool
     {
-        $date = $row->date;
+        $excuse = $this->excuseFor($in, $row->date);
+        if ($excuse === null) {
+            return false;
+        }
+        [$row->status, $row->reason] = $excuse;
+        return true;
+    }
+
+    /**
+     * The step 4 excuse of a date, in applyExcuse()'s order.
+     *
+     * @return array{0: string, 1: string}|null [status, reason]
+     */
+    private function excuseFor(EmployeeInputs $in, string $date): ?array
+    {
         $halfExcuses = EngineSupport::setting($in, WfoSettingsService::HALF_DAY_EXCUSES, $date) === '1';
         $holiday = $in->holidays[$date] ?? null;
         $leave = $in->leave[$date] ?? null;
 
         if ($holiday !== null && ((int)$holiday === WorkWeek::WORKWEEK_LENGTH_FULL_DAY || $halfExcuses)) {
-            $row->status = WfoDayResult::STATUS_EXCUSED;
-            $row->reason = WfoDayResult::REASON_HOLIDAY;
-            return true;
+            return [WfoDayResult::STATUS_EXCUSED, WfoDayResult::REASON_HOLIDAY];
         }
         // A half leave on a (half) holiday: off the whole day (ruling I).
         $halfLeaveExcuses = $halfExcuses || $holiday !== null;
         if ($leave === EmployeeInputs::LEAVE_FULL || ($leave === EmployeeInputs::LEAVE_HALF && $halfLeaveExcuses)) {
-            $row->status = WfoDayResult::STATUS_EXCUSED;
-            $row->reason = WfoDayResult::REASON_LEAVE;
-            return true;
+            return [WfoDayResult::STATUS_EXCUSED, WfoDayResult::REASON_LEAVE];
         }
         if (($in->exceptions[$date]['status'] ?? null) === WfoException::STATUS_APPROVED_WAIVED) {
-            $row->status = WfoDayResult::STATUS_EXCUSED;
-            $row->reason = WfoDayResult::REASON_WAIVED;
-            return true;
+            return [WfoDayResult::STATUS_EXCUSED, WfoDayResult::REASON_WAIVED];
         }
         if (EngineSupport::inHometown($in, $date)) {
-            $row->status = WfoDayResult::STATUS_EXCUSED;
-            $row->reason = WfoDayResult::REASON_HOMETOWN;
-            return true;
+            return [WfoDayResult::STATUS_EXCUSED, WfoDayResult::REASON_HOMETOWN];
         }
         if ($leave === EmployeeInputs::LEAVE_PENDING) {
-            $row->status = WfoDayResult::STATUS_EXCUSED_PENDING;
-            $row->reason = WfoDayResult::REASON_LEAVE;
-            return true;
+            return [WfoDayResult::STATUS_EXCUSED_PENDING, WfoDayResult::REASON_LEAVE];
         }
-        return false;
+        return null;
     }
 
     /**
@@ -329,12 +377,17 @@ final class WfoEngine
 
     private function isPosted(EmployeeInputs $in, string $date): bool
     {
+        return $this->postingOn($in, $date) !== null;
+    }
+
+    private function postingOn(EmployeeInputs $in, string $date): ?array
+    {
         foreach ($in->postings as $posting) {
             if ($date >= $posting['from'] && ($posting['to'] === null || $date <= $posting['to'])) {
-                return true;
+                return $posting;
             }
         }
-        return false;
+        return null;
     }
 
     private function getMakeUpMatcher(): MakeUpMatcher

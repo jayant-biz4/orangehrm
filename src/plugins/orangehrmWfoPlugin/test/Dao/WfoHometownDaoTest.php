@@ -92,6 +92,19 @@ class WfoHometownDaoTest extends KernelTestCase
         $this->assertSame([], $this->dao->getApprovedPeriodsOf([]));
     }
 
+    public function testApprovedPeriodsOverlappingARange(): void
+    {
+        $this->assertSame(
+            [2 => [['from' => '2026-12-05', 'to' => '2026-12-15']]],
+            $this->dao->getApprovedPeriodsOf([1, 2], '2026-12-15', '2026-12-15')
+        );
+        $this->assertSame(
+            [1 => [['from' => '2026-11-05', 'to' => '2026-11-20']]],
+            $this->dao->getApprovedPeriodsOf([1, 2], '2026-11-01', '2026-11-05')
+        );
+        $this->assertSame([], $this->dao->getApprovedPeriodsOf([1, 2], '2026-11-21', '2026-12-04'));
+    }
+
     public function testScopeEmptyListReturnsNothing(): void
     {
         $filter = new WfoHometownSearchFilterParams();

@@ -36,7 +36,7 @@ final class EmployeeInputs
      * @param array $assignments [['from' => date, 'policyId' => ?int]], null = Exempt
      * @param array $versions policyId => [['from', 'id', 'period', 'scheduleType', 'requiredDays']]
      * @param array $schedules [['from' => date, 'weekdays' => int bitmask, bit 0 = Mon]]
-     * @param array $postings [['from' => date, 'to' => ?date]]
+     * @param array $postings [['from' => date, 'to' => ?date, 'clientName' => string]]
      * @param array $workWeek ISO weekday 1..7 => 0 (full) | 4 (half) | 8 (non-working)
      * @param array $holidays date => 0 (full) | 4 (half), recurring already expanded
      * @param array $leave date => self::LEAVE_FULL | self::LEAVE_HALF | self::LEAVE_PENDING
