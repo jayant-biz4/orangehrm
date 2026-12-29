@@ -24,6 +24,7 @@ use Doctrine\ORM\QueryBuilder;
 use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\ReportTo;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Wfo\Dto\WfoHometownSearchFilterParams;
 
@@ -36,6 +37,12 @@ class WfoHometownDao extends BaseDao
     {
         $this->persist($request);
         return $request;
+    }
+
+    public function saveNote(WfoHometownNote $note): WfoHometownNote
+    {
+        $this->persist($note);
+        return $note;
     }
 
     public function find(int $id): ?WfoHometownRequest

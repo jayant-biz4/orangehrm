@@ -45,8 +45,10 @@ use OrangeHRM\Wfo\Traits\Service\HometownServiceTrait;
  * ESS (data group apiv2_wfo_my_hometown_requests): the logged-in employee's own home-town requests only. Users with
  * no employee get 403; someone else's id is not found. Applying is refused (403) when the setting
  * wfo.hometown_visibility is approvers_only.
- * Bodies: POST {fromDate, toDate, homeTown, reason}; PUT {action: CANCEL, reason?} cancels a pending one, or an
- * approved one before it starts. Rows leave out `consulted` (HR's notes; HR, viewers and supervisors see it).
+ * Bodies: POST {fromDate, toDate, homeTown, reason}; PUT {action: CANCEL, reason?} cancels a pending or sent-back
+ * one, or an approved one before it starts; PUT {action: RESUBMIT, fromDate, toDate, homeTown, reason, reply} answers
+ * a sent-back one (it is pending again). Rows leave out `consulted` and `managerComments` (HR's notes; HR, viewers
+ * and supervisors see them) and carry the `notes` thread.
  */
 class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
 {
@@ -59,7 +61,9 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_HOME_TOWN = 'homeTown';
     public const PARAMETER_REASON = 'reason';
     public const PARAMETER_ACTION = 'action';
+    public const PARAMETER_REPLY = 'reply';
     public const ACTION_CANCEL = 'CANCEL';
+    public const ACTION_RESUBMIT = 'RESUBMIT';
 
     /**
      * @OA\Get(
@@ -71,7 +75,7 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
      *         name="status",
      *         in="query",
      *         required=false,
-     *         @OA\Schema(type="string", enum={"PENDING", "APPROVED", "REJECTED", "CANCELLED"})
+     *         @OA\Schema(type="string", enum={"PENDING", "INFO_REQUESTED", "APPROVED", "REJECTED", "CANCELLED"})
      *     ),
      *     @OA\Parameter(name="sortOrder", in="query", required=false, @OA\Schema(ref="#/components/schemas/sortOrder")),
      *     @OA\Parameter(ref="#/components/parameters/limit"),
@@ -194,8 +198,16 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
 
     public function getValidationRuleForCreate(): ParamRuleCollection
     {
+        return new ParamRuleCollection(...$this->getApplyRules());
+    }
+
+    /**
+     * @return ParamRule[]
+     */
+    private function getApplyRules(): array
+    {
         $decorator = $this->getValidationDecorator();
-        return new ParamRuleCollection(
+        return [
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_FROM_DATE, new Rule(Rules::API_DATE))),
             $decorator->requiredParamRule(new ParamRule(self::PARAMETER_TO_DATE, new Rule(Rules::API_DATE))),
             $decorator->requiredParamRule(
@@ -212,23 +224,27 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
                     new Rule(Rules::LENGTH, [null, HometownService::REASON_MAX_LENGTH])
                 )
             ),
-        );
+        ];
     }
 
     /**
      * @OA\Put(
      *     path="/api/v2/wfo/my/hometown-requests/{id}",
      *     tags={"WFO/My Home Town"},
-     *     summary="Cancel one of the logged-in employee's home-town requests",
-     *     description="A pending one any time; an approved one only before it starts (403 otherwise).",
+     *     summary="Cancel, or answer a sent-back, home-town request of the logged-in employee",
+     *     description="CANCEL: a pending or sent-back one any time; an approved one only before it starts (403 otherwise). RESUBMIT: a sent-back one {fromDate, toDate, homeTown, reason, reply}, the apply rules run again (422), it is pending again; any other status: 403.",
      *     operationId="cancel-wfo-my-hometown-request",
      *     @OA\PathParameter(name="id", @OA\Schema(type="integer")),
      *     @OA\RequestBody(
      *         @OA\JsonContent(
      *             type="object",
      *             required={"action"},
-     *             @OA\Property(property="action", type="string", enum={"CANCEL"}),
-     *             @OA\Property(property="reason", type="string", maxLength=1000, nullable=true)
+     *             @OA\Property(property="action", type="string", enum={"CANCEL", "RESUBMIT"}),
+     *             @OA\Property(property="fromDate", type="string", format="date", description="RESUBMIT"),
+     *             @OA\Property(property="toDate", type="string", format="date", description="RESUBMIT"),
+     *             @OA\Property(property="homeTown", type="string", maxLength=100, description="RESUBMIT"),
+     *             @OA\Property(property="reason", type="string", maxLength=5000, description="RESUBMIT: the reason of the request; CANCEL: the cancel reason (1000)"),
+     *             @OA\Property(property="reply", type="string", maxLength=1000, description="RESUBMIT")
      *         )
      *     ),
      *     @OA\Response(
@@ -247,35 +263,68 @@ class WfoMyHometownRequestAPI extends Endpoint implements CrudEndpoint
      */
     public function update(): EndpointResourceResult
     {
+        $body = RequestParams::PARAM_TYPE_BODY;
+        $params = $this->getRequestParams();
         $service = $this->getHometownService();
         $request = $service->getOwnRequest($this->getId());
-        return new EndpointResourceResult(
-            WfoMyHometownRequestModel::class,
-            $service->cancel(
+        if ($params->getString($body, self::PARAMETER_ACTION) === self::ACTION_RESUBMIT) {
+            $request = $service->resubmit(
                 $request->getId(),
-                $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_REASON),
+                [
+                    'fromDate' => $params->getString($body, self::PARAMETER_FROM_DATE),
+                    'toDate' => $params->getString($body, self::PARAMETER_TO_DATE),
+                    'homeTown' => $params->getString($body, self::PARAMETER_HOME_TOWN),
+                    'reason' => $params->getString($body, self::PARAMETER_REASON),
+                ],
+                $params->getString($body, self::PARAMETER_REPLY)
+            );
+        } else {
+            $request = $service->cancel(
+                $request->getId(),
+                $params->getStringOrNull($body, self::PARAMETER_REASON),
                 false
-            )
-        );
+            );
+        }
+        return new EndpointResourceResult(WfoMyHometownRequestModel::class, $request);
     }
 
     public function getValidationRuleForUpdate(): ParamRuleCollection
     {
         $decorator = $this->getValidationDecorator();
-        return new ParamRuleCollection(
+        $resubmit = $this->getRequestParams()->getStringOrNull(
+            RequestParams::PARAM_TYPE_BODY,
+            self::PARAMETER_ACTION
+        ) === self::ACTION_RESUBMIT;
+        $rules = [
             $this->getIdRule(),
             $decorator->requiredParamRule(
-                new ParamRule(self::PARAMETER_ACTION, new Rule(Rules::IN, [[self::ACTION_CANCEL]]))
+                new ParamRule(
+                    self::PARAMETER_ACTION,
+                    new Rule(Rules::IN, [[self::ACTION_CANCEL, self::ACTION_RESUBMIT]])
+                )
             ),
-            $decorator->notRequiredParamRule(
+        ];
+        if (!$resubmit) {
+            $rules[] = $decorator->notRequiredParamRule(
                 new ParamRule(
                     self::PARAMETER_REASON,
                     new Rule(Rules::STRING_TYPE),
                     new Rule(Rules::LENGTH, [null, HometownService::COMMENT_MAX_LENGTH])
                 ),
                 true
-            ),
+            );
+            return new ParamRuleCollection(...$rules);
+        }
+        // the apply rules, plus the reply
+        array_push($rules, ...$this->getApplyRules());
+        $rules[] = $decorator->requiredParamRule(
+            new ParamRule(
+                self::PARAMETER_REPLY,
+                new Rule(Rules::STRING_TYPE),
+                new Rule(Rules::LENGTH, [null, HometownService::COMMENT_MAX_LENGTH])
+            )
         );
+        return new ParamRuleCollection(...$rules);
     }
 
     /**

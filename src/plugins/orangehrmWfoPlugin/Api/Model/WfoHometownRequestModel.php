@@ -22,6 +22,7 @@ namespace OrangeHRM\Wfo\Api\Model;
 use OpenApi\Annotations as OA;
 use OrangeHRM\Core\Api\V2\Serializer\Normalizable;
 use OrangeHRM\Entity\WfoAttachment;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Wfo\Dao\WfoAttachmentDao;
 use OrangeHRM\Wfo\Dao\WfoHometownDao;
@@ -52,7 +53,7 @@ use OrangeHRM\Wfo\Evaluation\EngineSupport;
  *     @OA\Property(property="workDays", type="integer", description="Working days of the work week in fromDate..toDate"),
  *     @OA\Property(property="homeTown", type="string"),
  *     @OA\Property(property="reason", type="string"),
- *     @OA\Property(property="status", type="string", enum={"PENDING", "APPROVED", "REJECTED", "CANCELLED"}),
+ *     @OA\Property(property="status", type="string", enum={"PENDING", "INFO_REQUESTED", "APPROVED", "REJECTED", "CANCELLED"}),
  *     @OA\Property(property="source", type="string", enum={"EMPLOYEE", "HR"}),
  *     @OA\Property(
  *         property="consulted",
@@ -65,6 +66,7 @@ use OrangeHRM\Wfo\Evaluation\EngineSupport;
  *             @OA\Property(property="lastName", type="string")
  *         )
  *     ),
+ *     @OA\Property(property="managerComments", type="string", nullable=true, description="What the PM and/or DM said (HR's notes; not on /my)"),
  *     @OA\Property(property="decisionComment", type="string", nullable=true),
  *     @OA\Property(
  *         property="decidedBy",
@@ -76,7 +78,29 @@ use OrangeHRM\Wfo\Evaluation\EngineSupport;
  *     ),
  *     @OA\Property(property="decidedAt", type="string", nullable=true, description="UTC, ISO 8601"),
  *     @OA\Property(property="createdAt", type="string", description="UTC, ISO 8601"),
- *     @OA\Property(property="attachmentCount", type="integer")
+ *     @OA\Property(property="attachmentCount", type="integer"),
+ *     @OA\Property(
+ *         property="notes",
+ *         type="array",
+ *         description="The send-back thread, oldest first (single request only, not in lists)",
+ *         @OA\Items(
+ *             type="object",
+ *             @OA\Property(property="id", type="integer"),
+ *             @OA\Property(property="kind", type="string", enum={"HR_NOTE", "REPLY"}),
+ *             @OA\Property(property="note", type="string"),
+ *             @OA\Property(property="createdAt", type="string", description="UTC, ISO 8601"),
+ *             @OA\Property(
+ *                 property="author",
+ *                 type="object",
+ *                 nullable=true,
+ *                 description="Null once the author is purged",
+ *                 @OA\Property(property="empNumber", type="integer"),
+ *                 @OA\Property(property="firstName", type="string"),
+ *                 @OA\Property(property="lastName", type="string"),
+ *                 @OA\Property(property="terminationId", type="integer", nullable=true)
+ *             )
+ *         )
+ *     )
  * )
  */
 class WfoHometownRequestModel implements Normalizable
@@ -93,22 +117,26 @@ class WfoHometownRequestModel implements Normalizable
      * @var array<int, int>|null
      */
     private ?array $workWeek;
+    private bool $withNotes;
 
     /**
      * @param array<int, array{empNumber: int, firstName: string, lastName: string}>|null $employeeNames
      *        at least the consulted managers, by emp number (null: read here)
      * @param array<int, int>|null $workWeek WfoInputDao::getWorkWeek() (null: read here)
+     * @param bool $withNotes whether to list the thread (a list leaves it out: one query per row)
      */
     public function __construct(
         WfoHometownRequest $request,
         ?int $attachmentCount = null,
         ?array $employeeNames = null,
-        ?array $workWeek = null
+        ?array $workWeek = null,
+        bool $withNotes = true
     ) {
         $this->request = $request;
         $this->attachmentCount = $attachmentCount;
         $this->employeeNames = $employeeNames;
         $this->workWeek = $workWeek;
+        $this->withNotes = $withNotes;
     }
 
     public function toArray(): array
@@ -117,7 +145,7 @@ class WfoHometownRequestModel implements Normalizable
         $employee = $request->getEmployee();
         $fromDate = $request->getFromDate()->format('Y-m-d');
         $toDate = $request->getToDate()->format('Y-m-d');
-        return [
+        $row = [
             'id' => $request->getId(),
             'employee' => [
                 'empNumber' => $employee->getEmpNumber(),
@@ -140,6 +168,7 @@ class WfoHometownRequestModel implements Normalizable
             'status' => $request->getStatus(),
             'source' => $request->getSource(),
             'consulted' => $this->getConsulted(),
+            'managerComments' => $request->getManagerComments(),
             'decisionComment' => $request->getDecisionComment(),
             'decidedBy' => $this->getDecidedBy(),
             'decidedAt' => $request->getDecidedAt()?->format(self::UTC_FORMAT),
@@ -147,6 +176,29 @@ class WfoHometownRequestModel implements Normalizable
             'attachmentCount' => $this->attachmentCount ?? (new WfoAttachmentDao())
                 ->countAttachments(WfoAttachment::OWNER_HOMETOWN, $request->getId()),
         ];
+        if ($this->withNotes) {
+            $row['notes'] = $this->getNotes();
+        }
+        return $row;
+    }
+
+    private function getNotes(): array
+    {
+        return array_map(function (WfoHometownNote $note) {
+            $author = $note->getAuthor();
+            return [
+                'id' => $note->getId(),
+                'kind' => $note->getKind(),
+                'note' => $note->getNote(),
+                'createdAt' => $note->getCreatedAt()->format(self::UTC_FORMAT),
+                'author' => $author === null ? null : [
+                    'empNumber' => $author->getEmpNumber(),
+                    'firstName' => $author->getFirstName(),
+                    'lastName' => $author->getLastName(),
+                    'terminationId' => $author->getEmployeeTerminationRecord()?->getId(),
+                ],
+            ];
+        }, $this->request->getNotes());
     }
 
     private function getConsulted(): array

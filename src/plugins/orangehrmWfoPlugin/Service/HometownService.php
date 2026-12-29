@@ -30,6 +30,7 @@ use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Wfo\Dao\WfoEmployeeSetupDao;
@@ -63,7 +64,14 @@ class HometownService
     public const HOME_TOWN_MAX_LENGTH = 100;
     public const REASON_MAX_LENGTH = 5000;
     public const COMMENT_MAX_LENGTH = 1000;
+    public const MANAGER_COMMENTS_MAX_LENGTH = 2000;
     public const DEFAULT_WARN_DAYS = 30;
+    public const EVENT_SUBMITTED = 'SUBMITTED';
+    public const EVENT_RECORDED = 'RECORDED';
+    public const EVENT_APPROVED = 'APPROVED';
+    public const EVENT_REJECTED = 'REJECTED';
+    public const EVENT_ENDED = 'ENDED';
+    public const EVENT_CANCELLED = 'CANCELLED';
     public const DECISIONS = [WfoHometownRequest::STATUS_APPROVED, WfoHometownRequest::STATUS_REJECTED];
     public const COVERED_REASON = 'Covered by home-town period';
 
@@ -79,6 +87,9 @@ class HometownService
     public const BLOCK_MESSAGE = 'A home-town period is not available while the employee is on a block schedule';
     public const CONSULTED_MESSAGE = 'The consulted managers must be employees';
     public const DECISION_MESSAGE = 'The decision must be APPROVED or REJECTED';
+    public const NOTE_MESSAGE = 'A note is required (at most 1000 characters)';
+    public const REPLY_MESSAGE = 'A reply is required (at most 1000 characters)';
+    public const MANAGER_COMMENTS_MESSAGE = 'The comments can have at most 2000 characters';
     public const COMMENT_MESSAGE = 'The comment can have at most 1000 characters';
     public const REJECT_COMMENT_MESSAGE = 'A comment is required to reject';
     public const APPROVE_FROM_MESSAGE = 'The approved start date can not be before the requested start date';
@@ -180,17 +191,16 @@ class HometownService
         if ($this->getAuthUser()->getEmpNumber() !== $empNumber) {
             throw new ForbiddenException(self::OWN_ONLY_MESSAGE);
         }
-        if ($this->getWfoSettingsService()->getConfig(WfoSettingsService::CONFIG_HOMETOWN_VISIBILITY)
-            === WfoSettingsService::HOMETOWN_VISIBILITY_APPROVERS_ONLY) {
-            throw new ForbiddenException(self::APPROVERS_ONLY_MESSAGE);
-        }
+        $this->assertHometownApplicable();
         [$employee, $from, $to, $homeTown, $reason] = $this->validateNew($empNumber, $data, false);
 
         $request = $this->getWfoEmployeeLock()->run(
             $empNumber,
             fn () => $this->create($employee, $from, $to, $homeTown, $reason, null, false)
         );
-        $this->getWfoMailer()->queueHometownSubmitted($request, $this->getAuthUser()->getEmpNumber());
+        $performer = $this->getAuthUser()->getEmpNumber();
+        $this->getWfoMailer()->queueHometownSubmitted($request, $performer);
+        $this->getWfoMailer()->queueHometownManagers($request, $performer, self::EVENT_SUBMITTED);
         return $request;
     }
 
@@ -200,35 +210,42 @@ class HometownService
      * @param int[]|null $consulted emp numbers of the managers HR consulted
      * @throws ForbiddenException|InvalidParamException
      */
-    public function record(int $empNumber, array $data, ?array $consulted): WfoHometownRequest
-    {
+    public function record(
+        int $empNumber,
+        array $data,
+        ?array $consulted,
+        ?string $managerComments = null
+    ): WfoHometownRequest {
         $this->assertNotOwn($empNumber);
         [$employee, $from, $to, $homeTown, $reason] = $this->validateNew($empNumber, $data, true);
         $consulted = $this->validateConsulted($consulted);
+        $managerComments = $this->validateManagerComments($managerComments);
 
         $effects = [];
         $request = $this->getWfoEmployeeLock()->run(
             $empNumber,
-            function () use ($employee, $from, $to, $homeTown, $reason, $consulted, &$effects) {
-                $request = $this->create($employee, $from, $to, $homeTown, $reason, $consulted, true);
+            function () use ($employee, $from, $to, $homeTown, $reason, $consulted, $managerComments, &$effects) {
+                $request = $this->create($employee, $from, $to, $homeTown, $reason, $consulted, true, $managerComments);
                 $effects = $this->applyApprovalEffects($request);
                 return $request;
             }
         );
         $this->evaluateAfterWrite([$empNumber]);
+        $performer = $this->getAuthUser()->getEmpNumber();
         $this->getWfoMailer()->queueHometownDecided(
             $request,
-            $this->getAuthUser()->getEmpNumber(),
+            $performer,
             $effects['cancelled'],
             $effects['released'],
             $request->getDecisionComment()
         );
+        $this->getWfoMailer()->queueHometownManagers($request, $performer, self::EVENT_RECORDED);
         return $request;
     }
 
     /**
-     * WFO HR approves a pending request (optionally a shorter range inside the requested one) or rejects it (a
-     * comment is required)
+     * WFO HR approves a pending request (optionally a shorter range inside the requested one) or rejects a pending
+     * or sent-back one (a comment is required)
      * @param int[]|null $consulted
      * @throws ForbiddenException|InvalidParamException|RecordNotFoundException
      */
@@ -238,7 +255,8 @@ class HometownService
         ?string $comment,
         ?string $fromDate,
         ?string $toDate,
-        ?array $consulted
+        ?array $consulted,
+        ?string $managerComments = null
     ): WfoHometownRequest {
         $request = $this->getRequest($id);
         $empNumber = $request->getEmployee()->getEmpNumber();
@@ -251,6 +269,7 @@ class HometownService
             throw $this->invalidParam('comment', self::REJECT_COMMENT_MESSAGE);
         }
         $consulted = $this->validateConsulted($consulted);
+        $managerComments = $this->validateManagerComments($managerComments);
         $approve = $decision === WfoHometownRequest::STATUS_APPROVED;
         $from = $fromDate === null ? null : $this->parseDate('fromDate', $fromDate);
         $to = $toDate === null ? null : $this->parseDate('toDate', $toDate);
@@ -258,9 +277,24 @@ class HometownService
         $effects = ['cancelled' => [], 'released' => []];
         $this->getWfoEmployeeLock()->run(
             $empNumber,
-            function () use ($request, $empNumber, $decision, $comment, $consulted, $approve, $from, $to, &$effects) {
+            function () use (
+                $request,
+                $empNumber,
+                $decision,
+                $comment,
+                $consulted,
+                $managerComments,
+                $approve,
+                $from,
+                $to,
+                &$effects
+            ) {
                 $this->getEntityManager()->refresh($request);
-                if ($request->getStatus() !== WfoHometownRequest::STATUS_PENDING) {
+                // approving decides on what the applicant last sent: not while HR waits for their reply
+                $allowed = $approve
+                    ? [WfoHometownRequest::STATUS_PENDING]
+                    : [WfoHometownRequest::STATUS_PENDING, WfoHometownRequest::STATUS_INFO_REQUESTED];
+                if (!in_array($request->getStatus(), $allowed, true)) {
                     throw new ForbiddenException(self::TRANSITION_MESSAGE);
                 }
                 $old = $this->getSnapshot($request);
@@ -283,7 +317,12 @@ class HometownService
                     $this->assertNoOverlap($empNumber, $from, $to, $request->getId());
                     $request->setFromDate(new DateTime($from));
                     $request->setToDate(new DateTime($to));
+                }
+                if ($consulted !== null) {
                     $request->setConsulted($consulted);
+                }
+                if ($managerComments !== null) {
+                    $request->setManagerComments($managerComments);
                 }
                 $request->setStatus($decision);
                 $request->setDecisionComment($comment);
@@ -300,13 +339,100 @@ class HometownService
         if ($approve) {
             $this->evaluateAfterWrite([$empNumber]);
         }
+        $performer = $this->getAuthUser()->getEmpNumber();
         $this->getWfoMailer()->queueHometownDecided(
             $request,
-            $this->getAuthUser()->getEmpNumber(),
+            $performer,
             $effects['cancelled'],
             $effects['released'],
             $request->getDecisionComment()
         );
+        $this->getWfoMailer()->queueHometownManagers(
+            $request,
+            $performer,
+            $approve ? self::EVENT_APPROVED : self::EVENT_REJECTED
+        );
+        return $request;
+    }
+
+    /**
+     * WFO HR sends a pending request back to the applicant with a note (required); the request waits for their
+     * resubmit. The managers HR consulted and what they said are kept when given
+     * @param int[]|null $consulted
+     * @throws ForbiddenException|InvalidParamException|RecordNotFoundException
+     */
+    public function sendBack(int $id, string $note, ?array $consulted, ?string $managerComments): WfoHometownRequest
+    {
+        $request = $this->getRequest($id);
+        $empNumber = $request->getEmployee()->getEmpNumber();
+        $this->assertNotOwn($empNumber);
+        $note = $this->validateThreadText($note, 'note', self::NOTE_MESSAGE);
+        $consulted = $this->validateConsulted($consulted);
+        $managerComments = $this->validateManagerComments($managerComments);
+
+        $this->getWfoEmployeeLock()->run(
+            $empNumber,
+            function () use ($request, $note, $consulted, $managerComments): void {
+                $this->getEntityManager()->refresh($request);
+                if ($request->getStatus() !== WfoHometownRequest::STATUS_PENDING) {
+                    throw new ForbiddenException(self::TRANSITION_MESSAGE);
+                }
+                $old = $this->getSnapshot($request);
+                $request->setStatus(WfoHometownRequest::STATUS_INFO_REQUESTED);
+                if ($consulted !== null) {
+                    $request->setConsulted($consulted);
+                }
+                if ($managerComments !== null) {
+                    $request->setManagerComments($managerComments);
+                }
+                $this->touch($request);
+                $this->getWfoHometownDao()->save($request);
+                $this->addNote($request, WfoHometownNote::KIND_HR_NOTE, $note);
+                $this->writeHistory($request, WfoHistory::ACTION_UPDATE, $old);
+            }
+        );
+        $this->getWfoMailer()->queueHometownSentBack($request, $this->getAuthUser()->getEmpNumber(), $note);
+        return $request;
+    }
+
+    /**
+     * The applicant answers a sent-back request: new dates, home town and reason (the apply rules run again; the
+     * overlap check leaves this request out) and a reply (required); the request is PENDING again. Someone else's
+     * request is not found
+     * @param array{fromDate: string, toDate: string, homeTown: string, reason: string} $data
+     * @throws ForbiddenException|InvalidParamException|RecordNotFoundException
+     */
+    public function resubmit(int $id, array $data, string $reply): WfoHometownRequest
+    {
+        $request = $this->getOwnRequest($id);
+        $empNumber = $request->getEmployee()->getEmpNumber();
+        $this->assertHometownApplicable();
+        $reply = $this->validateThreadText($reply, 'reply', self::REPLY_MESSAGE);
+        [, $from, $to, $homeTown, $reason] = $this->validateNew($empNumber, $data, false);
+
+        $this->getWfoEmployeeLock()->run(
+            $empNumber,
+            function () use ($request, $empNumber, $from, $to, $homeTown, $reason, $reply): void {
+                $this->getEntityManager()->refresh($request);
+                if ($request->getStatus() !== WfoHometownRequest::STATUS_INFO_REQUESTED) {
+                    throw new ForbiddenException(self::TRANSITION_MESSAGE);
+                }
+                $this->assertNoOverlap($empNumber, $from, $to, $request->getId());
+                $old = $this->getSnapshot($request);
+                $request->setRequestedFrom(new DateTime($from));
+                $request->setRequestedTo(new DateTime($to));
+                $request->setFromDate(new DateTime($from));
+                $request->setToDate(new DateTime($to));
+                $request->setHomeTown($homeTown);
+                $request->setReason($reason);
+                $request->setStatus(WfoHometownRequest::STATUS_PENDING);
+                $this->touch($request);
+                $this->getWfoHometownDao()->save($request);
+                $this->addNote($request, WfoHometownNote::KIND_REPLY, $reply);
+                $this->writeHistory($request, WfoHistory::ACTION_UPDATE, $old);
+            }
+        );
+        $this->getWfoMailer()->queueHometownResubmitted($request, $this->getAuthUser()->getEmpNumber(), $reply);
         return $request;
     }
 
@@ -347,13 +473,15 @@ class HometownService
             $this->writeHistory($request, WfoHistory::ACTION_UPDATE, $old);
         });
         $this->evaluateAfterWrite([$empNumber]);
-        $this->getWfoMailer()->queueHometownDecided($request, $this->getAuthUser()->getEmpNumber(), [], [], $comment);
+        $performer = $this->getAuthUser()->getEmpNumber();
+        $this->getWfoMailer()->queueHometownDecided($request, $performer, [], [], $comment);
+        $this->getWfoMailer()->queueHometownManagers($request, $performer, self::EVENT_ENDED);
         return $request;
     }
 
     /**
-     * The employee cancels their own request: PENDING any time, APPROVED only before it starts (someone else's is
-     * not found). WFO HR cancels any PENDING or APPROVED request but their own. Exceptions an approval cancelled
+     * The employee cancels their own request: PENDING or INFO_REQUESTED any time, APPROVED only before it starts
+     * (someone else's is not found). WFO HR cancels any PENDING, INFO_REQUESTED or APPROVED request but their own. Exceptions an approval cancelled
      * are not restored
      * @throws ForbiddenException|InvalidParamException|RecordNotFoundException
      */
@@ -394,9 +522,13 @@ class HometownService
         if ($wasApproved) {
             $this->evaluateAfterWrite([$empNumber]);
         }
+        $performer = $this->getAuthUser()->getEmpNumber();
         if ($byHr) {
-            $this->getWfoMailer()->queueHometownDecided($request, $this->getAuthUser()->getEmpNumber(), [], [], $reason);
+            $this->getWfoMailer()->queueHometownDecided($request, $performer, [], [], $reason);
+        } else {
+            $this->getWfoMailer()->queueHometownCancelledByEmployee($request, $performer);
         }
+        $this->getWfoMailer()->queueHometownManagers($request, $performer, self::EVENT_CANCELLED);
         return $request;
     }
 
@@ -488,7 +620,8 @@ class HometownService
         string $homeTown,
         string $reason,
         ?array $consulted,
-        bool $byHr
+        bool $byHr,
+        ?string $managerComments = null
     ): WfoHometownRequest {
         $this->assertNoOverlap($employee->getEmpNumber(), $from, $to, null);
         $now = $this->getWfoClock()->nowUtc();
@@ -501,6 +634,7 @@ class HometownService
         $request->setHomeTown($homeTown);
         $request->setReason($reason);
         $request->setConsulted($consulted);
+        $request->setManagerComments($managerComments);
         $request->setSource($byHr ? WfoHometownRequest::SOURCE_HR : WfoHometownRequest::SOURCE_EMPLOYEE);
         $request->setStatus($byHr ? WfoHometownRequest::STATUS_APPROVED : WfoHometownRequest::STATUS_PENDING);
         if ($byHr) {
@@ -607,6 +741,58 @@ class HometownService
     }
 
     /**
+     * @throws ForbiddenException
+     */
+    private function assertHometownApplicable(): void
+    {
+        if ($this->getWfoSettingsService()->getConfig(WfoSettingsService::CONFIG_HOMETOWN_VISIBILITY)
+            === WfoSettingsService::HOMETOWN_VISIBILITY_APPROVERS_ONLY) {
+            throw new ForbiddenException(self::APPROVERS_ONLY_MESSAGE);
+        }
+    }
+
+    /**
+     * A required text of the send-back thread, trimmed
+     * @throws InvalidParamException
+     */
+    private function validateThreadText(string $text, string $key, string $message): string
+    {
+        $text = trim($text);
+        if ($text === '' || mb_strlen($text) > self::COMMENT_MAX_LENGTH) {
+            throw $this->invalidParam($key, $message);
+        }
+        return $text;
+    }
+
+    /**
+     * What the PM and/or DM said: optional; null (or blank) leaves what is stored
+     * @throws InvalidParamException
+     */
+    private function validateManagerComments(?string $comments): ?string
+    {
+        $comments = $comments === null || trim($comments) === '' ? null : trim($comments);
+        if ($comments !== null && mb_strlen($comments) > self::MANAGER_COMMENTS_MAX_LENGTH) {
+            throw $this->invalidParam('managerComments', self::MANAGER_COMMENTS_MESSAGE);
+        }
+        return $comments;
+    }
+
+    /**
+     * Appends to the thread, written by the logged-in employee (none: no author)
+     */
+    private function addNote(WfoHometownRequest $request, string $kind, string $text): void
+    {
+        $empNumber = $this->getAuthUser()->getEmpNumber();
+        $note = new WfoHometownNote();
+        $note->setKind($kind);
+        $note->setNote($text);
+        $note->setAuthor($empNumber === null ? null : $this->getReference(Employee::class, $empNumber));
+        $note->setCreatedAt($this->getWfoClock()->nowUtc());
+        $request->addNote($note);
+        $this->getWfoHometownDao()->saveNote($note);
+    }
+
+    /**
      * @throws InvalidParamException
      */
     private function validateComment(?string $comment, string $key = 'comment'): ?string
@@ -685,6 +871,7 @@ class HometownService
             'source' => $request->getSource(),
             'consulted' => $request->getConsulted(),
             'decisionComment' => $request->getDecisionComment(),
+            'managerComments' => $request->getManagerComments(),
         ];
     }
 

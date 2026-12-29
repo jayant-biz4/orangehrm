@@ -156,6 +156,38 @@ class WfoMailer
         ));
     }
 
+    /**
+     * To the employee when WFO HR sends their home-town request back with a note
+     */
+    public function queueHometownSentBack(WfoHometownRequest $request, ?int $performerEmpNumber, string $note): bool
+    {
+        return false;
+    }
+
+    /**
+     * To WFO HR when the employee answers a sent-back home-town request
+     */
+    public function queueHometownResubmitted(WfoHometownRequest $request, ?int $performerEmpNumber, string $reply): bool
+    {
+        return false;
+    }
+
+    /**
+     * To WFO HR when the employee cancels their home-town request
+     */
+    public function queueHometownCancelledByEmployee(WfoHometownRequest $request, ?int $performerEmpNumber): bool
+    {
+        return false;
+    }
+
+    /**
+     * To the employee's managers (supervisors and DM) for $event: SUBMITTED, RECORDED, APPROVED, REJECTED, ENDED or CANCELLED
+     */
+    public function queueHometownManagers(WfoHometownRequest $request, ?int $performerEmpNumber, string $event): bool
+    {
+        return false;
+    }
+
     private function getHometownDetails(WfoHometownRequest $request): array
     {
         return [

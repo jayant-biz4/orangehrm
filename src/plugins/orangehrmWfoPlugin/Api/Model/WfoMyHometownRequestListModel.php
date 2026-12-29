@@ -21,7 +21,7 @@ namespace OrangeHRM\Wfo\Api\Model;
 
 /**
  * Fork patch (WFO)
- * A page of the employee's own home-town requests (/my): as WfoHometownRequestListModel without `consulted`.
+ * A page of the employee's own home-town requests (/my): as WfoHometownRequestListModel without `consulted` and `managerComments`.
  */
 class WfoMyHometownRequestListModel extends WfoHometownRequestListModel
 {

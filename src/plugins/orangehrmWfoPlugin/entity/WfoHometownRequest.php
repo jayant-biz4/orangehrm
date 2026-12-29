@@ -20,6 +20,8 @@
 namespace OrangeHRM\Entity;
 
 use DateTimeInterface;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use OrangeHRM\Wfo\Traits\Entity\WfoAuditTrait;
 
@@ -39,10 +41,15 @@ class WfoHometownRequest
     public const STATUS_APPROVED = 'APPROVED';
     public const STATUS_REJECTED = 'REJECTED';
     public const STATUS_CANCELLED = 'CANCELLED';
+    public const STATUS_INFO_REQUESTED = 'INFO_REQUESTED';
     /**
      * Statuses that hold the days (a new request can't overlap them)
      */
-    public const ACTIVE_STATUSES = [self::STATUS_PENDING, self::STATUS_APPROVED];
+    public const ACTIVE_STATUSES = [
+        self::STATUS_PENDING,
+        self::STATUS_INFO_REQUESTED,
+        self::STATUS_APPROVED,
+    ];
 
     public const SOURCE_EMPLOYEE = 'EMPLOYEE';
     public const SOURCE_HR = 'HR';
@@ -108,6 +115,19 @@ class WfoHometownRequest
     private ?array $consulted = null;
 
     /**
+     * @ORM\Column(name="manager_comments", type="text", nullable=true)
+     */
+    private ?string $managerComments = null;
+
+    /**
+     * @var Collection<int, WfoHometownNote>
+     *
+     * @ORM\OneToMany(targetEntity="OrangeHRM\Entity\WfoHometownNote", mappedBy="request")
+     * @ORM\OrderBy({"createdAt"="ASC", "id"="ASC"})
+     */
+    private Collection $notes;
+
+    /**
      * @ORM\Column(name="decision_comment", type="text", nullable=true)
      */
     private ?string $decisionComment = null;
@@ -133,6 +153,11 @@ class WfoHometownRequest
      * @ORM\Column(name="cancelled_at", type="datetime", nullable=true)
      */
     private ?DateTimeInterface $cancelledAt = null;
+
+    public function __construct()
+    {
+        $this->notes = new ArrayCollection();
+    }
 
     public function getId(): ?int
     {
@@ -253,6 +278,32 @@ class WfoHometownRequest
     {
         $this->consulted = $consulted;
         return $this;
+    }
+
+    public function getManagerComments(): ?string
+    {
+        return $this->managerComments;
+    }
+
+    public function setManagerComments(?string $managerComments): self
+    {
+        $this->managerComments = $managerComments;
+        return $this;
+    }
+
+    public function addNote(WfoHometownNote $note): self
+    {
+        $note->setRequest($this);
+        $this->notes->add($note);
+        return $this;
+    }
+
+    /**
+     * @return WfoHometownNote[] oldest first
+     */
+    public function getNotes(): array
+    {
+        return $this->notes->toArray();
     }
 
     public function getDecisionComment(): ?string

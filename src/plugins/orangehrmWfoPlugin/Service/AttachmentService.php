@@ -66,7 +66,7 @@ class AttachmentService
     public const SIZE_MESSAGE = 'The file can be at most %d MB';
     public const COUNT_MESSAGE = 'At most 5 files can be attached';
     public const NOT_PENDING_MESSAGE = 'Attachments can only be added or removed while the exception is pending';
-    public const HOMETOWN_NOT_PENDING_MESSAGE = 'Attachments can only be added or removed while the request is pending';
+    public const HOMETOWN_NOT_PENDING_MESSAGE = 'Attachments can only be added or removed while the request is pending or needs information';
     public const HOMETOWN_FINAL_MESSAGE = 'Attachments can not be changed once the request is rejected or cancelled';
 
     private ?WfoAttachmentDao $wfoAttachmentDao = null;
@@ -276,7 +276,10 @@ class AttachmentService
     private function assertHometownEditable(WfoHometownRequest $request, bool $byHr): void
     {
         $this->getEntityManager()->refresh($request);
-        $allowed = $byHr ? WfoHometownRequest::ACTIVE_STATUSES : [WfoHometownRequest::STATUS_PENDING];
+        $allowed = $byHr ? WfoHometownRequest::ACTIVE_STATUSES : [
+            WfoHometownRequest::STATUS_PENDING,
+            WfoHometownRequest::STATUS_INFO_REQUESTED,
+        ];
         if (!in_array($request->getStatus(), $allowed, true)) {
             throw $this->invalidParam(
                 $byHr ? self::HOMETOWN_FINAL_MESSAGE : self::HOMETOWN_NOT_PENDING_MESSAGE,

@@ -65,10 +65,11 @@ class WfoHometownRequestListModel implements CollectionNormalizable
                     $request,
                     $counts[$request->getId()] ?? 0,
                     $names,
-                    $workWeek
+                    $workWeek,
+                    false
                 ))->toArray();
                 if (!$this->withConsulted()) {
-                    unset($row['consulted']);
+                    unset($row['consulted'], $row['managerComments']);
                 }
                 return $row;
             },
@@ -77,7 +78,7 @@ class WfoHometownRequestListModel implements CollectionNormalizable
     }
 
     /**
-     * Whether rows name the managers WFO HR consulted (not shown to the employee, on /my)
+     * Whether rows name the managers WFO HR consulted and what they said (not shown to the employee, on /my)
      */
     protected function withConsulted(): bool
     {

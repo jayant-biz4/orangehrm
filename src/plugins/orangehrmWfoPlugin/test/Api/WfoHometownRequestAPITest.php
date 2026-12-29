@@ -20,10 +20,13 @@
 namespace OrangeHRM\Tests\Wfo\Api;
 
 use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Core\Api\V2\Request;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
+use OrangeHRM\Core\Api\V2\Validator\Validator;
 use OrangeHRM\Framework\Http\Request as HttpRequest;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
@@ -58,7 +61,7 @@ class WfoHometownRequestAPITest extends KernelTestCase
     public static function populate(KernelTestCase $test): void
     {
         AttachmentServiceTest::populate($test);
-        TestDataService::truncateSpecificTables([WfoHometownRequest::class, WfoHistory::class]);
+        TestDataService::truncateSpecificTables([WfoHometownNote::class, WfoHometownRequest::class, WfoHistory::class]);
         $connection = $test->getEntityManager()->getConnection();
         $connection->executeStatement('DELETE FROM hs_hr_emp_reportto');
         $connection->executeStatement(
@@ -83,7 +86,7 @@ class WfoHometownRequestAPITest extends KernelTestCase
         $connection->executeStatement('UPDATE hs_hr_employee SET termination_id = NULL');
         $connection->executeStatement('DELETE FROM ohrm_emp_termination');
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.hometown_visibility'");
-        TestDataService::truncateSpecificTables([WfoHometownRequest::class, WfoHistory::class]);
+        TestDataService::truncateSpecificTables([WfoHometownNote::class, WfoHometownRequest::class, WfoHistory::class]);
         AttachmentServiceTest::cleanUp($test);
     }
 
@@ -237,6 +240,8 @@ class WfoHometownRequestAPITest extends KernelTestCase
             $row['decisionComment'], $row['decidedBy'], $row['decidedAt'], $row['createdAt'], $row['attachmentCount'],
         ]);
         $listed = $this->api(['empNumber' => 3, 'status' => 'PENDING'])->getAll()->normalize()[0];
+        // a list leaves the thread out
+        unset($row['notes']);
         $this->assertSame($row, $listed);
     }
 
@@ -283,10 +288,73 @@ class WfoHometownRequestAPITest extends KernelTestCase
         $this->assertNotFound(fn () => $this->api([], ['action' => 'CANCEL'], ['id' => 999999])->update());
     }
 
+    public function testHrResponseShowsManagerCommentsAndNotes(): void
+    {
+        $id = self::insertRequest($this, 2, '2027-02-01', '2027-02-10');
+        $sent = $this->api([], [
+            'action' => 'SEND_BACK',
+            'note' => 'Please attach the invoice',
+            'consulted' => [3],
+            'managerComments' => 'PM wants the dates cut',
+        ], ['id' => $id])->update()->normalize();
+        $this->assertSame(['INFO_REQUESTED', 'PM wants the dates cut', [3]], [
+            $sent['status'], $sent['managerComments'], array_column($sent['consulted'], 'empNumber'),
+        ]);
+        $this->assertCount(1, $sent['notes']);
+        $this->assertSame(['HR_NOTE', 'Please attach the invoice', 6, 'Fay'], [
+            $sent['notes'][0]['kind'],
+            $sent['notes'][0]['note'],
+            $sent['notes'][0]['author']['empNumber'],
+            $sent['notes'][0]['author']['firstName'],
+        ]);
+        $this->assertArrayHasKey('terminationId', $sent['notes'][0]['author']);
+
+        // single resource and filter by the new status; lists carry managerComments, not the thread
+        $one = $this->api([], [], ['id' => $id])->getOne()->normalize();
+        $this->assertSame($sent['notes'], $one['notes']);
+        $rows = $this->api(['status' => 'INFO_REQUESTED'])->getAll()->normalize();
+        $this->assertSame([$id], array_column($rows, 'id'));
+        $this->assertSame('PM wants the dates cut', $rows[0]['managerComments']);
+        $this->assertArrayNotHasKey('notes', $rows[0]);
+
+        // the note is required, within 1000 characters; managerComments within 2000
+        $rules = $this->api([], ['action' => 'SEND_BACK'], ['id' => $id])->getValidationRuleForUpdate();
+        $this->assertTrue(Validator::validate(['id' => $id, 'action' => 'SEND_BACK', 'note' => 'x'], $rules));
+        foreach ([[], ['note' => str_repeat('x', 1001)], ['note' => 'x', 'managerComments' => str_repeat('x', 2001)]] as $extra) {
+            try {
+                Validator::validate(['id' => $id, 'action' => 'SEND_BACK'] + $extra, $rules);
+                $this->fail('InvalidParamException expected');
+            } catch (InvalidParamException $e) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        // approving waits for the resubmit; rejecting does not
+        try {
+            $this->api([], ['action' => 'APPROVE'], ['id' => $id])->update();
+            $this->fail('ForbiddenException expected');
+        } catch (ForbiddenException $e) {
+            $this->addToAssertionCount(1);
+        }
+        $rejected = $this->api([], ['action' => 'REJECT', 'comment' => 'No', 'managerComments' => 'DM no'], ['id' => $id])
+            ->update()->normalize();
+        $this->assertSame(['REJECTED', 'DM no'], [$rejected['status'], $rejected['managerComments']]);
+
+        $recorded = $this->api([], [
+            'empNumber' => 3,
+            'fromDate' => '2027-01-18',
+            'toDate' => '2027-01-22',
+            'homeTown' => 'Nagpur',
+            'reason' => 'Email',
+            'managerComments' => 'DM okayed',
+        ])->create()->normalize();
+        $this->assertSame('DM okayed', $recorded['managerComments']);
+    }
+
     public function testHrCanNotActOnTheirOwnRequest(): void
     {
         $own = self::insertRequest($this, 6, '2027-01-18', '2027-01-22');
-        foreach ([['action' => 'APPROVE'], ['action' => 'REJECT', 'comment' => 'No'], ['action' => 'CANCEL']] as $body) {
+        foreach ([['action' => 'APPROVE'], ['action' => 'REJECT', 'comment' => 'No'], ['action' => 'SEND_BACK', 'note' => 'More'], ['action' => 'CANCEL']] as $body) {
             try {
                 $this->api([], $body, ['id' => $own])->update();
                 $this->fail('ForbiddenException expected');

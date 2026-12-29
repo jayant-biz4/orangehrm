@@ -46,7 +46,8 @@ use OrangeHRM\Wfo\Service\HometownService;
  * (WfoHometownScopeTrait; others are not found).
  * Bodies: POST {empNumber, fromDate, toDate, homeTown, reason, consulted?} records an approved period;
  * PUT {action: APPROVE, fromDate?, toDate?, comment?, consulted?} | {action: REJECT, comment} |
- * {action: END, toDate, comment?} | {action: CANCEL, reason?}. A request whose status doesn't allow the action: 403.
+ * {action: SEND_BACK, note, consulted?} | {action: END, toDate, comment?} | {action: CANCEL, reason?}; APPROVE, REJECT,
+ * SEND_BACK and POST also take managerComments? (what the PM and/or DM said). A request whose status doesn't allow the action: 403.
  */
 class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
 {
@@ -63,15 +64,25 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_CONSULTED = 'consulted';
     public const PARAMETER_ACTION = 'action';
     public const PARAMETER_COMMENT = 'comment';
+    public const PARAMETER_NOTE = 'note';
+    public const PARAMETER_MANAGER_COMMENTS = 'managerComments';
 
     public const ACTION_APPROVE = 'APPROVE';
     public const ACTION_REJECT = 'REJECT';
     public const ACTION_END = 'END';
     public const ACTION_CANCEL = 'CANCEL';
-    public const ACTIONS = [self::ACTION_APPROVE, self::ACTION_REJECT, self::ACTION_END, self::ACTION_CANCEL];
+    public const ACTION_SEND_BACK = 'SEND_BACK';
+    public const ACTIONS = [
+        self::ACTION_APPROVE,
+        self::ACTION_REJECT,
+        self::ACTION_SEND_BACK,
+        self::ACTION_END,
+        self::ACTION_CANCEL,
+    ];
 
     public const STATUSES = [
         WfoHometownRequest::STATUS_PENDING,
+        WfoHometownRequest::STATUS_INFO_REQUESTED,
         WfoHometownRequest::STATUS_APPROVED,
         WfoHometownRequest::STATUS_REJECTED,
         WfoHometownRequest::STATUS_CANCELLED,
@@ -89,7 +100,7 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
      *         name="status",
      *         in="query",
      *         required=false,
-     *         @OA\Schema(type="string", enum={"PENDING", "APPROVED", "REJECTED", "CANCELLED"})
+     *         @OA\Schema(type="string", enum={"PENDING", "INFO_REQUESTED", "APPROVED", "REJECTED", "CANCELLED"})
      *     ),
      *     @OA\Parameter(name="fromDate", in="query", required=false, @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="toDate", in="query", required=false, @OA\Schema(type="string", format="date")),
@@ -197,7 +208,8 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
      *             @OA\Property(property="toDate", type="string", format="date"),
      *             @OA\Property(property="homeTown", type="string", maxLength=100),
      *             @OA\Property(property="reason", type="string", maxLength=5000),
-     *             @OA\Property(property="consulted", type="array", nullable=true, @OA\Items(type="integer"))
+     *             @OA\Property(property="consulted", type="array", nullable=true, @OA\Items(type="integer")),
+     *             @OA\Property(property="managerComments", type="string", maxLength=2000, nullable=true)
      *         )
      *     ),
      *     @OA\Response(
@@ -225,7 +237,8 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
                 'homeTown' => $params->getString($body, self::PARAMETER_HOME_TOWN),
                 'reason' => $params->getString($body, self::PARAMETER_REASON),
             ],
-            $this->getConsulted()
+            $this->getConsulted(),
+            $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS)
         );
         return new EndpointResourceResult(WfoHometownRequestModel::class, $request);
     }
@@ -252,6 +265,7 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
                 )
             ),
             $this->getConsultedRule(),
+            $this->getManagerCommentsRule(),
         );
     }
 
@@ -259,15 +273,17 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
      * @OA\Put(
      *     path="/api/v2/wfo/hometown-requests/{id}",
      *     tags={"WFO/Home Town"},
-     *     summary="Approve, reject, end early or cancel a home-town request",
-     *     description="APPROVE a pending one {fromDate?, toDate?} (inside the requested range), {comment?, consulted?}; REJECT a pending one {comment} (required); END an approved one {toDate} (from the day before the start, which cancels it, to before the current end), {comment?}; CANCEL a pending or approved one {reason?}. A status that doesn't allow the action, or your own record: 403.",
+     *     summary="Approve, reject, send back, end early or cancel a home-town request",
+     *     description="APPROVE a pending one {fromDate?, toDate?} (inside the requested range), {comment?, consulted?}; REJECT a pending or sent-back one {comment} (required); SEND_BACK a pending one {note} (required, max 1000), {consulted?}, after which the applicant must resubmit (APPROVE is refused until then); APPROVE, REJECT and SEND_BACK also take {managerComments?} (max 2000); END an approved one {toDate} (from the day before the start, which cancels it, to before the current end), {comment?}; CANCEL a pending, sent-back or approved one {reason?}. A status that doesn't allow the action, or your own record: 403.",
      *     operationId="update-wfo-hometown-request",
      *     @OA\PathParameter(name="id", @OA\Schema(type="integer")),
      *     @OA\RequestBody(
      *         @OA\JsonContent(
      *             type="object",
      *             required={"action"},
-     *             @OA\Property(property="action", type="string", enum={"APPROVE", "REJECT", "END", "CANCEL"}),
+     *             @OA\Property(property="action", type="string", enum={"APPROVE", "REJECT", "SEND_BACK", "END", "CANCEL"}),
+     *             @OA\Property(property="note", type="string", maxLength=1000, description="The send-back note (SEND_BACK)"),
+     *             @OA\Property(property="managerComments", type="string", maxLength=2000, nullable=true),
      *             @OA\Property(property="fromDate", type="string", format="date", nullable=true),
      *             @OA\Property(property="toDate", type="string", format="date", nullable=true),
      *             @OA\Property(property="comment", type="string", maxLength=1000, nullable=true),
@@ -299,6 +315,13 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
         $action = $params->getString($body, self::PARAMETER_ACTION);
         if ($action === self::ACTION_END) {
             $request = $service->endEarly($id, $params->getString($body, self::PARAMETER_TO_DATE), $comment);
+        } elseif ($action === self::ACTION_SEND_BACK) {
+            $request = $service->sendBack(
+                $id,
+                $params->getString($body, self::PARAMETER_NOTE),
+                $this->getConsulted(),
+                $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS)
+            );
         } elseif ($action === self::ACTION_CANCEL) {
             $request = $service->cancel($id, $params->getStringOrNull($body, self::PARAMETER_REASON), true);
         } else {
@@ -310,7 +333,8 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
                 $comment,
                 $params->getStringOrNull($body, self::PARAMETER_FROM_DATE),
                 $params->getStringOrNull($body, self::PARAMETER_TO_DATE),
-                $this->getConsulted()
+                $this->getConsulted(),
+                $params->getStringOrNull($body, self::PARAMETER_MANAGER_COMMENTS)
             );
         }
         return new EndpointResourceResult(WfoHometownRequestModel::class, $request);
@@ -319,8 +343,13 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
     public function getValidationRuleForUpdate(): ParamRuleCollection
     {
         $decorator = $this->getValidationDecorator();
-        $end = $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_ACTION)
-            === self::ACTION_END;
+        $action = $this->getRequestParams()->getStringOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_ACTION);
+        $end = $action === self::ACTION_END;
+        $note = new ParamRule(
+            self::PARAMETER_NOTE,
+            new Rule(Rules::STRING_TYPE),
+            new Rule(Rules::LENGTH, [null, HometownService::COMMENT_MAX_LENGTH])
+        );
         $toDate = new ParamRule(self::PARAMETER_TO_DATE, new Rule(Rules::API_DATE));
         return new ParamRuleCollection(
             $this->getIdRule(),
@@ -335,7 +364,12 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
             $end ? $decorator->requiredParamRule($toDate) : $decorator->notRequiredParamRule($toDate, true),
             $this->getTextRule(self::PARAMETER_COMMENT),
             $this->getTextRule(self::PARAMETER_REASON),
+            // the note is required to send back
+            $action === self::ACTION_SEND_BACK
+                ? $decorator->requiredParamRule($note)
+                : $decorator->notRequiredParamRule($note, true),
             $this->getConsultedRule(),
+            $this->getManagerCommentsRule(),
         );
     }
 
@@ -368,6 +402,18 @@ class WfoHometownRequestAPI extends Endpoint implements CrudEndpoint
     {
         return $this->getValidationDecorator()->notRequiredParamRule(
             new ParamRule(self::PARAMETER_CONSULTED, new Rule(Rules::INT_ARRAY)),
+            true
+        );
+    }
+
+    private function getManagerCommentsRule(): ParamRule
+    {
+        return $this->getValidationDecorator()->notRequiredParamRule(
+            new ParamRule(
+                self::PARAMETER_MANAGER_COMMENTS,
+                new Rule(Rules::STRING_TYPE),
+                new Rule(Rules::LENGTH, [null, HometownService::MANAGER_COMMENTS_MAX_LENGTH])
+            ),
             true
         );
     }

@@ -24,12 +24,12 @@ use OrangeHRM\Entity\WfoHometownRequest;
 
 /**
  * Fork patch (WFO)
- * The employee's own home-town request (/my): as WfoHometownRequestModel without `consulted`, the managers WFO HR
- * consulted being HR's working notes.
+ * The employee's own home-town request (/my): as WfoHometownRequestModel without `consulted` and `managerComments`,
+ * being HR's working notes.
  * @OA\Schema(
  *     schema="Wfo-MyHometownRequestModel",
  *     type="object",
- *     description="Wfo-HometownRequestModel without the consulted property"
+ *     description="Wfo-HometownRequestModel without the consulted and managerComments properties"
  * )
  */
 class WfoMyHometownRequestModel extends WfoHometownRequestModel
@@ -43,7 +43,7 @@ class WfoMyHometownRequestModel extends WfoHometownRequestModel
     public function toArray(): array
     {
         $row = parent::toArray();
-        unset($row['consulted']);
+        unset($row['consulted'], $row['managerComments']);
         return $row;
     }
 }

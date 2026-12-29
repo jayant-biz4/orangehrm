@@ -23,6 +23,7 @@ use DateTime;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Entity\Employee;
 use OrangeHRM\Entity\User;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
@@ -49,7 +50,7 @@ class WfoHometownDaoTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        TestDataService::truncateSpecificTables([WfoHometownRequest::class, User::class, Employee::class]);
+        TestDataService::truncateSpecificTables([WfoHometownNote::class, WfoHometownRequest::class, User::class, Employee::class]);
         parent::tearDown();
     }
 
@@ -122,6 +123,15 @@ class WfoHometownDaoTest extends KernelTestCase
         $this->assertSame([3, 1, 2, 4], $this->ids($this->dao->getRequests($filter)));
         $filter->setPendingFirst(true);
         $this->assertSame([1, 3, 2, 4], $this->ids($this->dao->getRequests($filter)));
+    }
+
+    public function testNotesAreOrderedByTimeThenId(): void
+    {
+        $notes = $this->dao->find(1)->getNotes();
+        $this->assertSame([2, 3, 1], array_map(static fn (WfoHometownNote $note) => $note->getId(), $notes));
+        $this->assertSame(WfoHometownNote::KIND_HR_NOTE, $notes[0]->getKind());
+        $this->assertSame(3, $notes[0]->getAuthor()->getEmpNumber());
+        $this->assertSame([], $this->dao->find(2)->getNotes());
     }
 
     public function testSaveAndFindRoundTripsConsulted(): void

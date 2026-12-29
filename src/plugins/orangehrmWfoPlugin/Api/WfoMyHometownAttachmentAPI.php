@@ -27,7 +27,7 @@ use OrangeHRM\Entity\WfoHometownRequest;
  * The owner's variant of WfoHometownAttachmentAPI (data group apiv2_wfo_my_hometown_request_attachments, ESS), at
  * /api/v2/wfo/my/hometown-requests/{requestId}/attachments: the request is looked up by (id, the logged-in
  * employee), so someone else's is not found; users with no employee get 403. Added and removed only while the
- * request is pending.
+ * request is pending or needs information.
  *
  * @OA\Get(
  *     path="/api/v2/wfo/my/hometown-requests/{requestId}/attachments",

@@ -548,6 +548,16 @@ Entities :
           - {field: "source"}
           - {field: "decisionComment"}
 
+  WfoHometownNote:
+    AccessStrategy:
+      Basic:
+        match_by:
+          - {match: employee, join: request}
+        parameters:
+          - {field: "kind"}
+          - {field: "note"}
+          - {field: "createdAt", class: 'FormatWithDateTime'}
+
   WfoAttachment:
     AccessStrategy:
       Basic:

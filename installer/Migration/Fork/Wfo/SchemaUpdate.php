@@ -75,6 +75,7 @@ class SchemaUpdate
     public const ASSIGNMENT_RULE_TABLE = 'ohrm_wfo_assignment_rule';
     public const EXCEPTION_TABLE = 'ohrm_wfo_exception';
     public const HOMETOWN_TABLE = 'ohrm_wfo_hometown_request';
+    public const HOMETOWN_NOTE_TABLE = 'ohrm_wfo_hometown_note';
     public const ATTACHMENT_TABLE = 'ohrm_wfo_attachment';
     public const ATTACHMENT_ACCESS_TABLE = 'ohrm_wfo_attachment_access';
     public const REMINDER_TABLE = 'ohrm_wfo_reminder';
@@ -795,6 +796,41 @@ class SchemaUpdate
             ],
             $this->auditForeignKeys('wfo_hometown')
         ));
+
+        // what the PM and/or DM said (HR's working notes, hidden from the employee)
+        if (!$this->schemaHelper->columnExists(self::HOMETOWN_TABLE, 'manager_comments')) {
+            $this->schemaHelper->addColumn(
+                self::HOMETOWN_TABLE,
+                'manager_comments',
+                Types::TEXT,
+                ['Notnull' => false, 'Default' => null]
+            );
+        }
+
+        // the send-back thread: HR notes and the applicant's replies
+        if (!$this->schemaHelper->tableExists([self::HOMETOWN_NOTE_TABLE])) {
+            $table = $this->newTable(self::HOMETOWN_NOTE_TABLE)
+                ->addColumn('request_id', Types::INTEGER)
+                ->addColumn('author_emp_number', Types::INTEGER, ['Notnull' => false, 'Default' => null])
+                // HR_NOTE or REPLY
+                ->addColumn('kind', Types::STRING, ['Length' => 16])
+                ->addColumn('note', Types::TEXT)
+                // UTC
+                ->addColumn('created_at', Types::DATETIME_MUTABLE)
+                ->setPrimaryKey(['id']);
+            $table->addIndex(['request_id', 'created_at'], 'wfo_hometown_note_request_created');
+            $table->create();
+        }
+        $this->addForeignKeys(self::HOMETOWN_NOTE_TABLE, [
+            $this->foreignKey('wfo_hometown_note_request_id', 'request_id', self::HOMETOWN_TABLE, 'id', 'CASCADE'),
+            $this->foreignKey(
+                'wfo_hometown_note_author',
+                'author_emp_number',
+                'hs_hr_employee',
+                'emp_number',
+                'SET NULL'
+            ),
+        ]);
     }
 
     /**

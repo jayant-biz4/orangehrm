@@ -28,6 +28,7 @@ use OrangeHRM\Entity\User;
 use OrangeHRM\Entity\WfoDayResult;
 use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Entity\WfoRoleRule;
 use OrangeHRM\Tests\Util\KernelTestCase;
@@ -56,7 +57,7 @@ class HometownServiceTest extends KernelTestCase
     {
         $connection = $this->getEntityManager()->getConnection();
         EvaluationServiceTest::populate($connection);
-        TestDataService::truncateSpecificTables([WfoHometownRequest::class, WfoException::class, WfoHistory::class]);
+        TestDataService::truncateSpecificTables([WfoHometownNote::class, WfoHometownRequest::class, WfoException::class, WfoHistory::class]);
         $this->actAs(self::EMPLOYEE);
         (new EvaluationService())->evaluate([self::EMPLOYEE]);
     }
@@ -73,6 +74,7 @@ class HometownServiceTest extends KernelTestCase
         $connection->executeStatement('DELETE FROM ohrm_wfo_policy WHERE id = 2');
         WfoExceptionMailTest::unconfigureMail($connection);
         TestDataService::truncateSpecificTables([
+            WfoHometownNote::class,
             WfoHometownRequest::class,
             WfoException::class,
             WfoHistory::class,
@@ -521,6 +523,230 @@ class HometownServiceTest extends KernelTestCase
         $this->assertCount(1, $mails);
         $this->assertStringNotContainsString('Old approval note', $mails[0]['body']);
         $this->assertStringContainsString('Wrong dates', $mails[0]['body']);
+    }
+
+    private function sendBack(int $id, string $note = 'Please attach the invoice', ?array $consulted = null, ?string $comments = null): WfoHometownRequest
+    {
+        return (new HometownService())->sendBack($id, $note, $consulted, $comments);
+    }
+
+    private function resubmit(int $id, string $from, string $to, string $reply = 'Dates changed', string $homeTown = 'Pune'): WfoHometownRequest
+    {
+        return (new HometownService())->resubmit($id, $this->data($from, $to, $homeTown, 'New reason'), $reply);
+    }
+
+    /**
+     * Applied by the employee, then sent back by HR; the acting user is HR on return
+     */
+    private function sentBack(string $from = '2027-01-18', string $to = '2027-01-22'): int
+    {
+        $id = $this->apply($from, $to)->getId();
+        $this->actAs(self::HR);
+        $this->sendBack($id);
+        return $id;
+    }
+
+    private function assertNotFound(callable $fn): void
+    {
+        try {
+            $fn();
+            $this->fail('RecordNotFoundException expected');
+        } catch (RecordNotFoundException $e) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function testSendBackRequiresNoteAndPending(): void
+    {
+        $id = $this->apply('2027-01-18', '2027-01-22')->getId();
+        $this->actAs(self::HR);
+        $this->assertInvalid(fn () => $this->sendBack($id, '   '), 'note', HometownService::NOTE_MESSAGE);
+        $this->assertInvalid(fn () => $this->sendBack($id, str_repeat('x', 1001)), 'note');
+        $this->assertSame(WfoHometownRequest::STATUS_PENDING, $this->stored($id)->getStatus());
+
+        $this->assertSame(WfoHometownRequest::STATUS_INFO_REQUESTED, $this->sendBack($id)->getStatus());
+        // not again: it is no longer pending
+        $this->assertForbidden(fn () => $this->sendBack($id));
+        $approved = $this->record('2027-02-01', '2027-02-05')->getId();
+        $this->assertForbidden(fn () => $this->sendBack($approved));
+    }
+
+    public function testSendBackWritesNoteAndManagerComments(): void
+    {
+        $id = $this->apply('2027-01-18', '2027-01-22')->getId();
+        $this->actAs(self::HR);
+        $this->assertInvalid(
+            fn () => $this->sendBack($id, 'Note', null, str_repeat('x', 2001)),
+            'managerComments',
+            HometownService::MANAGER_COMMENTS_MESSAGE
+        );
+        $this->sendBack($id, '  Please attach the invoice ', [2], ' PM agrees ');
+
+        $stored = $this->stored($id);
+        $this->assertSame(WfoHometownRequest::STATUS_INFO_REQUESTED, $stored->getStatus());
+        $this->assertSame('PM agrees', $stored->getManagerComments());
+        $this->assertSame([2], $stored->getConsulted());
+        $notes = $stored->getNotes();
+        $this->assertCount(1, $notes);
+        $this->assertSame(WfoHometownNote::KIND_HR_NOTE, $notes[0]->getKind());
+        $this->assertSame('Please attach the invoice', $notes[0]->getNote());
+        $this->assertSame(self::HR, $notes[0]->getAuthor()->getEmpNumber());
+        // create + send back
+        $this->assertSame(2, $this->historyCount(HometownService::HISTORY_ENTITY, $id));
+        $history = $this->getEntityManager()->getConnection()->fetchOne(
+            "SELECT new_value FROM ohrm_wfo_history WHERE entity = 'hometown' AND entity_id = ? ORDER BY id DESC LIMIT 1",
+            [$id]
+        );
+        $this->assertStringContainsString('PM agrees', (string)$history);
+    }
+
+    public function testResubmitUpdatesFieldsAndReturnsToPending(): void
+    {
+        $id = $this->sentBack();
+        $this->actAs(self::EMPLOYEE);
+        $request = $this->resubmit($id, '2027-01-25', '2027-01-29', ' Dates changed ');
+
+        $this->assertSame(WfoHometownRequest::STATUS_PENDING, $request->getStatus());
+        $stored = $this->stored($id);
+        $this->assertSame(
+            ['2027-01-25', '2027-01-29', '2027-01-25', '2027-01-29', 'Pune', 'New reason'],
+            [
+                $stored->getRequestedFrom()->format('Y-m-d'),
+                $stored->getRequestedTo()->format('Y-m-d'),
+                $stored->getFromDate()->format('Y-m-d'),
+                $stored->getToDate()->format('Y-m-d'),
+                $stored->getHomeTown(),
+                $stored->getReason(),
+            ]
+        );
+        $notes = $stored->getNotes();
+        $this->assertSame(
+            [WfoHometownNote::KIND_HR_NOTE, WfoHometownNote::KIND_REPLY],
+            array_map(fn (WfoHometownNote $note) => $note->getKind(), $notes)
+        );
+        $this->assertSame(['Please attach the invoice', 'Dates changed'], array_map(fn (WfoHometownNote $note) => $note->getNote(), $notes));
+        $this->assertSame(self::EMPLOYEE, $notes[1]->getAuthor()->getEmpNumber());
+        $this->assertSame(3, $this->historyCount(HometownService::HISTORY_ENTITY, $id));
+
+        // a second round
+        $this->actAs(self::HR);
+        $this->sendBack($id, 'And the ticket');
+        $this->assertCount(3, $this->stored($id)->getNotes());
+    }
+
+    public function testResubmitRechecksOverlapExcludingItself(): void
+    {
+        $id = $this->sentBack();
+        $this->actAs(self::EMPLOYEE);
+        $this->apply('2027-01-25', '2027-01-29');
+        $this->assertInvalid(
+            fn () => $this->resubmit($id, '2027-01-27', '2027-01-30'),
+            'fromDate',
+            HometownService::OVERLAP_MESSAGE
+        );
+        // the other rules run again: before go-live, back-dating, end before start, blank home town
+        $this->assertInvalid(fn () => $this->resubmit($id, '2027-01-04', '2027-01-08'), 'fromDate');
+        $this->assertInvalid(fn () => $this->resubmit($id, '2027-01-22', '2027-01-18'), 'toDate');
+        $this->assertInvalid(fn () => $this->resubmit($id, '2027-01-18', '2027-01-22', 'Reply', ' '), 'homeTown');
+        $this->assertSame(WfoHometownRequest::STATUS_INFO_REQUESTED, $this->stored($id)->getStatus());
+
+        // overlapping its own old range is fine
+        $this->assertSame(
+            WfoHometownRequest::STATUS_PENDING,
+            $this->resubmit($id, '2027-01-20', '2027-01-24')->getStatus()
+        );
+    }
+
+    public function testResubmitRequiresReply(): void
+    {
+        $id = $this->sentBack();
+        $this->actAs(self::EMPLOYEE);
+        $this->assertInvalid(fn () => $this->resubmit($id, '2027-01-18', '2027-01-22', '  '), 'reply', HometownService::REPLY_MESSAGE);
+        $this->assertInvalid(fn () => $this->resubmit($id, '2027-01-18', '2027-01-22', str_repeat('x', 1001)), 'reply');
+        $this->assertSame(WfoHometownRequest::STATUS_INFO_REQUESTED, $this->stored($id)->getStatus());
+
+        // refused while the setting is approvers_only
+        $this->setConfig('wfo.hometown_visibility', 'approvers_only');
+        $this->assertForbidden(fn () => $this->resubmit($id, '2027-01-18', '2027-01-22'));
+    }
+
+    public function testTransitionsGuarded(): void
+    {
+        $id = $this->sentBack();
+        // approving waits for the resubmit
+        $this->assertForbidden(fn () => $this->approve($id));
+
+        // resubmit only a sent-back one
+        $this->actAs(self::EMPLOYEE);
+        $pending = $this->apply('2027-02-01', '2027-02-05')->getId();
+        $this->assertForbidden(fn () => $this->resubmit($pending, '2027-02-01', '2027-02-05'));
+
+        // someone else's request is not found
+        $this->actAs(4);
+        $this->assertNotFound(fn () => $this->resubmit($id, '2027-01-18', '2027-01-22'));
+
+        // HR never sends back their own
+        $this->actAs(self::HR);
+        $own = $this->apply('2027-03-01', '2027-03-05', self::HR)->getId();
+        $this->assertForbidden(fn () => $this->sendBack($own));
+    }
+
+    public function testHrCanRejectOrCancelInfoRequested(): void
+    {
+        $id = $this->sentBack();
+        $rejected = (new HometownService())->decide(
+            $id,
+            WfoHometownRequest::STATUS_REJECTED,
+            'Not possible',
+            null,
+            null,
+            null,
+            ' DM said no '
+        );
+        $this->assertSame(WfoHometownRequest::STATUS_REJECTED, $rejected->getStatus());
+        $this->assertSame('DM said no', $this->stored($id)->getManagerComments());
+
+        $this->actAs(self::EMPLOYEE);
+        $other = $this->apply('2027-02-01', '2027-02-05')->getId();
+        $this->actAs(self::HR);
+        $this->sendBack($other);
+        (new HometownService())->cancel($other, 'Withdrawn', true);
+        $this->assertSame(WfoHometownRequest::STATUS_CANCELLED, $this->stored($other)->getStatus());
+    }
+
+    public function testRecordAndApproveStoreManagerComments(): void
+    {
+        $this->actAs(self::HR);
+        $recorded = (new HometownService())->record(
+            self::EMPLOYEE,
+            $this->data('2027-01-18', '2027-01-22'),
+            null,
+            'PM okayed by phone'
+        );
+        $this->assertSame('PM okayed by phone', $this->stored($recorded->getId())->getManagerComments());
+
+        $this->actAs(self::EMPLOYEE);
+        $id = $this->apply('2027-02-01', '2027-02-05')->getId();
+        $this->actAs(self::HR);
+        (new HometownService())->decide($id, WfoHometownRequest::STATUS_APPROVED, null, null, null, null, 'DM okayed');
+        $this->assertSame('DM okayed', $this->stored($id)->getManagerComments());
+    }
+
+    public function testEmployeeCanCancelInfoRequested(): void
+    {
+        $id = $this->sentBack();
+        $this->actAs(self::EMPLOYEE);
+        (new HometownService())->cancel($id, 'Plans changed', false);
+        $this->assertSame(WfoHometownRequest::STATUS_CANCELLED, $this->stored($id)->getStatus());
+    }
+
+    public function testInfoRequestedBlocksOverlap(): void
+    {
+        $this->sentBack();
+        $this->actAs(self::EMPLOYEE);
+        $this->assertInvalid(fn () => $this->apply('2027-01-20', '2027-01-25'), 'fromDate', HometownService::OVERLAP_MESSAGE);
+        $this->actAs(self::HR);
+        $this->assertInvalid(fn () => $this->record('2027-01-20', '2027-01-25'), 'fromDate', HometownService::OVERLAP_MESSAGE);
     }
 
     public function testEmployeeCancelApprovedOnlyBeforeStart(): void

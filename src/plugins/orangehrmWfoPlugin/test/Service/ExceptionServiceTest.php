@@ -26,6 +26,7 @@ use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Api\V2\Exception\RecordNotFoundException;
 use OrangeHRM\Entity\WfoException;
 use OrangeHRM\Entity\WfoHistory;
+use OrangeHRM\Entity\WfoHometownNote;
 use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Tests\Util\KernelTestCase;
 use OrangeHRM\Tests\Util\TestDataService;
@@ -54,7 +55,7 @@ class ExceptionServiceTest extends KernelTestCase
     {
         $connection = $this->getEntityManager()->getConnection();
         EvaluationServiceTest::populate($connection);
-        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class, WfoHometownRequest::class]);
+        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class, WfoHometownNote::class, WfoHometownRequest::class]);
         CorrectionServiceTest::actAs($this, self::EMPLOYEE, self::NOW_UTC);
         (new EvaluationService())->evaluate([self::EMPLOYEE]);
     }
@@ -65,7 +66,7 @@ class ExceptionServiceTest extends KernelTestCase
         EvaluationServiceTest::cleanUp($connection);
         $connection->executeStatement("DELETE FROM ohrm_wfo_setting WHERE name = 'allow_makeup_before'");
         $connection->executeStatement("DELETE FROM hs_hr_config WHERE name = 'wfo.exception_backdate_days'");
-        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class, WfoHometownRequest::class]);
+        TestDataService::truncateSpecificTables([WfoException::class, WfoHistory::class, WfoHometownNote::class, WfoHometownRequest::class]);
         $connection->executeStatement('DELETE FROM ohrm_user WHERE id = 60');
         if ($this->createdRoleId !== null) {
             $connection->delete('ohrm_user_role', ['id' => $this->createdRoleId]);

@@ -195,6 +195,32 @@ class SchemaUpdateTest extends KernelTestCase
         $this->assertSame('SET NULL', $uploadFk->getOption('onDelete'));
     }
 
+    public function testHometownManagerCommentsColumnAndNoteTableAdded(): void
+    {
+        $this->apply();
+        $c = $this->connection();
+        $c->executeStatement('ALTER TABLE ohrm_wfo_hometown_request DROP COLUMN manager_comments');
+        $c->executeStatement('DROP TABLE ohrm_wfo_hometown_note');
+        $this->apply();
+        $this->apply();
+
+        $schemaManager = $c->createSchemaManager();
+        $columns = $schemaManager->listTableColumns('ohrm_wfo_hometown_request');
+        $this->assertArrayHasKey('manager_comments', $columns);
+        $this->assertFalse($columns['manager_comments']->getNotnull());
+        $noteColumns = $schemaManager->listTableColumns('ohrm_wfo_hometown_note');
+        foreach (['request_id', 'author_emp_number', 'kind', 'note', 'created_at'] as $name) {
+            $this->assertArrayHasKey($name, $noteColumns);
+        }
+        $this->assertFalse($noteColumns['author_emp_number']->getNotnull());
+        $foreignKeys = [];
+        foreach ($schemaManager->listTableForeignKeys('ohrm_wfo_hometown_note') as $foreignKey) {
+            $foreignKeys[$foreignKey->getForeignTableName()] = $foreignKey->getOption('onDelete');
+        }
+        ksort($foreignKeys);
+        $this->assertSame(['hs_hr_employee' => 'SET NULL', 'ohrm_wfo_hometown_request' => 'CASCADE'], $foreignKeys);
+    }
+
     public function testRuleEmpNumbersColumnAdded(): void
     {
         $this->apply();

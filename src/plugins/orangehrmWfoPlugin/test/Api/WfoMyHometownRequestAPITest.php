@@ -139,6 +139,64 @@ class WfoMyHometownRequestAPITest extends KernelTestCase
     }
 
     /**
+     * Ruling: the thread is shown to the employee, HR's PM/DM comments are not; they can answer a sent-back request
+     */
+    public function testMyResponseHidesManagerCommentsShowsNotes(): void
+    {
+        $id = WfoHometownRequestAPITest::insertRequest($this, 3, '2027-01-18', '2027-01-22', 'INFO_REQUESTED');
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->update('ohrm_wfo_hometown_request', ['manager_comments' => 'PM says no'], ['id' => $id]);
+        $connection->insert('ohrm_wfo_hometown_note', [
+            'request_id' => $id,
+            'author_emp_number' => 6,
+            'kind' => 'HR_NOTE',
+            'note' => 'Attach the invoice',
+            'created_at' => '2027-01-11 10:00:00',
+        ]);
+
+        $one = $this->api([], [], ['id' => $id])->getOne()->normalize();
+        $this->assertArrayNotHasKey('managerComments', $one);
+        $this->assertSame('INFO_REQUESTED', $one['status']);
+        $this->assertSame(['HR_NOTE', 'Attach the invoice', 6, '2027-01-11T10:00:00Z'], [
+            $one['notes'][0]['kind'],
+            $one['notes'][0]['note'],
+            $one['notes'][0]['author']['empNumber'],
+            $one['notes'][0]['createdAt'],
+        ]);
+        $rows = $this->api(['status' => 'INFO_REQUESTED'])->getAll()->normalize();
+        $this->assertCount(1, $rows);
+        $this->assertArrayNotHasKey('managerComments', $rows[0]);
+
+        // the apply rules and a reply are required to resubmit
+        $body = [
+            'action' => 'RESUBMIT',
+            'fromDate' => '2027-01-25',
+            'toDate' => '2027-01-29',
+            'homeTown' => 'Pune',
+            'reason' => 'New reason',
+            'reply' => 'Dates changed',
+        ];
+        $rules = $this->api([], $body, ['id' => $id])->getValidationRuleForUpdate();
+        $this->assertTrue(Validator::validate(['id' => $id] + $body, $rules));
+        unset($body['reply']);
+        $this->assertThrows(
+            InvalidParamException::class,
+            fn () => Validator::validate(['id' => $id] + $body, $rules)
+        );
+
+        $body['reply'] = 'Dates changed';
+        $resubmitted = $this->api([], $body, ['id' => $id])->update()->normalize();
+        $this->assertSame(['PENDING', '2027-01-25', 'Pune'], [
+            $resubmitted['status'], $resubmitted['fromDate'], $resubmitted['homeTown'],
+        ]);
+        $this->assertSame(['HR_NOTE', 'REPLY'], array_column($resubmitted['notes'], 'kind'));
+        $this->assertSame(3, $resubmitted['notes'][1]['author']['empNumber']);
+        $this->assertArrayNotHasKey('managerComments', $resubmitted);
+        // not sent back any more
+        $this->assertThrows(ForbiddenException::class, fn () => $this->api([], $body, ['id' => $id])->update());
+    }
+
+    /**
      * Ruling: the managers HR consulted are not shown to the employee
      */
     public function testConsultedIsNotShownToTheEmployee(): void
@@ -153,6 +211,8 @@ class WfoMyHometownRequestAPITest extends KernelTestCase
         $rows = $this->api()->getAll()->normalize();
         $this->assertCount(1, $rows);
         $this->assertArrayNotHasKey('consulted', $rows[0]);
+        // a list leaves the thread out
+        unset($one['notes']);
         $this->assertSame($one, $rows[0]);
     }
 }
