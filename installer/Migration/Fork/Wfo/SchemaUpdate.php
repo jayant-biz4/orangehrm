@@ -133,6 +133,30 @@ class SchemaUpdate
                 '/orangehrmWfoPlugin/Mail/templates/en_US/hometownDecidedBody.html.twig',
             ],
         ],
+        'wfo.hometown.sent_back' => [
+            'employee' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownSentBackSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownSentBackBody.html.twig',
+            ],
+        ],
+        'wfo.hometown.resubmitted' => [
+            'hr' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownResubmittedSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownResubmittedBody.html.twig',
+            ],
+        ],
+        'wfo.hometown.employee_cancelled' => [
+            'hr' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownEmployeeCancelledSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownEmployeeCancelledBody.html.twig',
+            ],
+        ],
+        'wfo.hometown.manager' => [
+            'managers' => [
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownManagerSubject.txt.twig',
+                '/orangehrmWfoPlugin/Mail/templates/en_US/hometownManagerBody.html.twig',
+            ],
+        ],
         'wfo.makeup.reminder' => [
             'employee' => [
                 '/orangehrmWfoPlugin/Mail/templates/en_US/makeupReminderSubject.txt.twig',

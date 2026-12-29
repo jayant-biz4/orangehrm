@@ -135,16 +135,15 @@ class WfoRoleRuleDao extends BaseDao
      * hasActiveUserWithRole: user not deleted, employee not terminated, no client-credentials user, and a USER,
      * JOB_TITLE or SUBUNIT (with descendants) rule. Each employee once, however many users or rules match
      *
+     * @param bool $requireWorkEmail false to list the role holders whether or not they have a work email
      * @return Employee[]
      */
-    public function getEmployeesWithRole(string $role): array
+    public function getEmployeesWithRole(string $role, bool $requireWorkEmail = true): array
     {
         $q = $this->createQueryBuilder(Employee::class, 'employee')
             ->leftJoin('employee.jobTitle', 'jobTitle')
             ->leftJoin('employee.subDivision', 'empSubunit')
             ->andWhere('employee.employeeTerminationRecord IS NULL')
-            ->andWhere('employee.workEmail IS NOT NULL')
-            ->andWhere("employee.workEmail <> ''")
             ->andWhere(
                 'EXISTS (SELECT user.id FROM ' . User::class . ' user'
                 . ' WHERE user.employee = employee AND user.deleted = :deleted'
@@ -164,6 +163,10 @@ class WfoRoleRuleDao extends BaseDao
             ->setParameter('jobTitleType', WfoRoleRule::RULE_TYPE_JOB_TITLE)
             ->setParameter('subunitType', WfoRoleRule::RULE_TYPE_SUBUNIT)
             ->addOrderBy('employee.empNumber', 'ASC');
+        if ($requireWorkEmail) {
+            $q->andWhere('employee.workEmail IS NOT NULL')
+                ->andWhere("employee.workEmail <> ''");
+        }
         return $q->getQuery()->execute();
     }
 

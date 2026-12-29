@@ -44,6 +44,10 @@ class WfoMailer
     public const MAKEUP_REMINDER = 'wfo.makeup.reminder';
     public const HOMETOWN_SUBMITTED = 'wfo.hometown.submitted';
     public const HOMETOWN_DECIDED = 'wfo.hometown.decided';
+    public const HOMETOWN_SENT_BACK = 'wfo.hometown.sent_back';
+    public const HOMETOWN_RESUBMITTED = 'wfo.hometown.resubmitted';
+    public const HOMETOWN_EMPLOYEE_CANCELLED = 'wfo.hometown.employee_cancelled';
+    public const HOMETOWN_MANAGER = 'wfo.hometown.manager';
 
     private ?EmailService $emailService = null;
 
@@ -161,7 +165,12 @@ class WfoMailer
      */
     public function queueHometownSentBack(WfoHometownRequest $request, ?int $performerEmpNumber, string $note): bool
     {
-        return false;
+        return $this->queue(self::HOMETOWN_SENT_BACK, WfoMailProcessor::RECIPIENT_EMPLOYEE, fn () => new WfoMailEvent(
+            $request->getEmployee(),
+            $request->getFromDate(),
+            $this->findEmployee($performerEmpNumber),
+            $this->getHometownDetails($request) + ['note' => $note]
+        ));
     }
 
     /**
@@ -169,7 +178,12 @@ class WfoMailer
      */
     public function queueHometownResubmitted(WfoHometownRequest $request, ?int $performerEmpNumber, string $reply): bool
     {
-        return false;
+        return $this->queue(self::HOMETOWN_RESUBMITTED, WfoMailProcessor::RECIPIENT_HR, fn () => new WfoMailEvent(
+            $request->getEmployee(),
+            $request->getFromDate(),
+            $this->findEmployee($performerEmpNumber),
+            $this->getHometownDetails($request) + ['reply' => $reply]
+        ));
     }
 
     /**
@@ -177,7 +191,16 @@ class WfoMailer
      */
     public function queueHometownCancelledByEmployee(WfoHometownRequest $request, ?int $performerEmpNumber): bool
     {
-        return false;
+        return $this->queue(
+            self::HOMETOWN_EMPLOYEE_CANCELLED,
+            WfoMailProcessor::RECIPIENT_HR,
+            fn () => new WfoMailEvent(
+                $request->getEmployee(),
+                $request->getFromDate(),
+                $this->findEmployee($performerEmpNumber),
+                $this->getHometownDetails($request)
+            )
+        );
     }
 
     /**
@@ -185,7 +208,12 @@ class WfoMailer
      */
     public function queueHometownManagers(WfoHometownRequest $request, ?int $performerEmpNumber, string $event): bool
     {
-        return false;
+        return $this->queue(self::HOMETOWN_MANAGER, WfoMailProcessor::RECIPIENT_MANAGERS, fn () => new WfoMailEvent(
+            $request->getEmployee(),
+            $request->getFromDate(),
+            $this->findEmployee($performerEmpNumber),
+            $this->getHometownDetails($request) + ['event' => $event]
+        ));
     }
 
     private function getHometownDetails(WfoHometownRequest $request): array

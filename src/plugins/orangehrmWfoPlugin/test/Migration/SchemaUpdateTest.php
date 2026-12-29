@@ -443,6 +443,10 @@ class SchemaUpdateTest extends KernelTestCase
             'wfo.exception.decided',
             'wfo.hometown.submitted',
             'wfo.hometown.decided',
+            'wfo.hometown.sent_back',
+            'wfo.hometown.resubmitted',
+            'wfo.hometown.employee_cancelled',
+            'wfo.hometown.manager',
             'wfo.makeup.reminder',
         ];
         foreach ($names as $name) {

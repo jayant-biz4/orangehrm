@@ -31,12 +31,15 @@ use OrangeHRM\Entity\WfoHometownRequest;
 use OrangeHRM\Entity\WfoRoleRule;
 use OrangeHRM\Framework\Event\Event;
 use OrangeHRM\Wfo\Dao\WfoRoleRuleDao;
+use OrangeHRM\Wfo\Service\HometownManagerResolver;
 
 /**
  * Fork patch (WFO)
  * Recipients and template values of the WFO emails (technical spec §10, plan ruling 5):
  * - `hr`: the HR role rules expanded to employees with a work email, each once, without the person who acted;
- * - `employee`: the employee the request or miss belongs to, when they have a work email and are not terminated.
+ * - `employee`: the employee the request or miss belongs to, when they have a work email and are not terminated;
+ * - `managers`: the employee's supervisors and DM (HometownManagerResolver) with a work email, not terminated,
+ *   without the person who acted; for a SUBMITTED event also without the WFO HR holders (they get the HR mail).
  * Links are absolute only when `instance.base_url` is set; the templates say where to go otherwise.
  */
 class WfoMailProcessor implements MailProcessor
@@ -45,6 +48,17 @@ class WfoMailProcessor implements MailProcessor
 
     public const RECIPIENT_HR = 'hr';
     public const RECIPIENT_EMPLOYEE = 'employee';
+    public const RECIPIENT_MANAGERS = 'managers';
+
+    // manager mail events (HometownService::EVENT_*) and how the mail words them
+    private const EVENT_LABELS = [
+        'SUBMITTED' => 'applied for a home-town period',
+        'RECORDED' => 'had a home-town period recorded',
+        'APPROVED' => 'had a home-town period approved',
+        'REJECTED' => 'had a home-town request rejected',
+        'ENDED' => 'had a home-town period ended early',
+        'CANCELLED' => 'had a home-town period cancelled',
+    ];
 
     public const MY_WFO_PATH = '/wfo/viewMyWfo';
     // WFO › Requests (step 3 Task 8)
@@ -55,6 +69,7 @@ class WfoMailProcessor implements MailProcessor
 
     private const STATUS_LABELS = [
         WfoException::STATUS_PENDING => 'Pending',
+        WfoHometownRequest::STATUS_INFO_REQUESTED => 'Needs information',
         // home-town requests (the other statuses are spelled as for exceptions)
         WfoHometownRequest::STATUS_APPROVED => 'Approved',
         WfoException::STATUS_APPROVED_MAKEUP => 'Approved (make-up)',
@@ -64,6 +79,12 @@ class WfoMailProcessor implements MailProcessor
     ];
 
     private ?WfoRoleRuleDao $wfoRoleRuleDao = null;
+    private ?HometownManagerResolver $managerResolver = null;
+
+    public function getManagerResolver(): HometownManagerResolver
+    {
+        return $this->managerResolver ??= new HometownManagerResolver();
+    }
 
     public function getWfoRoleRuleDao(): WfoRoleRuleDao
     {
@@ -90,6 +111,21 @@ class WfoMailProcessor implements MailProcessor
                 $employees = (string)$employee->getWorkEmail() === '' || $employee->getEmployeeTerminationRecord() !== null
                     ? []
                     : [$employee];
+                break;
+            case self::RECIPIENT_MANAGERS:
+                $performerEmpNumber = $event->getPerformer()?->getEmpNumber();
+                $excluded = [$performerEmpNumber => true];
+                if ($event->getDetail('event') === 'SUBMITTED') {
+                    foreach ($this->getWfoRoleRuleDao()->getEmployeesWithRole(WfoRoleRule::ROLE_HR) as $hr) {
+                        $excluded[$hr->getEmpNumber()] = true;
+                    }
+                }
+                $employees = array_filter(
+                    $this->getManagerResolver()->getManagers($event->getEmployee()),
+                    fn (Employee $manager) => !isset($excluded[$manager->getEmpNumber()])
+                        && (string)$manager->getWorkEmail() !== ''
+                        && $manager->getEmployeeTerminationRecord() === null
+                );
                 break;
             default:
                 $employees = [];
@@ -120,6 +156,9 @@ class WfoMailProcessor implements MailProcessor
             'reason' => $event->getDetail('reason'),
             'status' => self::STATUS_LABELS[$status] ?? $status,
             'comment' => $event->getDetail('comment'),
+            'note' => $event->getDetail('note'),
+            'reply' => $event->getDetail('reply'),
+            'eventLabel' => self::EVENT_LABELS[$event->getDetail('event')] ?? null,
             'makeupDate' => $this->formatDate($event->getDetail('makeupDate')),
             'raisedByHr' => (bool)$event->getDetail('raisedByHr'),
             'windowEnd' => $this->formatDate($event->getDetail('windowEnd')),
@@ -135,10 +174,13 @@ class WfoMailProcessor implements MailProcessor
 
     private function getLinkPath(string $emailName, string $recipientRole): string
     {
+        if ($recipientRole === self::RECIPIENT_MANAGERS) {
+            return self::HOMETOWN_REQUESTS_PATH;
+        }
         if ($recipientRole !== self::RECIPIENT_HR) {
             return self::MY_WFO_PATH;
         }
-        return $emailName === WfoMailer::HOMETOWN_SUBMITTED ? self::HOMETOWN_REQUESTS_PATH : self::REQUESTS_PATH;
+        return str_starts_with($emailName, 'wfo.hometown.') ? self::HOMETOWN_REQUESTS_PATH : self::REQUESTS_PATH;
     }
 
     private function getLink(string $path): ?string
