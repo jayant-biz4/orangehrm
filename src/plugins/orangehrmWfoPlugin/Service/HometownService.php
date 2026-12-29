@@ -72,6 +72,8 @@ class HometownService
     public const EVENT_REJECTED = 'REJECTED';
     public const EVENT_ENDED = 'ENDED';
     public const EVENT_CANCELLED = 'CANCELLED';
+    // the applicant cancelled their own request (WFO HR gets the HR mail for it)
+    public const EVENT_EMPLOYEE_CANCELLED = 'EMPLOYEE_CANCELLED';
     public const DECISIONS = [WfoHometownRequest::STATUS_APPROVED, WfoHometownRequest::STATUS_REJECTED];
     public const COVERED_REASON = 'Covered by home-town period';
 
@@ -528,7 +530,11 @@ class HometownService
         } else {
             $this->getWfoMailer()->queueHometownCancelledByEmployee($request, $performer);
         }
-        $this->getWfoMailer()->queueHometownManagers($request, $performer, self::EVENT_CANCELLED);
+        $this->getWfoMailer()->queueHometownManagers(
+            $request,
+            $performer,
+            $byHr ? self::EVENT_CANCELLED : self::EVENT_EMPLOYEE_CANCELLED
+        );
         return $request;
     }
 

@@ -32,6 +32,7 @@ use OrangeHRM\Entity\WfoRoleRule;
 use OrangeHRM\Framework\Event\Event;
 use OrangeHRM\Wfo\Dao\WfoRoleRuleDao;
 use OrangeHRM\Wfo\Service\HometownManagerResolver;
+use OrangeHRM\Wfo\Service\HometownService;
 
 /**
  * Fork patch (WFO)
@@ -52,13 +53,17 @@ class WfoMailProcessor implements MailProcessor
 
     // manager mail events (HometownService::EVENT_*) and how the mail words them
     private const EVENT_LABELS = [
-        'SUBMITTED' => 'applied for a home-town period',
-        'RECORDED' => 'had a home-town period recorded',
-        'APPROVED' => 'had a home-town period approved',
-        'REJECTED' => 'had a home-town request rejected',
-        'ENDED' => 'had a home-town period ended early',
-        'CANCELLED' => 'had a home-town period cancelled',
+        HometownService::EVENT_SUBMITTED => 'applied for a home-town period',
+        HometownService::EVENT_RECORDED => 'had a home-town period recorded',
+        HometownService::EVENT_APPROVED => 'had a home-town period approved',
+        HometownService::EVENT_REJECTED => 'had a home-town request rejected',
+        HometownService::EVENT_ENDED => 'had a home-town period ended early',
+        HometownService::EVENT_CANCELLED => 'had a home-town period cancelled',
+        HometownService::EVENT_EMPLOYEE_CANCELLED => 'cancelled their home-town request',
     ];
+
+    // events for which WFO HR also gets an HR mail, so a manager who is WFO HR gets only that one
+    private const HR_MAILED_EVENTS = [HometownService::EVENT_SUBMITTED, HometownService::EVENT_EMPLOYEE_CANCELLED];
 
     public const MY_WFO_PATH = '/wfo/viewMyWfo';
     // WFO › Requests (step 3 Task 8)
@@ -115,7 +120,7 @@ class WfoMailProcessor implements MailProcessor
             case self::RECIPIENT_MANAGERS:
                 $performerEmpNumber = $event->getPerformer()?->getEmpNumber();
                 $excluded = [$performerEmpNumber => true];
-                if ($event->getDetail('event') === 'SUBMITTED') {
+                if (in_array($event->getDetail('event'), self::HR_MAILED_EVENTS, true)) {
                     foreach ($this->getWfoRoleRuleDao()->getEmployeesWithRole(WfoRoleRule::ROLE_HR) as $hr) {
                         $excluded[$hr->getEmpNumber()] = true;
                     }
@@ -158,7 +163,7 @@ class WfoMailProcessor implements MailProcessor
             'comment' => $event->getDetail('comment'),
             'note' => $event->getDetail('note'),
             'reply' => $event->getDetail('reply'),
-            'eventLabel' => self::EVENT_LABELS[$event->getDetail('event')] ?? null,
+            'eventLabel' => $this->getEventLabel($event->getDetail('event')),
             'makeupDate' => $this->formatDate($event->getDetail('makeupDate')),
             'raisedByHr' => (bool)$event->getDetail('raisedByHr'),
             'windowEnd' => $this->formatDate($event->getDetail('windowEnd')),
@@ -170,6 +175,15 @@ class WfoMailProcessor implements MailProcessor
             'releasedDates' => $this->formatDates($event->getDetail('releasedDates') ?? []),
             'link' => $this->getLink($this->getLinkPath($emailName, $recipientRole)),
         ];
+    }
+
+    private function getEventLabel(?string $managerEvent): ?string
+    {
+        if ($managerEvent === null) {
+            return null;
+        }
+        return self::EVENT_LABELS[$managerEvent]
+            ?? throw new InvalidArgumentException('Unknown home-town manager mail event `' . $managerEvent . '`');
     }
 
     private function getLinkPath(string $emailName, string $recipientRole): string

@@ -310,10 +310,29 @@ class WfoHometownMailTest extends KernelTestCase
     public function testNoMailToATerminatedManager(): void
     {
         WfoExceptionMailTest::terminate($this, 2);
-        $this->actAs(self::EMPLOYEE);
-        $this->apply('2027-01-18', '2027-01-22');
+        try {
+            $this->actAs(self::EMPLOYEE);
+            $this->apply('2027-01-18', '2027-01-22');
 
-        $this->assertSame(['asha@example.com', 'fay@example.com'], array_keys($this->subjectsByRecipient()));
-        WfoExceptionMailTest::unterminate($this->getEntityManager()->getConnection());
+            $this->assertSame(['asha@example.com', 'fay@example.com'], array_keys($this->subjectsByRecipient()));
+        } finally {
+            WfoExceptionMailTest::unterminate($this->getEntityManager()->getConnection());
+        }
+    }
+
+    public function testManagerAlsoHrGetsOnlyHrMailOnEmployeeCancel(): void
+    {
+        $this->rule('HR', 2);
+        $request = $this->apply('2027-01-18', '2027-01-22');
+        $this->clearQueue();
+        (new HometownService())->cancel($request->getId(), null, false);
+
+        $mails = array_values(array_filter(
+            WfoExceptionMailTest::queued($this),
+            fn (array $mail) => $mail['to'] === ['ben@example.com']
+        ));
+        $this->assertCount(1, $mails);
+        // the HR mail says no decision is needed; the manager mail does not
+        $this->assertStringContainsString('No decision is needed', $mails[0]['body']);
     }
 }
