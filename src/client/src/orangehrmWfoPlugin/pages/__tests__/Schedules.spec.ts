@@ -18,7 +18,8 @@
 import {shallowMount} from '@vue/test-utils';
 import {$t} from '@/orangehrmWfoPlugin/util/__tests__/helpers/wfoLang';
 import Schedules from '../Schedules.vue';
-import SetScheduleTab from '../../components/SetScheduleTab.vue';
+import TodayScheduleTab from '../../components/TodayScheduleTab.vue';
+import ManageScheduleTab from '../../components/ManageScheduleTab.vue';
 import UploadsTab from '../../components/UploadsTab.vue';
 import ClientPostingsTab from '../../components/ClientPostingsTab.vue';
 
@@ -38,42 +39,76 @@ const mountPage = (query: string, props: object = {}) => {
   return shallowMount(Schedules, {props, global: {mocks: {$t}}});
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const tabsOf = (wrapper: any) => wrapper.vm.tabs;
+
 describe('orangehrmWfoPlugin/pages/Schedules.vue', () => {
-  test('opens Set schedule by default', () => {
+  test("opens Today's Schedule by default", () => {
     const wrapper = mountPage('');
-    expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(true);
-    expect(wrapper.findComponent(UploadsTab).exists()).toBe(false);
+    expect(wrapper.findComponent(TodayScheduleTab).exists()).toBe(true);
+    expect(wrapper.findComponent(ManageScheduleTab).exists()).toBe(false);
+  });
+
+  test('?tab=manage opens Manage Schedule', () => {
+    const wrapper = mountPage('?tab=manage');
+    expect(wrapper.findComponent(ManageScheduleTab).exists()).toBe(true);
+    expect(wrapper.findComponent(TodayScheduleTab).exists()).toBe(false);
+  });
+
+  test('the old ?tab=set opens Manage Schedule', () => {
+    const wrapper = mountPage('?tab=set');
+    expect(wrapper.findComponent(ManageScheduleTab).exists()).toBe(true);
   });
 
   test('?tab=uploads opens Uploads', () => {
     const wrapper = mountPage('?tab=uploads');
     expect(wrapper.findComponent(UploadsTab).exists()).toBe(true);
-    expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(false);
+    expect(wrapper.findComponent(TodayScheduleTab).exists()).toBe(false);
   });
 
   test('?tab=postings opens Client postings', () => {
     const wrapper = mountPage('?tab=postings');
     expect(wrapper.findComponent(ClientPostingsTab).exists()).toBe(true);
-    expect(wrapper.findComponent(SetScheduleTab).exists()).toBe(false);
+    expect(wrapper.findComponent(TodayScheduleTab).exists()).toBe(false);
   });
 
-  test('an empNumber prop opens Set schedule filtered to that employee', () => {
+  test('an unknown tab opens Today', () => {
+    const wrapper = mountPage('?tab=nope');
+    expect(wrapper.findComponent(TodayScheduleTab).exists()).toBe(true);
+  });
+
+  test('an empNumber prop opens Manage filtered to that employee', () => {
     const wrapper = mountPage('?tab=uploads', {
       empNumber: 7,
       empName: 'Ann Lee',
     });
-    const tab = wrapper.findComponent(SetScheduleTab);
+    const tab = wrapper.findComponent(ManageScheduleTab);
     expect(tab.exists()).toBe(true);
     expect(tab.props()).toMatchObject({empNumber: 7, empName: 'Ann Lee'});
+  });
+
+  test('the tab labels', () => {
+    const wrapper = mountPage('');
+    expect(tabsOf(wrapper)).toEqual([
+      {id: 'today', label: "Today's Schedule"},
+      {id: 'manage', label: 'Manage Schedule'},
+      {id: 'uploads', label: 'Schedule Uploads'},
+      {id: 'postings', label: 'Client Postings'},
+    ]);
   });
 
   test('a WFO Planner gets no Client postings tab, even from the address', () => {
     const wrapper = mountPage('?tab=postings', {canEdit: false});
     expect(wrapper.findComponent(ClientPostingsTab).exists()).toBe(false);
-    expect(wrapper.findComponent(SetScheduleTab).props('canEdit')).toBe(false);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const tabs = (wrapper.vm as any).tabs.map((tab: {id: string}) => tab.id);
-    expect(tabs).toEqual(['set', 'uploads']);
+    expect(tabsOf(wrapper).map((tab: {id: string}) => tab.id)).toEqual([
+      'today',
+      'manage',
+      'uploads',
+    ]);
+    const manage = mountPage('?tab=manage', {canEdit: false});
+    expect(manage.findComponent(ManageScheduleTab).props('canEdit')).toBe(
+      false,
+    );
   });
 
   test('choosing a tab shows it and keeps it in the address', async () => {

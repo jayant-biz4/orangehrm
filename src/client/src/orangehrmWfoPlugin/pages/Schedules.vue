@@ -22,8 +22,9 @@
   <div class="wfo-root">
     <wfo-tabs :model-value="tab" :tabs="tabs" @update:model-value="onTab" />
     <div class="orangehrm-background-container">
-      <set-schedule-tab
-        v-if="tab === 'set'"
+      <today-schedule-tab v-if="tab === 'today'" />
+      <manage-schedule-tab
+        v-else-if="tab === 'manage'"
         :emp-number="empNumber"
         :emp-name="empName"
         :can-edit="canEdit"
@@ -36,17 +37,19 @@
 
 <script>
 import ClientPostingsTab from '@/orangehrmWfoPlugin/components/ClientPostingsTab';
-import SetScheduleTab from '@/orangehrmWfoPlugin/components/SetScheduleTab';
+import ManageScheduleTab from '@/orangehrmWfoPlugin/components/ManageScheduleTab';
+import TodayScheduleTab from '@/orangehrmWfoPlugin/components/TodayScheduleTab';
 import UploadsTab from '@/orangehrmWfoPlugin/components/UploadsTab';
 import WfoTabs from '@/orangehrmWfoPlugin/components/WfoTabs';
 
-const TABS = ['set', 'uploads', 'postings'];
+const TABS = ['today', 'manage', 'uploads', 'postings'];
 
 export default {
   name: 'WfoSchedules',
   components: {
     'wfo-tabs': WfoTabs,
-    'set-schedule-tab': SetScheduleTab,
+    'today-schedule-tab': TodayScheduleTab,
+    'manage-schedule-tab': ManageScheduleTab,
     'client-postings-tab': ClientPostingsTab,
     'uploads-tab': UploadsTab,
   },
@@ -70,19 +73,22 @@ export default {
   data() {
     const requested = new URLSearchParams(window.location.search).get('tab');
     return {
-      // An employee from Needs Setup always opens Set schedule
+      // An employee from Needs Setup always opens Manage Schedule; ?tab=set is the old name of it
       tab: this.empNumber
-        ? 'set'
+        ? 'manage'
+        : requested === 'set'
+        ? 'manage'
         : TABS.includes(requested) && (this.canEdit || requested !== 'postings')
         ? requested
-        : 'set',
+        : 'today',
     };
   },
 
   computed: {
     tabs() {
       const tabs = [
-        {id: 'set', label: this.$t('wfo.tab_set_schedule')},
+        {id: 'today', label: this.$t('wfo.tab_today_schedule')},
+        {id: 'manage', label: this.$t('wfo.tab_set_schedule')},
         {id: 'uploads', label: this.$t('wfo.tab_uploads')},
       ];
       if (this.canEdit) {

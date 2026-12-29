@@ -925,13 +925,13 @@ langStrings:
     value: 'On leave'
     unitId: on_leave
   -
-    value: 'Set schedule'
+    value: 'Manage Schedule'
     unitId: tab_set_schedule
   -
-    value: 'Uploads'
+    value: 'Schedule Uploads'
     unitId: tab_uploads
   -
-    value: 'Pick employees, choose office days, save. Saving replaces their current schedule from the effective date.'
+    value: 'Everyone''s policy and office days, including changes that start later. Tick employees, then Set new schedule.'
     unitId: set_schedule_hint
   -
     value: 'Download current schedule (Excel)'
@@ -943,14 +943,8 @@ langStrings:
     value: 'Show all'
     unitId: show_all
   -
-    value: 'Not set only'
+    value: 'Office days not set'
     unitId: not_set_only
-  -
-    value: 'Employees ({count})'
-    unitId: employees_count
-  -
-    value: '{count} selected'
-    unitId: selected_count
   -
     value: 'Select all employees'
     unitId: select_all
@@ -985,9 +979,6 @@ langStrings:
     value: 'Earlier setup (before this list)'
     unitId: source_by_earlier
   -
-    value: 'New schedule for {count} employees'
-    unitId: new_schedule_for
-  -
     value: 'Click a day to turn it on or off. {count} days picked.'
     unitId: days_picked_hint
   -
@@ -999,9 +990,6 @@ langStrings:
   -
     value: 'Save for {saved} of {total}'
     unitId: save_for_of
-  -
-    value: 'Saved for {count} employees'
-    unitId: saved_for_count
   -
     value: 'Download template for {scope}'
     unitId: download_template_for
@@ -1329,3 +1317,135 @@ langStrings:
   -
     value: 'The home-town request will be cancelled.'
     unitId: cancel_hometown_confirmation
+  -
+    value: 'Today''s Schedule'
+    unitId: tab_today_schedule
+  -
+    value: 'Employees due in the office today, {date}. People on leave, a holiday, an approved exception or a home town period are left out.'
+    unitId: today_schedule_hint
+  -
+    value: 'Download (Excel)'
+    unitId: download_excel
+  -
+    value: 'Due in office'
+    unitId: due_in_office
+  -
+    value: 'Make-up days'
+    unitId: makeup_days
+  -
+    value: 'At a client site'
+    unitId: at_client_site
+  -
+    value: 'Flexible and block policies don''t fix a day, so they are not listed here.'
+    unitId: today_flex_note
+  -
+    value: 'Why today'
+    unitId: why_today
+  -
+    value: 'Office days this week'
+    unitId: office_days_this_week
+  -
+    value: 'Client site'
+    unitId: client_site
+  -
+    value: 'Schedule'
+    unitId: why_schedule
+  -
+    value: 'Schedule · leave pending'
+    unitId: why_schedule_leave_pending
+  -
+    value: 'Make-up day'
+    unitId: why_makeup
+  -
+    value: 'Make-up day · leave pending'
+    unitId: why_makeup_leave_pending
+  -
+    value: 'Client posting · {client}'
+    unitId: why_client_posting
+  -
+    value: 'Date is always today; to look at another day use'
+    unitId: today_footer_before
+  -
+    value: 'Nobody is due in the office today.'
+    unitId: nobody_due_today
+  -
+    value: 'Changes coming'
+    unitId: show_changes_coming
+  -
+    value: 'Employees ({count}) · {selected} selected'
+    unitId: employees_count_selected
+  -
+    value: 'Set new schedule ({count})'
+    unitId: set_new_schedule_n
+  -
+    value: 'Type'
+    unitId: type_column
+  -
+    value: 'From {date}: {value}'
+    unitId: next_change_line
+  -
+    value: 'Weekly'
+    unitId: period_weekly
+  -
+    value: 'Monthly'
+    unitId: period_monthly
+  -
+    value: 'Quarterly'
+    unitId: period_quarterly
+  -
+    value: 'Fixed'
+    unitId: kind_fixed
+  -
+    value: 'Flexible'
+    unitId: kind_flex
+  -
+    value: 'Block'
+    unitId: kind_block
+  -
+    value: 'Exempt'
+    unitId: kind_exempt
+  -
+    value: '{period} · {kind}'
+    unitId: type_period_kind
+  -
+    value: '{count} days a week, any days'
+    unitId: flex_days_week
+  -
+    value: '{count} days a month, any days'
+    unitId: flex_days_month
+  -
+    value: '{count} days a quarter, any days'
+    unitId: flex_days_quarter
+  -
+    value: 'Orange line = a change already saved that starts later. Block policies show "Block" without days.'
+    unitId: manage_footer_note
+  -
+    value: 'Set new schedule for {count} employees'
+    unitId: set_new_schedule_title
+  -
+    value: 'Saving sets each person''s office days from the effective date. A change already saved for that same date is overwritten; changes saved for later dates stay.'
+    unitId: set_schedule_save_note
+  -
+    value: '{saved} will be saved. {skipped} will be skipped.'
+    unitId: preview_counts
+  -
+    value: 'Schedule saved for {saved} of {total} employees'
+    unitId: schedule_saved_for
+  -
+    value: 'Detail'
+    unitId: detail_column
+  -
+    value: 'Saved'
+    unitId: result_saved
+  -
+    value: 'Skipped'
+    unitId: result_skipped
+  -
+    value: 'Set schedule for skipped ({count})'
+    unitId: set_schedule_for_skipped
+  -
+    value: 'Done'
+    unitId: done_button
+  -
+    value: 'Office days'
+    unitId: office_days_col
