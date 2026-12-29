@@ -141,7 +141,8 @@ class CurrentScheduleExportTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame('Not set', $two['Set by']);
         $this->assertSame('Monthly · Flexible', $two['Type']);
         $this->assertSame('8 days a month, any days', $two['Office days']);
-        $this->assertNull($two['Effective from']);
+        // not fixed: the date is when the shown policy starts
+        $this->assertSame('2026-12-01', $two['Effective from']);
     }
 
     public function testUpcomingOnlyScheduleIsShown(): void

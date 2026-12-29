@@ -163,7 +163,7 @@ class CurrentScheduleExport
                 $policy['name'] ?? '',
                 $this->type($policy),
                 $this->officeDays($policy, $schedule),
-                $schedule?->getEffectiveFrom()->format('Y-m-d') ?? '',
+                $this->effectiveFrom($policy, $schedule),
                 $setBy,
                 $upload,
                 $schedule?->getRemark() ?? '',
@@ -177,6 +177,17 @@ class CurrentScheduleExport
     private function days(?WfoSchedule $schedule): string
     {
         return $schedule === null ? '' : implode(',', $schedule->getWeekdayNames());
+    }
+
+    /**
+     * Fixed rows: when the shown schedule starts. Flexible, block and exempt ones have no days: when the policy starts.
+     */
+    private function effectiveFrom(?array $policy, ?WfoSchedule $schedule): string
+    {
+        if (in_array($policy['scheduleType'] ?? 'NONE', ['FLEX', 'BLOCK', 'EXEMPT'], true)) {
+            return $policy['from'];
+        }
+        return $schedule?->getEffectiveFrom()->format('Y-m-d') ?? '';
     }
 
     private function type(?array $policy): string

@@ -304,6 +304,19 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertContains(4, array_keys($this->employees(['show' => 'all'])));
     }
 
+    public function testShowNotSetCombinesWithNotSetOnly(): void
+    {
+        // 7 and 4 are FIXED with nothing set; 7 gets an upcoming schedule only: not in force, so notSetOnly keeps it
+        $this->schedule(7, '2026-12-21', ['Mon', 'Wed']);
+
+        $both = array_keys($this->employees(['show' => 'notSet', 'notSetOnly' => true]));
+
+        $this->assertContains(4, $both);
+        // shown schedule is set, so show=notSet drops it although notSetOnly alone would keep it
+        $this->assertNotContains(7, $both);
+        $this->assertContains(7, array_keys($this->employees(['notSetOnly' => true])));
+    }
+
     public function testLegacyNotSetOnlyUnchanged(): void
     {
         $this->clockAt('2026-12-29');
