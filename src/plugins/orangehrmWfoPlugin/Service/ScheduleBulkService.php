@@ -69,9 +69,9 @@ class ScheduleBulkService
     }
 
     /**
-     * Current employees by last then first name, with what is in force today.
-     * show: all (default); notSet: a fixed policy shown but no schedule shown; changesComing: something shown starts
-     * later or a next one is known.
+     * Current employees by Employee Id (natural order), with what is in force today.
+     * show: all (default); tracked: the shown policy is not Exempt; exempt: it is; notSet: a fixed policy shown but
+     * no schedule shown; changesComing: something shown starts later or a next one is known.
      * @param array{locationId?: int|null, subunitId?: int|null, jobTitleId?: int|null, empNumber?: int|null, notSetOnly?: bool, show?: string|null} $filters
      * @return array[] see WfoScheduleEmployeeAPI
      * @throws InvalidParamException more than MAX_EMPLOYEES employees match
