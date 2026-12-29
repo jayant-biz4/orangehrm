@@ -29,6 +29,7 @@ use OrangeHRM\Wfo\Service\AssignmentService;
 use OrangeHRM\Wfo\Service\EvaluationService;
 use OrangeHRM\Wfo\Service\ScheduleBulkService;
 use OrangeHRM\Wfo\Service\ScheduleService;
+use OrangeHRM\Wfo\Service\WfoClock;
 
 /**
  * Today is 2026-12-12. Pune (1): employees 7 and 4; Mumbai (2): employee 2. Employee 7 and 4 are FIXED (2 and 3 days),
@@ -180,6 +181,138 @@ class ScheduleBulkServiceTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertArrayNotHasKey(7, $rows);
         $this->assertArrayHasKey(4, $rows);
         $this->assertArrayHasKey(3, $rows);
+    }
+
+    private function clockAt(string $date): void
+    {
+        $this->getContainer()->set(Services::WFO_CLOCK, new class ($date) extends WfoClock {
+            public function __construct(private string $date)
+            {
+            }
+
+            public function today(): \DateTimeImmutable
+            {
+                return new \DateTimeImmutable($this->date);
+            }
+        });
+    }
+
+    private function sql(string $sql): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement($sql);
+    }
+
+    private function schedule(int $empNumber, string $from, array $days): void
+    {
+        $mask = array_sum(array_map(fn (string $day) => 1 << array_search($day, WfoSchedule::WEEKDAY_NAMES, true), $days));
+        $this->sql("INSERT INTO ohrm_wfo_schedule (emp_number, effective_from, weekdays, created_at) VALUES ($empNumber, '$from', $mask, '2026-12-01 00:00:00')");
+    }
+
+    public function testShownScheduleIsFirstUpcomingWhenNoneInForce(): void
+    {
+        $this->clockAt('2026-12-29');
+        $this->schedule(7, '2027-01-04', ['Mon', 'Wed', 'Fri']);
+
+        $row = $this->employees()[7];
+
+        $this->assertSame([], $row['weekdays']);
+        $this->assertSame(['Mon', 'Wed', 'Fri'], $row['shown']['schedule']['weekdays']);
+        $this->assertSame('2027-01-04', $row['shown']['schedule']['from']);
+        $this->assertSame('EARLIER', $row['shown']['schedule']['source']['type']);
+        $this->assertNull($row['next']['schedule']);
+    }
+
+    public function testNextScheduleAfterShown(): void
+    {
+        $this->clockAt('2027-01-05');
+        $this->schedule(7, '2027-01-04', ['Mon', 'Tue', 'Thu']);
+        $this->schedule(7, '2027-01-11', ['Tue', 'Thu', 'Fri']);
+
+        $row = $this->employees()[7];
+
+        $this->assertSame('2027-01-04', $row['shown']['schedule']['from']);
+        $this->assertSame(['weekdays' => ['Tue', 'Thu', 'Fri'], 'from' => '2027-01-11'], $row['next']['schedule']);
+    }
+
+    public function testShownPolicyUpcomingAndType(): void
+    {
+        $this->clockAt('2026-12-29');
+        // employee 3 had none: a monthly flexible 8 day policy from 2027-01-01
+        $this->sql("INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (3, 4, '2027-01-01', '2026-12-01 00:00:00')");
+
+        $this->assertSame(
+            ['name' => 'Monthly flex', 'period' => 'M', 'scheduleType' => 'FLEX', 'requiredDays' => 8, 'from' => '2027-01-01'],
+            $this->employees()[3]['shown']['policy']
+        );
+        $this->assertNull($this->employees()[3]['next']['policy']);
+    }
+
+    public function testNextPolicyFromNewVersion(): void
+    {
+        $this->clockAt('2026-12-29');
+        $this->sql("INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (3, 1, '2027-01-04', '2026-12-01 00:00:00')");
+        $this->sql("INSERT INTO ohrm_wfo_policy_version (policy_id, effective_from, period, schedule_type, required_days, created_at) VALUES (1, '2027-02-01', 'M', 'FLEX', 8, '2026-12-01 00:00:00')");
+
+        $row = $this->employees()[3];
+
+        $this->assertSame('FIXED', $row['shown']['policy']['scheduleType']);
+        $this->assertSame(2, $row['shown']['policy']['requiredDays']);
+        $this->assertSame('FLEX', $row['next']['policy']['scheduleType']);
+        $this->assertSame('2027-02-01', $row['next']['policy']['from']);
+    }
+
+    public function testNextPolicyFromLaterAssignment(): void
+    {
+        $this->clockAt('2026-12-29');
+        $this->sql("INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (7, 4, '2027-01-04', '2026-12-01 00:00:00')");
+
+        $row = $this->employees()[7];
+
+        $this->assertSame('Standard', $row['shown']['policy']['name']);
+        $this->assertSame('2026-12-07', $row['shown']['policy']['from']);
+        $this->assertSame(['Monthly flex', 'FLEX', '2027-01-04'], [
+            $row['next']['policy']['name'], $row['next']['policy']['scheduleType'], $row['next']['policy']['from'],
+        ]);
+    }
+
+    public function testExemptShownPolicy(): void
+    {
+        $this->sql("INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (5, NULL, '2026-12-07', '2026-12-01 00:00:00')");
+
+        $policy = $this->employees()[5]['shown']['policy'];
+
+        $this->assertSame(
+            ['name' => 'Exempt', 'period' => null, 'scheduleType' => 'EXEMPT', 'requiredDays' => null, 'from' => '2026-12-07'],
+            $policy
+        );
+    }
+
+    public function testShowNotSetAndChangesComing(): void
+    {
+        // 7: FIXED, nothing set; 4: FIXED, one in force; 1: FIXED, in force and a later one
+        $this->schedule(4, '2026-12-07', ['Mon', 'Wed', 'Thu']);
+        $this->schedule(1, '2026-12-07', ['Mon', 'Wed']);
+        $this->schedule(1, '2026-12-21', ['Tue', 'Thu']);
+
+        $notSet = array_keys($this->employees(['show' => 'notSet']));
+        $coming = array_keys($this->employees(['show' => 'changesComing']));
+
+        $this->assertContains(7, $notSet);
+        $this->assertNotContains(4, $notSet);
+        $this->assertNotContains(1, $notSet);
+        $this->assertSame([1], $coming);
+        $this->assertContains(4, array_keys($this->employees(['show' => 'all'])));
+    }
+
+    public function testLegacyNotSetOnlyUnchanged(): void
+    {
+        $this->clockAt('2026-12-29');
+        $this->schedule(7, '2027-01-04', ['Mon', 'Wed', 'Fri']);
+
+        $this->assertArrayHasKey(7, $this->employees(['notSetOnly' => true]));
+        // but the shown schedule is set, so it is not "not set" in the new sense
+        $this->assertArrayNotHasKey(7, $this->employees(['show' => 'notSet']));
+        $this->assertArrayHasKey(7, $this->employees(['show' => 'changesComing']));
     }
 
     public function testOverThousandRefused(): void

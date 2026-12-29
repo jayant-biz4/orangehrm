@@ -110,7 +110,7 @@ class CurrentScheduleExportTest extends AbstractWfoEmployeeSetupTestCase
         $rows = $this->rows($this->sheet());
 
         $this->assertSame(
-            ['Employee Id', 'Name', 'Location(s)', 'Sub-unit', 'Job title', 'Policy', 'Office days', 'Effective from',
+            ['Employee Id', 'Name', 'Location(s)', 'Sub-unit', 'Job title', 'Policy', 'Type', 'Office days', 'Effective from',
                 'Set by', 'Upload', 'Remark', 'Next change', 'Next office days'],
             array_keys($rows['E007'])
         );
@@ -121,6 +121,7 @@ class CurrentScheduleExportTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame('Mumbai, Pune', $seven['Location(s)']);
         $this->assertSame('Platform', $seven['Sub-unit']);
         $this->assertSame('Standard', $seven['Policy']);
+        $this->assertSame('Weekly · Fixed', $seven['Type']);
         $this->assertSame('Tue,Thu', $seven['Office days']);
         $this->assertSame('2026-12-07', $seven['Effective from']);
         $this->assertSame('Upload', $seven['Set by']);
@@ -138,17 +139,33 @@ class CurrentScheduleExportTest extends AbstractWfoEmployeeSetupTestCase
         $this->assertSame('Earlier setup', $rows['E001']['Set by']);
         $two = $rows['E002'];
         $this->assertSame('Not set', $two['Set by']);
-        $this->assertNull($two['Office days']);
+        $this->assertSame('Monthly · Flexible', $two['Type']);
+        $this->assertSame('8 days a month, any days', $two['Office days']);
         $this->assertNull($two['Effective from']);
+    }
+
+    public function testUpcomingOnlyScheduleIsShown(): void
+    {
+        // 3 has a fixed policy from today and a schedule that only starts on 2026-12-21
+        $connection = $this->getEntityManager()->getConnection();
+        $connection->executeStatement("INSERT INTO ohrm_wfo_assignment (emp_number, policy_id, effective_from, created_at) VALUES (3, 1, '2026-12-07', '2026-12-01 00:00:00')");
+        $connection->executeStatement("INSERT INTO ohrm_wfo_schedule (emp_number, effective_from, weekdays, created_at) VALUES (3, '2026-12-21', 5, '2026-12-01 00:00:00')");
+
+        $three = $this->rows($this->sheet())['E003'];
+
+        $this->assertSame('Mon,Wed', $three['Office days']);
+        $this->assertSame('2026-12-21', $three['Effective from']);
+        $this->assertSame('Earlier setup', $three['Set by']);
+        $this->assertNull($three['Next change']);
     }
 
     public function testExportHasAutofilterAndFrozenHeader(): void
     {
         $sheet = $this->sheet();
-        $this->assertSame('A1:M' . $sheet->getHighestRow(), $sheet->getAutoFilter()->getRange());
+        $this->assertSame('A1:N' . $sheet->getHighestRow(), $sheet->getAutoFilter()->getRange());
         $this->assertSame('A2', $sheet->getFreezePane());
         $this->assertTrue($sheet->getStyle('A1')->getFont()->getBold());
-        $this->assertTrue($sheet->getStyle('M1')->getFont()->getBold());
+        $this->assertTrue($sheet->getStyle('N1')->getFont()->getBold());
     }
 
     public function testFileName(): void

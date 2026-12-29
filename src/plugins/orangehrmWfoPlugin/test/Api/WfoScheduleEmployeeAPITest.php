@@ -99,6 +99,23 @@ class WfoScheduleEmployeeAPITest extends EndpointIntegrationTestCase
         $this->assertSame(1, $result->getMeta()->get('total'));
     }
 
+    public function testShowParameter(): void
+    {
+        // 7 is FIXED and nothing is set for it
+        $query = ['show' => 'notSet', 'subunitId' => '3', 'jobTitleId' => '2'];
+        $api = $this->getApi($query);
+        $this->assertTrue($this->validate($query, $api->getValidationRuleForGetAll()));
+        $this->assertSame([7], array_column($api->getAll()->normalize(), 'empNumber'));
+
+        $query = ['show' => 'changesComing', 'subunitId' => '3', 'jobTitleId' => '2'];
+        $api = $this->getApi($query);
+        $this->assertSame([], $api->getAll()->normalize());
+
+        $query = ['show' => 'bogus'];
+        $this->expectInvalidParamException();
+        $this->validate($query, $this->getApi($query, false)->getValidationRuleForGetAll());
+    }
+
     public function testRefusesBadFilters(): void
     {
         $query = ['subunitId' => 'x'];

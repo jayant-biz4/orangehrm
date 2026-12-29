@@ -47,6 +47,7 @@ class WfoScheduleEmployeeAPI extends Endpoint implements CollectionEndpoint
     public const FILTER_JOB_TITLE_ID = 'jobTitleId';
     public const FILTER_EMP_NUMBER = 'empNumber';
     public const FILTER_NOT_SET_ONLY = 'notSetOnly';
+    public const FILTER_SHOW = 'show';
 
     private ?ScheduleBulkService $scheduleBulkService = null;
 
@@ -60,16 +61,17 @@ class WfoScheduleEmployeeAPI extends Endpoint implements CollectionEndpoint
      *     path="/api/v2/wfo/schedule-employees",
      *     tags={"WFO/Schedules"},
      *     summary="Current employees with the policy and office days in force today",
-     *     description="Sorted by last then first name, not paginated. More than 1000 matches: 422 'Narrow the filters'. A sub-unit includes the ones below it. notSetOnly: only employees with no schedule in force today.",
+     *     description="Sorted by last then first name, not paginated. More than 1000 matches: 422 'Narrow the filters'. A sub-unit includes the ones below it. notSetOnly: only employees with no schedule in force today. show: all (default), notSet (a fixed policy shown, no schedule shown) or changesComing (a next policy or schedule, or one shown that starts later).",
      *     operationId="list-wfo-schedule-employees",
      *     @OA\Parameter(name="locationId", in="query", required=false, @OA\Schema(type="integer")),
      *     @OA\Parameter(name="subunitId", in="query", required=false, @OA\Schema(type="integer")),
      *     @OA\Parameter(name="jobTitleId", in="query", required=false, @OA\Schema(type="integer")),
      *     @OA\Parameter(name="empNumber", in="query", required=false, @OA\Schema(type="integer")),
      *     @OA\Parameter(name="notSetOnly", in="query", required=false, @OA\Schema(type="boolean")),
+     *     @OA\Parameter(name="show", in="query", required=false, @OA\Schema(type="string", enum={"all", "notSet", "changesComing"})),
      *     @OA\Response(
      *         response="200",
-     *         description="Success: each row is {empNumber, employeeId, name, jobTitle, subunit, locations[], policy{name, type FIXED|FLEX|BLOCK|EXEMPT|NONE, requiredDays}, weekdays[], effectiveFrom, source{type UPLOAD|EDIT|EARLIER|NONE, uploadId, date, by, remark}}",
+     *         description="Success: each row is {empNumber, employeeId, name, jobTitle, subunit, locations[], policy{name, type FIXED|FLEX|BLOCK|EXEMPT|NONE, requiredDays}, weekdays[], effectiveFrom, source{type UPLOAD|EDIT|EARLIER|NONE, uploadId, date, by, remark}, shown{policy, schedule}, next{policy, schedule}}; shown is what is in force today, else the first upcoming; next is the one after it. policy is null or {name, period W|M|Q|null, scheduleType FIXED|FLEX|BLOCK|EXEMPT|NONE, requiredDays, from}; schedule is null or {weekdays[], from[, source]}",
      *         @OA\JsonContent(
      *             @OA\Property(property="data", type="array", @OA\Items(type="object")),
      *             @OA\Property(property="meta", type="object", @OA\Property(property="total", type="integer"))
@@ -90,6 +92,7 @@ class WfoScheduleEmployeeAPI extends Endpoint implements CollectionEndpoint
             'jobTitleId' => $params->getIntOrNull($query, self::FILTER_JOB_TITLE_ID),
             'empNumber' => $params->getIntOrNull($query, self::FILTER_EMP_NUMBER),
             'notSetOnly' => $params->getBoolean($query, self::FILTER_NOT_SET_ONLY),
+            'show' => $params->getStringOrNull($query, self::FILTER_SHOW),
         ]);
         return new EndpointCollectionResult(
             ArrayModel::class,
@@ -116,6 +119,9 @@ class WfoScheduleEmployeeAPI extends Endpoint implements CollectionEndpoint
         // Not BOOL_VAL: it also accepts a missing value, and notRequiredParamRule needs exactly one rule to pass
         $idRules[] = $decorator->notRequiredParamRule(
             new ParamRule(self::FILTER_NOT_SET_ONLY, new Rule(Rules::IN, [['true', 'false', '1', '0']]))
+        );
+        $idRules[] = $decorator->notRequiredParamRule(
+            new ParamRule(self::FILTER_SHOW, new Rule(Rules::IN, [['all', 'notSet', 'changesComing']]))
         );
         return new ParamRuleCollection(...$idRules);
     }

@@ -26,6 +26,7 @@ use OrangeHRM\Core\Api\V2\Exception\ForbiddenException;
 use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Traits\ORM\EntityManagerHelperTrait;
 use OrangeHRM\Entity\Employee;
+use OrangeHRM\Entity\WfoAssignment;
 use OrangeHRM\Entity\WfoPolicyVersion;
 use OrangeHRM\Entity\WfoSchedule;
 use OrangeHRM\Wfo\Api\Model\WfoScheduleModel;
@@ -68,7 +69,9 @@ class ScheduleBulkService
 
     /**
      * Current employees by last then first name, with what is in force today.
-     * @param array{locationId?: int|null, subunitId?: int|null, jobTitleId?: int|null, empNumber?: int|null, notSetOnly?: bool} $filters
+     * show: all (default); notSet: a fixed policy shown but no schedule shown; changesComing: something shown starts
+     * later or a next one is known.
+     * @param array{locationId?: int|null, subunitId?: int|null, jobTitleId?: int|null, empNumber?: int|null, notSetOnly?: bool, show?: string|null} $filters
      * @return array[] see WfoScheduleEmployeeAPI
      * @throws InvalidParamException more than MAX_EMPLOYEES employees match
      */
@@ -88,6 +91,16 @@ class ScheduleBulkService
                 fn (array $employee) => !isset($schedules[$employee['empNumber']])
             ));
         }
+        $resolved = $this->resolveShownAndNext($empNumbers, $today);
+        $show = $filters['show'] ?? 'all';
+        if ($show === 'notSet' || $show === 'changesComing') {
+            $employees = array_values(array_filter(
+                $employees,
+                fn (array $employee) => $show === 'notSet'
+                    ? $this->isNotSet($resolved[$employee['empNumber']])
+                    : $this->hasChangesComing($resolved[$employee['empNumber']], $today)
+            ));
+        }
         if (count($employees) > self::MAX_EMPLOYEES) {
             throw $this->invalidParam('filters', 'Narrow the filters');
         }
@@ -96,15 +109,16 @@ class ScheduleBulkService
         $locations = $dao->getLocationNamesOf($empNumbers);
         $policies = $this->getPoliciesInForce($empNumbers, $today);
         $userIds = [];
-        foreach ($schedules as $schedule) {
+        foreach (array_merge(array_values($schedules), array_filter(array_column($resolved, 'shownSchedule'))) as $schedule) {
             $userId = $this->getAuthorUserId($schedule);
             $userId === null || $userIds[$userId] = $userId;
         }
         $authors = $dao->getUserEmployeeNames(array_values($userIds));
 
-        return array_map(function (array $employee) use ($locations, $policies, $schedules, $authors) {
+        return array_map(function (array $employee) use ($locations, $policies, $schedules, $authors, $resolved) {
             $empNumber = $employee['empNumber'];
             $schedule = $schedules[$empNumber] ?? null;
+            $found = $resolved[$empNumber];
             return [
                 'empNumber' => $empNumber,
                 'employeeId' => $employee['employeeId'],
@@ -116,8 +130,144 @@ class ScheduleBulkService
                 'weekdays' => $schedule === null ? [] : $schedule->getWeekdayNames(),
                 'effectiveFrom' => $schedule?->getEffectiveFrom()->format('Y-m-d'),
                 'source' => $this->getSource($schedule, $authors),
+                'shown' => [
+                    'policy' => $found['shownPolicy'],
+                    'schedule' => $found['shownSchedule'] === null ? null : [
+                        'weekdays' => $found['shownSchedule']->getWeekdayNames(),
+                        'from' => $found['shownSchedule']->getEffectiveFrom()->format('Y-m-d'),
+                        'source' => $this->getSource($found['shownSchedule'], $authors),
+                    ],
+                ],
+                'next' => [
+                    'policy' => $found['nextPolicy'],
+                    'schedule' => $found['nextSchedule'] === null ? null : [
+                        'weekdays' => $found['nextSchedule']->getWeekdayNames(),
+                        'from' => $found['nextSchedule']->getEffectiveFrom()->format('Y-m-d'),
+                    ],
+                ],
             ];
         }, $employees);
+    }
+
+    /**
+     * What to show for each employee: the one in force today, or when none is yet, the first upcoming; and the one
+     * after it. One query each for schedules, assignments and the versions of the policies involved.
+     * @param int[] $empNumbers
+     * @return array<int, array{shownSchedule: ?WfoSchedule, nextSchedule: ?WfoSchedule, shownPolicy: ?array, nextPolicy: ?array}> by employee
+     */
+    public function resolveShownAndNext(array $empNumbers, DateTimeInterface $today): array
+    {
+        $dao = $this->getWfoEmployeeSetupDao();
+        $schedules = [];
+        foreach ($dao->getSchedulesOf($empNumbers) as $schedule) {
+            $schedules[$schedule->getEmployee()->getEmpNumber()][] = $schedule;
+        }
+        $assignments = [];
+        $policyIds = [];
+        foreach ($dao->getAssignmentsOf($empNumbers) as $assignment) {
+            $assignments[$assignment->getEmployee()->getEmpNumber()][] = $assignment;
+            $assignment->getPolicy() === null || $policyIds[$assignment->getPolicy()->getId()] = true;
+        }
+        $versions = [];
+        foreach ($this->getPolicyService()->getWfoPolicyDao()->getPolicyVersionsOf(array_keys($policyIds)) as $version) {
+            $versions[$version->getPolicy()->getId()][] = $version;
+        }
+
+        $resolved = [];
+        foreach ($empNumbers as $empNumber) {
+            [$shown, $next] = $this->pickShownAndNext($schedules[$empNumber] ?? [], $today);
+            [$shownAssignment, $nextAssignment] = $this->pickShownAndNext($assignments[$empNumber] ?? [], $today);
+            $shownPolicy = null;
+            $nextPolicy = null;
+            if ($shownAssignment !== null) {
+                $start = max($today, $shownAssignment->getEffectiveFrom());
+                $shownVersion = $this->versionOn($versions, $shownAssignment, $start);
+                $shownPolicy = $this->describePolicy($shownAssignment, $shownVersion, $shownAssignment->getEffectiveFrom());
+                if ($nextAssignment !== null) {
+                    $nextPolicy = $this->describePolicy(
+                        $nextAssignment,
+                        $this->versionOn($versions, $nextAssignment, $nextAssignment->getEffectiveFrom()),
+                        $nextAssignment->getEffectiveFrom()
+                    );
+                }
+                $policyId = $shownAssignment->getPolicy()?->getId();
+                // a later version of the same policy, unless a new assignment takes over first
+                $after = $shownVersion === null ? $start : max($today, $shownVersion->getEffectiveFrom());
+                foreach ($versions[$policyId] ?? [] as $version) {
+                    if ($version->getEffectiveFrom() > $after) {
+                        if ($nextAssignment === null || $version->getEffectiveFrom() < $nextAssignment->getEffectiveFrom()) {
+                            $nextPolicy = $this->describePolicy($shownAssignment, $version, $version->getEffectiveFrom());
+                        }
+                        break;
+                    }
+                }
+            }
+            $resolved[$empNumber] = [
+                'shownSchedule' => $shown,
+                'nextSchedule' => $next,
+                'shownPolicy' => $shownPolicy,
+                'nextPolicy' => $nextPolicy,
+            ];
+        }
+        return $resolved;
+    }
+
+    /**
+     * @param WfoSchedule[]|WfoAssignment[] $rows by effective_from
+     * @return array{0: ?object, 1: ?object} the last on or before today (else the first after it), and the one after
+     */
+    private function pickShownAndNext(array $rows, DateTimeInterface $today): array
+    {
+        $index = null;
+        foreach ($rows as $i => $row) {
+            if ($row->getEffectiveFrom() <= $today) {
+                $index = $i;
+            }
+        }
+        $index ??= $rows === [] ? null : 0;
+        return $index === null ? [null, null] : [$rows[$index], $rows[$index + 1] ?? null];
+    }
+
+    /**
+     * @param array<int, WfoPolicyVersion[]> $versions by policy, by effective_from
+     */
+    private function versionOn(array $versions, WfoAssignment $assignment, DateTimeInterface $date): ?WfoPolicyVersion
+    {
+        $found = null;
+        foreach ($versions[$assignment->getPolicy()?->getId()] ?? [] as $version) {
+            if ($version->getEffectiveFrom() <= $date) {
+                $found = $version;
+            }
+        }
+        return $found;
+    }
+
+    private function describePolicy(WfoAssignment $assignment, ?WfoPolicyVersion $version, DateTimeInterface $from): array
+    {
+        $policy = $assignment->getPolicy();
+        $type = $policy === null ? 'EXEMPT' : ($version === null ? 'NONE' : $version->getScheduleType());
+        $counted = $type === WfoPolicyVersion::SCHEDULE_TYPE_FIXED || $type === WfoPolicyVersion::SCHEDULE_TYPE_FLEX;
+        return [
+            'name' => $policy === null ? 'Exempt' : $policy->getName(),
+            'period' => $version?->getPeriod(),
+            'scheduleType' => $type,
+            'requiredDays' => $counted ? $version->getRequiredDays() : null,
+            'from' => $from->format('Y-m-d'),
+        ];
+    }
+
+    private function isNotSet(array $found): bool
+    {
+        return ($found['shownPolicy']['scheduleType'] ?? null) === WfoPolicyVersion::SCHEDULE_TYPE_FIXED
+            && $found['shownSchedule'] === null;
+    }
+
+    private function hasChangesComing(array $found, DateTimeInterface $today): bool
+    {
+        return $found['nextPolicy'] !== null
+            || $found['nextSchedule'] !== null
+            || ($found['shownPolicy'] !== null && $found['shownPolicy']['from'] > $today->format('Y-m-d'))
+            || ($found['shownSchedule'] !== null && $found['shownSchedule']->getEffectiveFrom() > $today);
     }
 
     /**

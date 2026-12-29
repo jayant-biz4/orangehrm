@@ -39,9 +39,13 @@ class CurrentScheduleExport
     use WfoClockTrait;
 
     public const HEADERS = [
-        'Employee Id', 'Name', 'Location(s)', 'Sub-unit', 'Job title', 'Policy', 'Office days', 'Effective from',
+        'Employee Id', 'Name', 'Location(s)', 'Sub-unit', 'Job title', 'Policy', 'Type', 'Office days', 'Effective from',
         'Set by', 'Upload', 'Remark', 'Next change', 'Next office days',
     ];
+
+    private const PERIODS = ['W' => 'week', 'M' => 'month', 'Q' => 'quarter'];
+    private const PERIOD_ADJECTIVES = ['W' => 'Weekly', 'M' => 'Monthly', 'Q' => 'Quarterly'];
+    private const TYPES = ['FIXED' => 'Fixed', 'FLEX' => 'Flexible', 'BLOCK' => 'Block'];
 
     private ?WfoEmployeeSetupDao $wfoEmployeeSetupDao = null;
     private ?WfoScheduleUploadDao $wfoScheduleUploadDao = null;
@@ -113,19 +117,9 @@ class CurrentScheduleExport
         $employees = $dao->getScheduleEmployeeRows(null);
         $empNumbers = array_column($employees, 'empNumber');
         $locations = $dao->getLocationNamesOf($empNumbers);
-        $policies = $this->getScheduleBulkService()->getPoliciesInForce($empNumbers, $today);
+        $resolved = $this->getScheduleBulkService()->resolveShownAndNext($empNumbers, $today);
+        $inForce = array_filter(array_column($resolved, 'shownSchedule'));
 
-        // by employee then date: the last one on or before today is in force, the first after it is next
-        $inForce = [];
-        $next = [];
-        foreach ($dao->getSchedulesOf($empNumbers) as $schedule) {
-            $empNumber = $schedule->getEmployee()->getEmpNumber();
-            if ($schedule->getEffectiveFrom() <= $today) {
-                $inForce[$empNumber] = $schedule;
-            } else {
-                $next[$empNumber] ??= $schedule;
-            }
-        }
         $userIds = [];
         $uploadIds = [];
         foreach ($inForce as $schedule) {
@@ -140,7 +134,8 @@ class CurrentScheduleExport
         $rows = [];
         foreach ($employees as $employee) {
             $empNumber = $employee['empNumber'];
-            $schedule = $inForce[$empNumber] ?? null;
+            $schedule = $resolved[$empNumber]['shownSchedule'];
+            $policy = $resolved[$empNumber]['shownPolicy'];
             $setBy = 'Not set';
             $upload = '';
             if ($schedule !== null) {
@@ -158,15 +153,16 @@ class CurrentScheduleExport
                     $setBy = 'Earlier setup';
                 }
             }
-            $following = $next[$empNumber] ?? null;
+            $following = $resolved[$empNumber]['nextSchedule'];
             $rows[] = [
                 $employee['employeeId'] ?? '',
                 trim($employee['firstName'] . ' ' . $employee['lastName']),
                 implode(', ', $locations[$empNumber] ?? []),
                 $employee['subunit'] ?? '',
                 $employee['jobTitle'] === null ? '' : $employee['jobTitle'],
-                $policies[$empNumber]['name'] ?? '',
-                $this->days($schedule),
+                $policy['name'] ?? '',
+                $this->type($policy),
+                $this->officeDays($policy, $schedule),
                 $schedule?->getEffectiveFrom()->format('Y-m-d') ?? '',
                 $setBy,
                 $upload,
@@ -181,5 +177,30 @@ class CurrentScheduleExport
     private function days(?WfoSchedule $schedule): string
     {
         return $schedule === null ? '' : implode(',', $schedule->getWeekdayNames());
+    }
+
+    private function type(?array $policy): string
+    {
+        $type = $policy['scheduleType'] ?? 'NONE';
+        if ($type === 'EXEMPT') {
+            return 'Exempt';
+        }
+        $period = self::PERIOD_ADJECTIVES[$policy['period'] ?? ''] ?? null;
+        $label = self::TYPES[$type] ?? null;
+        return $period === null || $label === null ? '' : $period . ' · ' . $label;
+    }
+
+    private function officeDays(?array $policy, ?WfoSchedule $schedule): string
+    {
+        switch ($policy['scheduleType'] ?? 'NONE') {
+            case 'FLEX':
+                return $policy['requiredDays'] . ' days a ' . self::PERIODS[$policy['period']] . ', any days';
+            case 'BLOCK':
+                return 'Block';
+            case 'EXEMPT':
+                return '—';
+            default:
+                return $this->days($schedule);
+        }
     }
 }
