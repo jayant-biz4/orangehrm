@@ -163,3 +163,45 @@ Via `WfoMailer`, same pattern as exceptions:
   direct-reportee check in the API; the core role's chain visibility must not leak through).
 - Lang strings (values unique across groups, see `LangStringHelper`).
 - Whether the side-effect summary comes from a preview endpoint or from the decision dialog's own query.
+
+## Addendum 2026-12-29: send back, PM/DM comments, manager emails
+
+Asked by the user after trying the first build on the test server.
+
+### Send back for more information (user decisions)
+
+- New status `INFO_REQUESTED`, shown as "Needs information". It is active: it blocks overlapping requests like
+  `PENDING`, never excuses days.
+- WFO HR can **send back** a `PENDING` request with a note (required, max 1000). HR never on their own request.
+- The applicant can then change dates, home town, reason and documents, and must write a reply (required, max
+  1000) to **resubmit**: status goes back to `PENDING`, `requested_from/to` and `from/to` take the new dates. The
+  apply rules run again (overlap excluding itself, block policy, back-dating, visibility setting).
+- While `INFO_REQUESTED`: the applicant can cancel it and add/remove documents; HR can reject or cancel it. HR
+  can't approve it until it's resubmitted (builder's call: approval decides on what the applicant last sent).
+- Any number of rounds. **Full thread**: every HR note and applicant reply is kept, in order, with author and
+  time, and shown to everyone who can see the request (applicant included). Purged with the request; included in
+  the GDPR access export.
+
+### PM/DM comments (user decision)
+
+- The name picker is relabelled "PM and/or DM consulted".
+- New free-text "Comments from PM and/or DM" (optional, max 2000), entered by HR when approving, rejecting,
+  sending back or recording. Like the names, hidden from the applicant on /my; HR, Viewers and supervisors see it.
+
+### Emails (user decisions)
+
+| Event | To |
+|---|---|
+| Employee applies | WFO HR; managers |
+| HR sends back | Employee (with the note) |
+| Employee resubmits | WFO HR (with the reply) |
+| HR records a period | Employee; managers |
+| HR approves / rejects / ends early / cancels | Employee; managers |
+| Employee cancels | WFO HR; managers |
+
+**Managers** of an employee = their direct supervisors (Report-to) plus their **DM**: walking up Report-to
+from the employee level by level (supervisor, supervisor's supervisor, …), the first level that contains a WFO
+Viewer gives the DM(s), whether or not they have a work email (one without email gets nothing; the walk does not
+go further). Not WFO Viewers in general. Each person once; never the performer or the employee; terminated
+employees and those without a work email get nothing; cycle-safe. No managers mail for send-back/resubmit
+rounds. A manager who is also WFO HR gets only the HR mail for the same event.
