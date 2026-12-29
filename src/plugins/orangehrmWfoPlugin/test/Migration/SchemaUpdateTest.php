@@ -599,8 +599,9 @@ class SchemaUpdateTest extends KernelTestCase
             )
         );
         $this->assertEquals(
-            // + apiv2_wfo_client_posting_uploads, + 4 home-town request groups, + 2 home-town preview groups
-            36,
+            // + apiv2_wfo_client_posting_uploads, + 4 home-town request groups, + 2 home-town preview groups,
+            // + apiv2_wfo_schedule_today
+            37,
             $this->countRows("SELECT COUNT(*) FROM ohrm_data_group WHERE name LIKE 'apiv2\\_wfo\\_%'")
         );
         $this->assertEquals(

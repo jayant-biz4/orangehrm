@@ -360,9 +360,12 @@ class ScheduleBulkService
     }
 
     /**
+     * Current employees matching the location, sub-unit (with the ones below it), job title and employee filters;
+     * also used by TodayScheduleService
+     * @param array{locationId?: int|null, subunitId?: int|null, jobTitleId?: int|null, empNumber?: int|null} $filters
      * @return int[]|null null: no filter
      */
-    private function getMatchingEmpNumbers(array $filters): ?array
+    public function getMatchingEmpNumbers(array $filters): ?array
     {
         $listFilters = [];
         foreach (['locationId' => 'locationIds', 'subunitId' => 'subunitIds', 'jobTitleId' => 'jobTitleIds'] as $key => $listKey) {

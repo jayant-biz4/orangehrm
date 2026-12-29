@@ -53,6 +53,11 @@ wfo_current_schedule_export:
   controller: OrangeHRM\Wfo\Controller\File\CurrentScheduleExportController::handle
   methods: [ GET ]
 
+wfo_export_today_schedule:
+  path: /wfo/export/today-schedule.xlsx
+  controller: OrangeHRM\Wfo\Controller\File\TodayScheduleExportController::handle
+  methods: [ GET ]
+
 wfo_schedule_upload_file:
   path: /wfo/export/schedule-uploads/{id}/file
   controller: OrangeHRM\Wfo\Controller\File\ScheduleUploadFileController::handle
@@ -176,6 +181,13 @@ apiv2_wfo_schedule_employees:
   methods: [ GET ]
   defaults:
     _api: OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI
+
+apiv2_wfo_schedule_today:
+  path: /api/v2/wfo/schedule-today
+  controller: OrangeHRM\Core\Controller\Rest\V2\GenericRestController::handle
+  methods: [ GET ]
+  defaults:
+    _api: OrangeHRM\Wfo\Api\WfoScheduleTodayAPI
 
 apiv2_wfo_schedules_bulk:
   path: /api/v2/wfo/schedules/bulk

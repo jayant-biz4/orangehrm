@@ -76,13 +76,23 @@ class CurrentScheduleExport
      */
     public function getContent(): string
     {
-        $rows = $this->getRows();
+        return self::toXlsx('Current schedule', self::HEADERS, $this->getRows());
+    }
+
+    /**
+     * One sheet of text cells with a bold, frozen, filtered header row; also used by TodayScheduleExport
+     * @param string[] $headers
+     * @param array<int, array<int, string>> $rows
+     * @return string .xlsx content
+     */
+    public static function toXlsx(string $title, array $headers, array $rows): string
+    {
         WfoLibraries::load();
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Current schedule');
-        $lastColumn = Coordinate::stringFromColumnIndex(count(self::HEADERS));
-        foreach (array_merge([self::HEADERS], $rows) as $index => $cells) {
+        $sheet->setTitle($title);
+        $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
+        foreach (array_merge([$headers], $rows) as $index => $cells) {
             foreach (array_values($cells) as $column => $value) {
                 // Text, so Excel keeps Employee Ids and dates as written
                 $sheet->setCellValueExplicit(
@@ -92,7 +102,7 @@ class CurrentScheduleExport
                 );
             }
         }
-        foreach (range(1, count(self::HEADERS)) as $column) {
+        foreach (range(1, count($headers)) as $column) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($column))->setWidth(18);
         }
         $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true);

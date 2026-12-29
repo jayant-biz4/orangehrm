@@ -66,6 +66,7 @@ use OrangeHRM\Wfo\Api\WfoScheduleAPI;
 use OrangeHRM\Wfo\Api\WfoClientPostingUploadAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleBulkAPI;
 use OrangeHRM\Wfo\Api\WfoScheduleEmployeeAPI;
+use OrangeHRM\Wfo\Api\WfoScheduleTodayAPI;
 
 /**
  * Review Focus 1: API access comes from the seeded data groups (installer/Migration/Fork/Wfo/permission/api.yaml),
@@ -212,6 +213,7 @@ class WfoApiPermissionTest extends KernelTestCase
             WfoScheduleUploadAPI::class => [true, true, true, false],
             WfoScheduleAPI::class => [true, false, false, false],
             WfoScheduleEmployeeAPI::class => [true, false, false, false],
+            WfoScheduleTodayAPI::class => [true, false, false, false],
             WfoLookupAPI::class => [true, false, false, false],
             WfoEmployeeLookupAPI::class => [true, false, false, false],
             WfoPolicyAPI::class => [true, false, false, false],
@@ -278,6 +280,22 @@ class WfoApiPermissionTest extends KernelTestCase
         $this->assertSame($none, $this->getCrud(5, WfoScheduleBulkAPI::class));
         $this->assertSame($none, $this->getCrud(7, WfoScheduleEmployeeAPI::class));
         $this->assertSame($none, $this->getCrud(7, WfoScheduleBulkAPI::class));
+    }
+
+    public function testTodaysScheduleIsForWfoHrAndPlanner(): void
+    {
+        // the Admin (user 5) is a WFO viewer; 7 is a planner
+        $this->getEntityManager()->getConnection()->insert('ohrm_wfo_role_rule', [
+            'role' => WfoRoleRule::ROLE_VIEWER,
+            'rule_type' => WfoRoleRule::RULE_TYPE_USER,
+            'ref_id' => 5,
+            'created_at' => '2026-12-01 00:00:00',
+        ]);
+        $this->makePlanner(7);
+        $readOnly = [true, false, false, false];
+        $this->assertSame($readOnly, $this->getCrud(1, WfoScheduleTodayAPI::class));
+        $this->assertSame($readOnly, $this->getCrud(7, WfoScheduleTodayAPI::class));
+        $this->assertSame([false, false, false, false], $this->getCrud(5, WfoScheduleTodayAPI::class));
     }
 
     public function testClientPostingUploadsAreForWfoHrOnly(): void

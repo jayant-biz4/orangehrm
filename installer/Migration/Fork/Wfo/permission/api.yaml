@@ -140,6 +140,19 @@ apiv2_wfo_schedule_employees:
     - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
     - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
 
+apiv2_wfo_schedule_today:
+  description: 'API-v2 WFO - Schedule Today'
+  api: OrangeHRM\Wfo\Api\WfoScheduleTodayAPI
+  module: wfo
+  allowed:
+    read: true
+    create: false
+    update: false
+    delete: false
+  permissions:
+    - { role: WfoHr, permission: { read: true, create: false, update: false, delete: false } }
+    - { role: WfoPlanner, permission: { read: true, create: false, update: false, delete: false } }
+
 apiv2_wfo_schedules_bulk:
   description: 'API-v2 WFO - Schedules Bulk Save'
   api: OrangeHRM\Wfo\Api\WfoScheduleBulkAPI
