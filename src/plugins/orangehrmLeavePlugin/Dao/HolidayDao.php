@@ -210,16 +210,6 @@ class HolidayDao extends BaseDao
     }
 
     /**
-     * @return int
-     */
-    public function getLocationCount(): int
-    {
-        $q = $this->createQueryBuilder(Location::class, 'location');
-        $q->select($q->expr()->count('location.id'));
-        return (int)$q->getQuery()->getSingleScalarResult();
-    }
-
-    /**
      * @return int[]
      */
     public function getAllLocationIds(): array

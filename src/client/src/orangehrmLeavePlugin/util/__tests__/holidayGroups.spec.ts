@@ -80,9 +80,6 @@ describe('orangehrmLeavePlugin/util/holidayGroups', () => {
       'leave.holiday_location_clash|Pune',
     );
     expect(clashMessage('clash', null, t)).toBe('leave.holiday_date_clash');
-    expect(clashMessage('allLocations', null, t)).toBe(
-      'leave.holiday_all_locations',
-    );
     expect(clashMessage('clash', pune, t, true)).toBe(
       'leave.optional_holiday_location_clash|Pune',
     );

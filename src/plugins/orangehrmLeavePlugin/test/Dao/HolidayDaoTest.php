@@ -259,11 +259,6 @@ class HolidayDaoTest extends TestCase
         $this->assertEquals([9], $this->ids($this->holidayDao->getSameDateHolidays(new DateTime('2030-09-10'), true, null)));
     }
 
-    public function testGetLocationCount(): void
-    {
-        $this->assertEquals(2, $this->holidayDao->getLocationCount());
-    }
-
     public function testDeleteHolidays(): void
     {
         $toTobedeletedIds = [1, 2];

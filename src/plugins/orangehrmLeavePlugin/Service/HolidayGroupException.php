@@ -31,7 +31,7 @@ class HolidayGroupException extends Exception
     private ?array $location;
 
     /**
-     * @param string $reason HolidayService::VALIDATION_CLASH or HolidayService::VALIDATION_ALL_LOCATIONS
+     * @param string $reason HolidayService::VALIDATION_CLASH
      * @param array{id: int, name: string}|null $location the clashing location, when one is named
      */
     public function __construct(string $reason, ?array $location = null)
