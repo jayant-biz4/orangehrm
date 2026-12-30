@@ -207,6 +207,12 @@ exist, re-enter their secrets.
 1. Deploy the code (includes `web/dist`).
 2. `php bin/console orangehrm:webhooks:schema` (tables, setting, screens, menu, permissions, texts;
    safe to re-run).
+   - Texts: the webhook labels must not repeat any other lang string's value. The installer finds a row
+     by its value, so an equal value takes the other row over. Five did (Generate, Failed, Event, Events,
+     Send Test), which left `general.generate`, `general.failed`, `claim.event`, `claim.events` and
+     `admin.send_test` missing. The webhook labels now have their own values, and this step gives the
+     taken rows back to their core ids (`SchemaUpdate::giveBackTakenLangStrings`). `ForkLangStringTest`
+     fails if any fork value repeats another lang string's value.
 3. `php bin/console orm:generate-proxies` and `php bin/console cache:clear` (new entities: without
    proxies the delivery job fails with "Failed opening required ... __CG__OrangeHRMEntityWebhook.php").
 4. Add the receiver's host to the allowlist (Webhooks page or `orangehrm:webhooks:allowlist add <host>`).
