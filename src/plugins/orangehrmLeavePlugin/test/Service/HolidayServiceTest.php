@@ -27,6 +27,7 @@ use OrangeHRM\Framework\Services;
 use OrangeHRM\Leave\Dao\HolidayDao;
 use OrangeHRM\Leave\Api\Model\HolidayModel;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
+use OrangeHRM\Leave\Service\HolidayGroupException;
 use OrangeHRM\Leave\Service\HolidayService;
 use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Pim\Service\EmployeeService;
@@ -41,6 +42,7 @@ class HolidayServiceTest extends KernelTestCase
 {
     private HolidayService $holidayService;
     private $fixture;
+    private FilesystemAdapter $cache;
 
     protected function setUp(): void
     {
@@ -48,6 +50,7 @@ class HolidayServiceTest extends KernelTestCase
         $this->holidayService = new HolidayService();
         $cache = new FilesystemAdapter();
         $cache->clear();
+        $this->cache = $cache;
         $this->createKernelWithMockServices([Services::CACHE => $cache, Services::EMPLOYEE_SERVICE => new EmployeeService()]);
     }
 
@@ -1153,5 +1156,300 @@ class HolidayServiceTest extends KernelTestCase
 
         $expected = TestDataService::loadObjectListFromArray(Holiday::class, $expectedArray);
         $this->compareHolidays($expected, $result);
+    }
+
+    /**
+     * Stored rows of a holiday name, read with a fresh query (not the entity manager)
+     * @return array<int, array{id: int, location_id: int|null, date: string, recurring: int, length: int}>
+     */
+    private function storedRows(string $name): array
+    {
+        $rows = Doctrine::getEntityManager()->getConnection()->fetchAllAssociative(
+            'SELECT id, location_id, date, recurring, length FROM ohrm_holiday WHERE description = ? ORDER BY id',
+            [$name]
+        );
+        return array_map(fn (array $row) => [
+            'id' => (int)$row['id'],
+            'location_id' => $row['location_id'] === null ? null : (int)$row['location_id'],
+            'date' => $row['date'],
+            'recurring' => (int)$row['recurring'],
+            'length' => (int)$row['length'],
+        ], $rows);
+    }
+
+    private function insertRow(string $name, string $date, ?int $locationId): int
+    {
+        $connection = Doctrine::getEntityManager()->getConnection();
+        $connection->insert('ohrm_holiday', [
+            'description' => $name,
+            'date' => $date,
+            'recurring' => 0,
+            'length' => 8,
+            'location_id' => $locationId,
+        ]);
+        return (int)$connection->lastInsertId();
+    }
+
+    private function ids(array $holidays): array
+    {
+        return array_map(fn (Holiday $holiday) => $holiday->getId(), $holidays);
+    }
+
+    public function testGroupRefusedWhenTargetPlusOthersCoverEveryLocation(): void
+    {
+        TestDataService::populate($this->fixture);
+        $this->assertSame(
+            ['reason' => HolidayService::VALIDATION_ALL_LOCATIONS, 'location' => null],
+            $this->holidayService->validateHolidayGroup(new DateTime('2027-03-10'), false, [1, 2], [])
+        );
+        try {
+            $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-03-10'), false, 8, [1, 2]);
+            $this->fail('Expected HolidayGroupException');
+        } catch (HolidayGroupException $e) {
+            $this->assertSame(HolidayService::VALIDATION_ALL_LOCATIONS, $e->getReason());
+            $this->assertNull($e->getLocation());
+        }
+        $this->assertSame([], $this->storedRows('Holi'));
+    }
+
+    public function testGroupClashNamesTheLocation(): void
+    {
+        TestDataService::populate($this->fixture);
+        $this->assertSame(
+            ['reason' => HolidayService::VALIDATION_CLASH, 'location' => ['id' => 2, 'name' => 'Kandy']],
+            $this->holidayService->validateHolidayGroup(new DateTime('2027-04-01'), false, [1, 2], [])
+        );
+    }
+
+    public function testOrgWideTargetClashesWithAnyRow(): void
+    {
+        TestDataService::populate($this->fixture);
+        $this->assertSame(
+            ['reason' => HolidayService::VALIDATION_CLASH, 'location' => null],
+            $this->holidayService->validateHolidayGroup(new DateTime('2027-04-01'), false, [], [])
+        );
+        $this->assertNull($this->holidayService->validateHolidayGroup(new DateTime('2027-06-30'), false, [], []));
+    }
+
+    public function testCreateGroupWritesOneRowPerLocation(): void
+    {
+        TestDataService::populate($this->fixture);
+        $rows = $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-06-01'), false, 4, [2, 1]);
+        $this->assertCount(2, $rows);
+        $stored = $this->storedRows('Holi');
+        $this->assertSame([1, 2], array_column($stored, 'location_id'));
+        foreach ($stored as $row) {
+            $this->assertSame(['2027-06-01', 0, 4], [$row['date'], $row['recurring'], $row['length']]);
+        }
+
+        $this->holidayService->createHolidayGroup('Vesak', new DateTime('2027-06-02'), true, 8, [1, 2, 3]);
+        $this->assertSame([null], array_column($this->storedRows('Vesak'), 'location_id'));
+        $this->assertSame(1, $this->storedRows('Vesak')[0]['recurring']);
+
+        $this->holidayService->createHolidayGroup('Poson', new DateTime('2027-06-03'), false, 8, []);
+        $this->assertSame([null], array_column($this->storedRows('Poson'), 'location_id'));
+    }
+
+    public function testUpdateGroupUnchangedIsValid(): void
+    {
+        TestDataService::populate($this->fixture);
+        $rows = $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-06-10'), false, 8, [1, 2]);
+        $ids = $this->ids($rows);
+        $saved = $this->holidayService->updateHolidayGroup(
+            $rows[0],
+            'Holi',
+            new DateTime('2027-06-10'),
+            false,
+            8,
+            [1, 2],
+            null
+        );
+        $this->assertSame($ids, $this->ids($saved));
+        $this->assertSame($ids, array_column($this->storedRows('Holi'), 'id'));
+    }
+
+    public function testUpdateGroupAddsAndRemovesOneLocation(): void
+    {
+        TestDataService::populate($this->fixture);
+        $rows = $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-06-10'), false, 8, [1, 2]);
+        [$a] = $this->ids($rows);
+
+        $saved = $this->holidayService->updateHolidayGroup($rows[0], 'Holi', new DateTime('2027-06-10'), false, 8, [1], null);
+        $this->assertSame([$a], $this->ids($saved));
+        $this->assertSame([[$a, 1]], array_map(fn ($r) => [$r['id'], $r['location_id']], $this->storedRows('Holi')));
+
+        $saved = $this->holidayService->updateHolidayGroup($saved[0], 'Holi', new DateTime('2027-06-10'), false, 8, [1, 3], null);
+        $stored = $this->storedRows('Holi');
+        $this->assertCount(2, $saved);
+        $this->assertSame($a, $stored[0]['id']);
+        $this->assertSame([1, 3], array_column($stored, 'location_id'));
+    }
+
+    public function testUpdateGroupToOrgWideAndBack(): void
+    {
+        TestDataService::populate($this->fixture);
+        $rows = $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-06-10'), false, 8, [1, 2]);
+        [$a] = $this->ids($rows);
+
+        $saved = $this->holidayService->updateHolidayGroup($rows[1], 'Holi', new DateTime('2027-06-10'), false, 8, [], null);
+        $this->assertSame([$a], $this->ids($saved));
+        $this->assertSame([[$a, null]], array_map(fn ($r) => [$r['id'], $r['location_id']], $this->storedRows('Holi')));
+
+        $saved = $this->holidayService->updateHolidayGroup($saved[0], 'Holi', new DateTime('2027-06-10'), false, 8, [1, 2], null);
+        $stored = $this->storedRows('Holi');
+        $this->assertCount(2, $saved);
+        $this->assertSame([$a, 1], [$stored[0]['id'], $stored[0]['location_id']]);
+        $this->assertSame(2, $stored[1]['location_id']);
+    }
+
+    public function testUpdateGroupDeletesExtraOrgWideRows(): void
+    {
+        TestDataService::populate($this->fixture);
+        $first = $this->insertRow('Poya', '2027-06-20', null);
+        $this->insertRow('Poya', '2027-06-20', null);
+        $row = Doctrine::getEntityManager()->getRepository(Holiday::class)->find($first);
+
+        $this->holidayService->updateHolidayGroup($row, 'Poya', new DateTime('2027-06-20'), false, 8, [1], null);
+        $this->assertSame([[$first, 1]], array_map(fn ($r) => [$r['id'], $r['location_id']], $this->storedRows('Poya')));
+    }
+
+    public function testUpdateGroupMovesDateOfEveryRow(): void
+    {
+        TestDataService::populate($this->fixture);
+        $row = Doctrine::getEntityManager()->getRepository(Holiday::class)->find(10);
+        // 2027-01-26 (the brief's example) is taken by the org-wide recurring Republic Day, so 09-05 is used
+        $saved = $this->holidayService->updateHolidayGroup(
+            $row,
+            'Harvest Day',
+            new DateTime('2027-09-05'),
+            true,
+            8,
+            [1, 2],
+            null
+        );
+        $this->assertSame([10, 11], $this->ids($saved));
+        $this->assertSame(['2027-09-05', '2027-09-05'], array_column($this->storedRows('Harvest Day'), 'date'));
+    }
+
+    public function testUpdateGroupOnlyTouchesLoadedIds(): void
+    {
+        TestDataService::populate($this->fixture);
+        $rows = $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-06-25'), false, 8, [1, 2]);
+        [$a, $b] = $this->ids($rows);
+        $c = $this->insertRow('Holi', '2027-06-25', 3);
+
+        $this->holidayService->updateHolidayGroup($rows[0], 'Holi', new DateTime('2027-06-25'), false, 8, [1], [$a, $b]);
+        $this->assertSame(
+            [[$a, 1], [$c, 3]],
+            array_map(fn ($r) => [$r['id'], $r['location_id']], $this->storedRows('Holi'))
+        );
+    }
+
+    public function testValidateHolidayUnchangedForSingleRows(): void
+    {
+        TestDataService::populate($this->fixture);
+        $this->assertNull($this->holidayService->validateHoliday($this->newHoliday('2027-06-30', false, 1)));
+        $this->assertSame(
+            HolidayService::VALIDATION_CLASH,
+            $this->holidayService->validateHoliday($this->newHoliday('2027-04-01', false, 2))
+        );
+        $this->assertSame(
+            HolidayService::VALIDATION_CLASH,
+            $this->holidayService->validateHoliday($this->newHoliday('2027-03-10', false, null))
+        );
+        $this->assertSame(
+            HolidayService::VALIDATION_ALL_LOCATIONS,
+            $this->holidayService->validateHoliday($this->newHoliday('2021-08-20', false, 3))
+        );
+    }
+
+    public function testFailedGroupWriteClearsCache(): void
+    {
+        TestDataService::populate($this->fixture);
+        $key = HolidayService::LEAVE_HOLIDAYS_CACHE_KEY_PREFIX . '.test';
+        $this->cache->get($key, fn () => 'cached');
+        $this->assertTrue($this->cache->hasItem($key));
+
+        $failingDao = new class () extends HolidayDao {
+            private int $calls = 0;
+
+            protected function persist($entity): void
+            {
+                if (++$this->calls === 2) {
+                    throw new \RuntimeException('Second write fails');
+                }
+                parent::persist($entity);
+            }
+        };
+        $holidayService = $this->getMockBuilder(HolidayService::class)
+            ->onlyMethods(['getHolidayDao'])
+            ->getMock();
+        $holidayService->method('getHolidayDao')->willReturn($failingDao);
+
+        try {
+            $holidayService->createHolidayGroup('Holi', new DateTime('2027-06-15'), false, 8, [1, 2]);
+            $this->fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Second write fails', $e->getMessage());
+        }
+        $this->assertFalse($this->cache->hasItem($key));
+        $this->assertSame([], $this->storedRows('Holi'));
+    }
+
+    public function testHolidayGroupsListKeepsYearsApart(): void
+    {
+        TestDataService::populate($this->fixture);
+        $harvest = fn (array $result) => array_values(array_filter(
+            $result['items'],
+            fn (array $item) => $item['rows'][0]->getName() === 'Harvest Day'
+        ));
+
+        $items = $harvest($this->holidayService->getHolidayGroups(
+            new DateTime('2027-01-01'),
+            new DateTime('2028-12-31'),
+            null,
+            false,
+            0,
+            0
+        ));
+        $this->assertCount(2, $items);
+        $this->assertSame(['2027-09-05', '2028-09-05'], array_map(fn ($i) => $i['rows'][0]->getDate()->format('Y-m-d'), $items));
+
+        $items = $harvest($this->holidayService->getHolidayGroups(
+            new DateTime('2027-01-01'),
+            new DateTime('2027-12-31'),
+            null,
+            false,
+            0,
+            0
+        ));
+        $this->assertCount(1, $items);
+        $this->assertSame([10, 11], $items[0]['ids']);
+        $this->assertSame(['Colombo', 'Kandy'], array_column($items[0]['locations'], 'name'));
+    }
+
+    public function testHolidayGroupsFilterSortAndPage(): void
+    {
+        TestDataService::populate($this->fixture);
+        $from = new DateTime('2027-01-01');
+        $to = new DateTime('2027-12-31');
+        $names = fn (array $result) => array_map(fn (array $item) => $item['rows'][0]->getName(), $result['items']);
+
+        $all = $this->holidayService->getHolidayGroups($from, $to, null, false, 0, 0);
+        $this->assertSame(
+            ['Republic Day', 'Local fair', 'Kandy Fair', 'Public Holiday', 'Home Holiday', 'Harvest Day'],
+            $names($all)
+        );
+        $this->assertSame(6, $all['total']);
+
+        $this->assertSame(['Local fair'], $names($this->holidayService->getHolidayGroups($from, $to, 3, false, 0, 0)));
+        $this->assertSame(
+            ['Republic Day', 'Public Holiday', 'Home Holiday'],
+            $names($this->holidayService->getHolidayGroups($from, $to, null, true, 0, 0))
+        );
+
+        $page = $this->holidayService->getHolidayGroups($from, $to, null, false, 2, 1);
+        $this->assertSame(['Local fair', 'Kandy Fair'], $names($page));
+        $this->assertSame(6, $page['total']);
     }
 }

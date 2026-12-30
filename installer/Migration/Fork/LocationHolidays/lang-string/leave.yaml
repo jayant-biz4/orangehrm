@@ -35,3 +35,12 @@ langStrings:
   -
     value: 'Holiday for {location} only'
     unitId: holiday_for_location_only
+  -
+    value: '{location} already has a holiday on this date'
+    unitId: holiday_location_clash
+  -
+    value: '{location} already has an optional holiday on this date'
+    unitId: optional_holiday_location_clash
+  -
+    value: 'Leave empty for all locations'
+    unitId: locations_hint

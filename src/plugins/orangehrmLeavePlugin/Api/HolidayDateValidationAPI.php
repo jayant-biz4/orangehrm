@@ -29,8 +29,10 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRule;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
+use OrangeHRM\Core\Api\V2\Validator\Rules\Composite\AllOf;
 use OrangeHRM\Entity\Holiday;
 use OrangeHRM\Entity\Location;
+use OrangeHRM\Leave\Service\HolidayGroup;
 use OrangeHRM\Leave\Traits\Service\HolidayServiceTrait;
 
 class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
@@ -40,10 +42,12 @@ class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
     public const PARAMETER_DATE = 'date';
     public const PARAMETER_RECURRING = 'recurring';
     public const PARAMETER_LOCATION_ID = 'locationId';
+    public const PARAMETER_LOCATION_IDS = 'locationIds';
     public const PARAMETER_HOLIDAY_ID = 'holidayId';
 
     public const PARAMETER_VALID = 'valid';
     public const PARAMETER_REASON = 'reason';
+    public const PARAMETER_LOCATION = 'location';
 
     /**
      * @OA\Get(
@@ -54,7 +58,20 @@ class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
      *     @OA\Parameter(name="date", in="query", required=true, @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="recurring", in="query", required=false, @OA\Schema(type="boolean")),
      *     @OA\Parameter(name="locationId", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="holidayId", in="query", required=false, @OA\Schema(type="integer")),
+     *     @OA\Parameter(
+     *         name="locationIds[]",
+     *         in="query",
+     *         required=false,
+     *         description="Locations of the group (wins over locationId); empty or every location = organization-wide",
+     *         @OA\Schema(type="array", @OA\Items(type="integer"))
+     *     ),
+     *     @OA\Parameter(
+     *         name="holidayId",
+     *         in="query",
+     *         required=false,
+     *         description="Holiday being edited: every row of its group is left out of the check",
+     *         @OA\Schema(type="integer")
+     *     ),
      *     @OA\Response(
      *         response="200",
      *         description="Success",
@@ -64,6 +81,14 @@ class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
      *                 type="object",
      *                 @OA\Property(property="valid", type="boolean"),
      *                 @OA\Property(property="reason", type="string", nullable=true, enum={"clash", "allLocations"}),
+     *                 @OA\Property(
+     *                     property="location",
+     *                     type="object",
+     *                     nullable=true,
+     *                     description="The clashing location, when one is named",
+     *                     @OA\Property(property="id", type="integer"),
+     *                     @OA\Property(property="name", type="string")
+     *                 ),
      *             ),
      *             @OA\Property(property="meta", type="object")
      *         ),
@@ -75,21 +100,38 @@ class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
     public function getAll(): EndpointResult
     {
         $query = RequestParams::PARAM_TYPE_QUERY;
-        $holiday = new Holiday();
+        $dao = $this->getHolidayService()->getHolidayDao();
+        $excludeIds = [];
         $holidayId = $this->getRequestParams()->getIntOrNull($query, self::PARAMETER_HOLIDAY_ID);
         if ($holidayId !== null) {
-            $holiday->setId($holidayId);
+            $excludeIds = array_map(
+                fn (Holiday $holiday) => $holiday->getId(),
+                $dao->getGroupOf($dao->getHolidayById($holidayId))
+            );
         }
-        $holiday->setDate($this->getRequestParams()->getDateTime($query, self::PARAMETER_DATE));
-        $holiday->setRecurring($this->getRequestParams()->getBoolean($query, self::PARAMETER_RECURRING, false));
-        $holiday->getDecorator()->setLocationById(
-            $this->getRequestParams()->getIntOrNull($query, self::PARAMETER_LOCATION_ID)
-        );
+        if ($this->getRequestParams()->has($query, self::PARAMETER_LOCATION_IDS)) {
+            $locationIds = HolidayGroup::normaliseLocationIds(
+                $this->getRequestParams()->getArray($query, self::PARAMETER_LOCATION_IDS),
+                $dao->getAllLocationIds()
+            );
+        } else {
+            $locationId = $this->getRequestParams()->getIntOrNull($query, self::PARAMETER_LOCATION_ID);
+            $locationIds = $locationId === null ? [] : [$locationId];
+        }
 
-        $reason = $this->getHolidayService()->validateHoliday($holiday);
+        $result = $this->getHolidayService()->validateHolidayGroup(
+            $this->getRequestParams()->getDateTime($query, self::PARAMETER_DATE),
+            $this->getRequestParams()->getBoolean($query, self::PARAMETER_RECURRING, false),
+            $locationIds,
+            $excludeIds
+        );
         return new EndpointResourceResult(
             ArrayModel::class,
-            [self::PARAMETER_VALID => $reason === null, self::PARAMETER_REASON => $reason]
+            [
+                self::PARAMETER_VALID => $result === null,
+                self::PARAMETER_REASON => $result['reason'] ?? null,
+                self::PARAMETER_LOCATION => $result['location'] ?? null,
+            ]
         );
     }
 
@@ -105,6 +147,14 @@ class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
             ),
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(self::PARAMETER_LOCATION_ID, new Rule(Rules::ENTITY_ID_EXISTS, [Location::class]))
+            ),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                // only null is "not given": an empty list means org-wide
+                new ParamRule(
+                    self::PARAMETER_LOCATION_IDS,
+                    new Rule(Rules::EACH, [new AllOf(new Rule(Rules::ENTITY_ID_EXISTS, [Location::class]))])
+                ),
+                true
             ),
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(self::PARAMETER_HOLIDAY_ID, new Rule(Rules::ENTITY_ID_EXISTS, [Holiday::class]))

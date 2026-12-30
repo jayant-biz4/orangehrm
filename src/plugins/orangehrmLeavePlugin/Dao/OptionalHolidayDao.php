@@ -25,7 +25,9 @@ use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\OptionalHoliday;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
 use OrangeHRM\Leave\Dto\OptionalHolidaySearchFilterParams;
+use OrangeHRM\Leave\Service\HolidayGroup;
 use OrangeHRM\ORM\Paginator;
+use Throwable;
 
 /**
  * Fork patch (leave policy), see docs/fork-leave-policy.md
@@ -133,22 +135,73 @@ class OptionalHolidayDao extends BaseDao
     }
 
     /**
-     * Optional holidays on the given date (any location), other than $excludeId.
+     * Optional holidays on the given date (any location), other than the excluded one(s).
      *
      * @param DateTime $date
-     * @param int|null $excludeId
+     * @param int|int[]|null $exclude one id or an id list to leave out
      * @return OptionalHoliday[]
      */
-    public function getSameDateOptionalHolidays(DateTime $date, ?int $excludeId): array
+    public function getSameDateOptionalHolidays(DateTime $date, int|array|null $exclude): array
     {
         $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->leftJoin('optionalHoliday.location', 'location')->addSelect('location');
         $q->andWhere('optionalHoliday.date = :date')
             ->setParameter('date', $date);
-        if ($excludeId !== null) {
+        if (is_array($exclude)) {
+            if (!empty($exclude)) {
+                $q->andWhere($q->expr()->notIn('optionalHoliday.id', ':excludeIds'))
+                    ->setParameter('excludeIds', $exclude);
+            }
+        } elseif ($exclude !== null) {
             $q->andWhere('optionalHoliday.id != :excludeId')
-                ->setParameter('excludeId', $excludeId);
+                ->setParameter('excludeId', $exclude);
         }
         return $q->getQuery()->execute();
+    }
+
+    /**
+     * Rows sharing the optional holiday's group key (name, date), ascending id.
+     * @param OptionalHoliday $optionalHoliday
+     * @return OptionalHoliday[]
+     */
+    public function getGroupOf(OptionalHoliday $optionalHoliday): array
+    {
+        $q = $this->createQueryBuilder(OptionalHoliday::class, 'optionalHoliday');
+        $q->leftJoin('optionalHoliday.location', 'location')->addSelect('location');
+        $q->andWhere('optionalHoliday.name = :name')
+            ->setParameter('name', $optionalHoliday->getName());
+        $q->andWhere('optionalHoliday.date = :date')
+            ->setParameter('date', $optionalHoliday->getDate()->format('Y-m-d'));
+        $q->addOrderBy('optionalHoliday.id');
+
+        // The SQL collation may match names case-insensitively; the key is exact
+        $key = HolidayGroup::optionalKey($optionalHoliday);
+        return array_values(array_filter(
+            $q->getQuery()->execute(),
+            fn (OptionalHoliday $row) => HolidayGroup::optionalKey($row) === $key
+        ));
+    }
+
+    /**
+     * Saves and deletes an optional holiday group's rows in one transaction.
+     * @param OptionalHoliday[] $save
+     * @param int[] $deleteIds
+     */
+    public function writeOptionalHolidayGroup(array $save, array $deleteIds): void
+    {
+        $this->beginTransaction();
+        try {
+            foreach ($save as $optionalHoliday) {
+                $this->persist($optionalHoliday);
+            }
+            if (!empty($deleteIds)) {
+                $this->deleteOptionalHolidays($deleteIds);
+            }
+            $this->commitTransaction();
+        } catch (Throwable $e) {
+            $this->rollBackTransaction();
+            throw $e;
+        }
     }
 
     /**

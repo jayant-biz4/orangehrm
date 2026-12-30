@@ -59,11 +59,14 @@
             </oxd-grid-item>
             <oxd-grid-item>
               <oxd-input-field
-                v-model="holiday.location"
-                type="select"
+                v-model="holiday.locations"
+                type="multiselect"
                 :label="$t('general.location')"
-                :options="locationOptions"
+                :options="locations"
               />
+              <oxd-text tag="p" class="orangehrm-location-hint">
+                {{ $t('leave.locations_hint') }}
+              </oxd-text>
             </oxd-grid-item>
           </oxd-grid>
         </oxd-form-row>
@@ -117,6 +120,7 @@ import {
   validDateFormat,
 } from '@ohrm/core/util/validation/rules';
 import {promiseDebounce} from '@ohrm/oxd';
+import {buildSavePayload, clashMessage} from '../../../util/holidayGroups';
 import {yearRange} from '@/core/util/helper/year-range';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 
@@ -125,7 +129,8 @@ const holidayModel = {
   name: '',
   date: '',
   recurring: false,
-  location: null,
+  locations: [],
+  ids: [],
   length: 0,
 };
 
@@ -175,17 +180,8 @@ export default {
     };
   },
 
-  computed: {
-    locationOptions() {
-      return [
-        {id: 0, label: this.$t('leave.all_locations')},
-        ...this.locations,
-      ];
-    },
-  },
-
   watch: {
-    'holiday.location'() {
+    'holiday.locations'() {
       if (!this.isLoading) this.revalidateDate();
     },
     'holiday.recurring'() {
@@ -207,10 +203,14 @@ export default {
             return h.id === data.length;
           });
         }
-        const locationId = data.location?.id ?? 0;
-        this.holiday.location = this.locationOptions.find(
-          (l) => l.id === locationId,
-        ) ?? {id: locationId, label: data.location.name};
+        this.holiday.ids = data.ids;
+        this.holiday.locations = data.locations.map(
+          (l) =>
+            this.locations.find((o) => o.id === l.id) ?? {
+              id: l.id,
+              label: l.name,
+            },
+        );
       })
       .finally(() => {
         this.isLoading = false;
@@ -227,19 +227,13 @@ export default {
             params: {
               date,
               recurring: this.holiday.recurring,
-              locationId: this.holiday.location?.id || undefined,
+              locationIds: this.holiday.locations.map((l) => l.id),
               holidayId: this.holidayId,
             },
           })
           .then(({data}) => {
-            const {reason} = data.data;
-            if (reason === 'clash') {
-              resolve(this.$t('leave.holiday_date_clash'));
-            } else if (reason === 'allLocations') {
-              resolve(this.$t('leave.holiday_all_locations'));
-            } else {
-              resolve(true);
-            }
+            const {reason, location} = data.data;
+            resolve(reason ? clashMessage(reason, location, this.$t) : true);
           })
           .catch(() => resolve(true));
       });
@@ -256,13 +250,19 @@ export default {
     onSave() {
       this.isLoading = true;
       this.http
-        .update(this.holidayId, {
-          name: this.holiday.name,
-          date: this.holiday.date,
-          recurring: this.holiday.recurring,
-          length: this.holiday.length.id,
-          locationId: this.holiday.location?.id || null,
-        })
+        .update(
+          this.holidayId,
+          buildSavePayload(
+            {
+              name: this.holiday.name,
+              date: this.holiday.date,
+              recurring: this.holiday.recurring,
+              length: this.holiday.length.id,
+            },
+            this.holiday.locations,
+            this.holiday.ids,
+          ),
+        )
         .then(() => {
           return this.$toast.updateSuccess();
         })

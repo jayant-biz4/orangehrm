@@ -23,13 +23,16 @@ use DateTime;
 use OrangeHRM\Config\Config;
 use OrangeHRM\Core\Api\CommonParams;
 use OrangeHRM\Core\Api\V2\RequestParams;
+use OrangeHRM\Core\Api\V2\Exception\InvalidParamException;
 use OrangeHRM\Core\Service\DateTimeHelperService;
 use OrangeHRM\Entity\Holiday;
+use OrangeHRM\Framework\Cache\FilesystemAdapter;
 use OrangeHRM\Framework\Services;
 use OrangeHRM\Leave\Api\HolidayAPI;
 use OrangeHRM\Leave\Dao\HolidayDao;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
 use OrangeHRM\Leave\Service\HolidayService;
+use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Tests\Util\EndpointTestCase;
 use OrangeHRM\Tests\Util\MockObject;
 use OrangeHRM\Tests\Util\TestDataService;
@@ -51,7 +54,7 @@ class HolidayAPITest extends EndpointTestCase
     public function testGetOne(): void
     {
         $holidayDao = $this->getMockBuilder(HolidayDao::class)
-            ->onlyMethods(['getHolidayById'])
+            ->onlyMethods(['getHolidayById', 'getGroupOf'])
             ->getMock();
 
         $holiday = new Holiday();
@@ -65,12 +68,16 @@ class HolidayAPITest extends EndpointTestCase
             ->method('getHolidayById')
             ->with(1)
             ->will($this->returnValue($holiday));
+        $holidayDao->expects($this->once())
+            ->method('getGroupOf')
+            ->with($holiday)
+            ->willReturn([$holiday]);
 
         $holidayService = $this->getMockBuilder(HolidayService::class)
             ->onlyMethods(['getHolidayDao'])
             ->getMock();
 
-        $holidayService->expects($this->exactly(1))
+        $holidayService->expects($this->exactly(2))
             ->method('getHolidayDao')
             ->willReturn($holidayDao);
 
@@ -90,7 +97,7 @@ class HolidayAPITest extends EndpointTestCase
             ]
         )->onlyMethods(['getHolidayService'])
             ->getMock();
-        $api->expects($this->once())
+        $api->expects($this->exactly(2))
             ->method('getHolidayService')
             ->will($this->returnValue($holidayService));
 
@@ -103,7 +110,9 @@ class HolidayAPITest extends EndpointTestCase
                 "recurring" => true,
                 "length" => 0,
                 "lengthName" => "Full Day",
-                "location" => null
+                "location" => null,
+                "ids" => [1],
+                "locations" => [],
             ],
             $result->normalize()
         );
@@ -729,5 +738,308 @@ class HolidayAPITest extends EndpointTestCase
                 $rules
             )
         );
+    }
+
+    // Group paths: real services over HolidayService.yml (Colombo 1, Kandy 2, Galle 3)
+
+    private function loadGroupFixtures(): void
+    {
+        TestDataService::populate(
+            Config::get(Config::PLUGINS_DIR) . '/orangehrmLeavePlugin/test/fixtures/HolidayService.yml'
+        );
+        $cache = new FilesystemAdapter();
+        $cache->clear();
+        $this->createKernelWithMockServices([
+            Services::CACHE => $cache,
+            Services::DATETIME_HELPER_SERVICE => new DateTimeHelperService(),
+            Services::HOLIDAY_SERVICE => new HolidayService(),
+        ]);
+    }
+
+    private function groupApi(array $query = [], array $body = [], ?int $id = null): HolidayAPI
+    {
+        return new HolidayAPI(
+            $this->getRequest($query, $body, $id === null ? [] : [CommonParams::PARAMETER_ID => $id])
+        );
+    }
+
+    private function listQuery(array $more = []): array
+    {
+        return array_merge(
+            [HolidayAPI::FILTER_FROM_DATE => '2027-01-01', HolidayAPI::FILTER_TO_DATE => '2027-12-31'],
+            $more
+        );
+    }
+
+    private function holiBody(array $more = []): array
+    {
+        return array_merge(
+            [
+                HolidayAPI::PARAMETER_NAME => 'Holi',
+                HolidayAPI::PARAMETER_DATE => '2027-06-10',
+                HolidayAPI::PARAMETER_LENGTH => 0,
+                HolidayAPI::PARAMETER_RECURRING => false,
+            ],
+            $more
+        );
+    }
+
+    private function storedHoli(): array
+    {
+        $rows = Doctrine::getEntityManager()->getConnection()->fetchAllAssociative(
+            "SELECT id, location_id FROM ohrm_holiday WHERE description = 'Holi' ORDER BY id"
+        );
+        return array_map(
+            fn (array $row) => [(int)$row['id'], $row['location_id'] === null ? null : (int)$row['location_id']],
+            $rows
+        );
+    }
+
+    private function assertInvalidOn(string $param, callable $call, ?string $message = null): void
+    {
+        try {
+            $call();
+            $this->fail('Expected InvalidParamException');
+        } catch (InvalidParamException $e) {
+            $this->assertSame([$param], array_keys($e->getErrorBag()));
+            if ($message !== null) {
+                $this->assertSame($message, $e->getErrorBag()[$param]->getMessage());
+            }
+        }
+    }
+
+    public function testUngroupedListUnchanged(): void
+    {
+        $this->loadGroupFixtures();
+        $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2]]))->create();
+
+        $items = array_values(array_filter(
+            $this->groupApi($this->listQuery())->getAll()->normalize(),
+            fn (array $item) => $item['name'] === 'Holi'
+        ));
+        $this->assertCount(2, $items);
+        $this->assertSame(['id', 'name', 'date', 'recurring', 'length', 'lengthName', 'location'], array_keys($items[0]));
+        $this->assertEqualsCanonicalizing(
+            [['id' => 1, 'name' => 'Colombo'], ['id' => 2, 'name' => 'Kandy']],
+            array_column($items, 'location')
+        );
+    }
+
+    public function testGroupedListMergesRecurringYears(): void
+    {
+        $this->loadGroupFixtures();
+        $result = $this->groupApi($this->listQuery([HolidayAPI::FILTER_GROUPED => 'true']))->getAll();
+        $harvest = array_values(array_filter($result->normalize(), fn (array $item) => $item['name'] === 'Harvest Day'));
+        $this->assertCount(1, $harvest);
+        $this->assertSame(10, $harvest[0]['id']);
+        $this->assertSame('2027-09-05', $harvest[0]['date']);
+        $this->assertSame([10, 11], $harvest[0]['ids']);
+        $this->assertEquals([['id' => 1, 'name' => 'Colombo'], ['id' => 2, 'name' => 'Kandy']], $harvest[0]['locations']);
+        $this->assertArrayNotHasKey('location', $harvest[0]);
+    }
+
+    public function testGroupedListFilterPagingTotal(): void
+    {
+        $this->loadGroupFixtures();
+        $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [3, 1]]))->create();
+        $grouped = [HolidayAPI::FILTER_GROUPED => 'true'];
+        $names = fn (array $items) => array_column($items, 'name');
+
+        $result = $this->groupApi($this->listQuery($grouped + [HolidayAPI::FILTER_LOCATION_ID => 3]))->getAll();
+        $items = $result->normalize();
+        $this->assertSame(['Local fair', 'Holi'], $names($items));
+        $this->assertEquals([['id' => 1, 'name' => 'Colombo'], ['id' => 3, 'name' => 'Galle']], $items[1]['locations']);
+        $this->assertSame(2, $result->getMeta()->get(CommonParams::PARAMETER_TOTAL));
+
+        $result = $this->groupApi($this->listQuery($grouped + [HolidayAPI::FILTER_ORG_WIDE_ONLY => 'true']))->getAll();
+        $this->assertSame(['Republic Day', 'Public Holiday', 'Home Holiday'], $names($result->normalize()));
+        $this->assertSame(3, $result->getMeta()->get(CommonParams::PARAMETER_TOTAL));
+
+        $result = $this->groupApi(
+            $this->listQuery($grouped + [CommonParams::PARAMETER_LIMIT => 1, CommonParams::PARAMETER_OFFSET => 1])
+        )->getAll();
+        $this->assertSame(['Local fair'], $names($result->normalize()));
+        $this->assertSame(7, $result->getMeta()->get(CommonParams::PARAMETER_TOTAL));
+    }
+
+    public function testGroupedRejectsEmployeeFilters(): void
+    {
+        $this->loadGroupFixtures();
+        $this->assertInvalidOn(HolidayAPI::FILTER_CURRENT_EMPLOYEE, fn () => $this->groupApi($this->listQuery([
+            HolidayAPI::FILTER_GROUPED => 'true',
+            HolidayAPI::FILTER_CURRENT_EMPLOYEE => 'true',
+        ]))->getAll());
+    }
+
+    public function testGroupedRejectsIncludeOrgWideAndEmpNumber(): void
+    {
+        $this->loadGroupFixtures();
+        $this->assertInvalidOn(HolidayAPI::FILTER_INCLUDE_ORG_WIDE, fn () => $this->groupApi($this->listQuery([
+            HolidayAPI::FILTER_GROUPED => 'true',
+            HolidayAPI::FILTER_LOCATION_ID => 1,
+            HolidayAPI::FILTER_INCLUDE_ORG_WIDE => 'true',
+        ]))->getAll());
+        $this->assertInvalidOn(HolidayAPI::FILTER_EMP_NUMBER, fn () => $this->groupApi($this->listQuery([
+            HolidayAPI::FILTER_GROUPED => 'true',
+            HolidayAPI::FILTER_EMP_NUMBER => 1,
+        ]))->getAll());
+    }
+
+    public function testGetOneCarriesItsGroup(): void
+    {
+        $this->loadGroupFixtures();
+        $item = $this->groupApi([], [], 11)->getOne()->normalize();
+        $this->assertSame(11, $item['id']);
+        $this->assertEquals(['id' => 2, 'name' => 'Kandy'], $item['location']);
+        $this->assertSame([10, 11], $item['ids']);
+        $this->assertEquals([['id' => 1, 'name' => 'Colombo'], ['id' => 2, 'name' => 'Kandy']], $item['locations']);
+    }
+
+    public function testCreateWithLocationIds(): void
+    {
+        $this->loadGroupFixtures();
+        // some, with a duplicate id
+        $item = $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [2, 1, 2]]))
+            ->create()->normalize();
+        $stored = $this->storedHoli();
+        $this->assertSame([[$stored[0][0], 1], [$stored[1][0], 2]], $stored);
+        $this->assertSame($stored[0][0], $item['id']);
+        $this->assertSame(array_column($stored, 0), $item['ids']);
+        $this->assertEquals([['id' => 1, 'name' => 'Colombo'], ['id' => 2, 'name' => 'Kandy']], $item['locations']);
+        $this->assertArrayNotHasKey('location', $item);
+        $this->assertSame(['Holi', '2027-06-10', false, 0], [$item['name'], $item['date'], $item['recurring'], $item['length']]);
+
+        // all and none: one org-wide row
+        foreach (['Vesak' => [1, 2, 3], 'Poson' => []] as $name => $locationIds) {
+            $item = $this->groupApi([], $this->holiBody([
+                HolidayAPI::PARAMETER_NAME => $name,
+                HolidayAPI::PARAMETER_DATE => $name === 'Vesak' ? '2027-06-11' : '2027-06-12',
+                HolidayAPI::PARAMETER_LOCATION_IDS => $locationIds,
+            ]))->create()->normalize();
+            $this->assertCount(1, $item['ids']);
+            $this->assertSame([], $item['locations']);
+        }
+
+        // old locationId still works (single-row path)
+        $item = $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_NAME => 'Poya',
+            HolidayAPI::PARAMETER_DATE => '2027-06-13',
+            HolidayAPI::PARAMETER_LOCATION_ID => 3,
+        ]))->create()->normalize();
+        $this->assertEquals(['id' => 3, 'name' => 'Galle'], $item['location']);
+        $this->assertArrayNotHasKey('ids', $item);
+
+        // a failed group check is a 422 on date with the reason
+        $this->assertInvalidOn(HolidayAPI::PARAMETER_DATE, fn () => $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_NAME => 'Clash',
+            HolidayAPI::PARAMETER_DATE => '2027-04-01',
+            HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2],
+        ]))->create(), HolidayService::VALIDATION_CLASH);
+    }
+
+    public function testCreateLocationIdsWinOverLocationId(): void
+    {
+        $this->loadGroupFixtures();
+        $item = $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_LOCATION_ID => 3,
+            HolidayAPI::PARAMETER_LOCATION_IDS => [1],
+        ]))->create()->normalize();
+        $this->assertEquals([['id' => 1, 'name' => 'Colombo']], $item['locations']);
+    }
+
+    public function testLocationIdsRules(): void
+    {
+        $this->loadGroupFixtures();
+        $create = (new HolidayAPI($this->getRequest()))->getValidationRuleForCreate();
+        $this->assertTrue($this->validate($this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2, 2]]), $create));
+        $this->assertTrue($this->validate($this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => []]), $create));
+        $this->assertInvalidOn(
+            HolidayAPI::PARAMETER_LOCATION_IDS,
+            fn () => $this->validate($this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 999]]), $create)
+        );
+        $this->assertInvalidOn(
+            HolidayAPI::PARAMETER_LOCATION_IDS,
+            fn () => $this->validate($this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => ['x']]), $create)
+        );
+
+        $update = (new HolidayAPI($this->getRequest()))->getValidationRuleForUpdate();
+        $this->assertTrue($this->validate($this->holiBody([
+            CommonParams::PARAMETER_ID => 10,
+            HolidayAPI::PARAMETER_LOCATION_IDS => [1],
+            CommonParams::PARAMETER_IDS => [10, 11],
+        ]), $update));
+        $this->assertInvalidOn(CommonParams::PARAMETER_IDS, fn () => $this->validate($this->holiBody([
+            CommonParams::PARAMETER_ID => 10,
+            CommonParams::PARAMETER_IDS => 'x',
+        ]), $update));
+
+        $list = (new HolidayAPI($this->getRequest()))->getValidationRuleForGetAll();
+        $this->assertTrue($this->validate($this->listQuery([HolidayAPI::FILTER_GROUPED => 'true']), $list));
+    }
+
+    public function testUpdateGroupViaApi(): void
+    {
+        $this->loadGroupFixtures();
+        $ids = $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2]]))
+            ->create()->normalize()['ids'];
+        [$a, $b] = $ids;
+
+        // remove the {id} row's location: the response id is the surviving lowest id
+        $item = $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_LOCATION_IDS => [2],
+            CommonParams::PARAMETER_IDS => $ids,
+        ]), $a)->update()->normalize();
+        $this->assertSame($b, $item['id']);
+        $this->assertSame([$b], $item['ids']);
+        $this->assertSame([[$b, 2]], $this->storedHoli());
+
+        // add one location, without ids (stored group)
+        $item = $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [2, 3]]), $b)
+            ->update()->normalize();
+        $stored = $this->storedHoli();
+        $this->assertSame($b, $stored[0][0]);
+        $this->assertSame([2, 3], array_column($stored, 1));
+        $this->assertSame(array_column($stored, 0), $item['ids']);
+        $this->assertEquals([['id' => 3, 'name' => 'Galle'], ['id' => 2, 'name' => 'Kandy']], $item['locations']);
+        $this->assertArrayNotHasKey('location', $item);
+    }
+
+    public function testUpdateWhenLoadedIdsLackTheUrlId(): void
+    {
+        $this->loadGroupFixtures();
+        [$a, $b] = $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2]]))
+            ->create()->normalize()['ids'];
+        $this->assertInvalidOn(CommonParams::PARAMETER_IDS, fn () => $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_LOCATION_IDS => [1],
+            CommonParams::PARAMETER_IDS => [$b],
+        ]), $a)->update());
+        $this->assertSame([[$a, 1], [$b, 2]], $this->storedHoli());
+    }
+
+    public function testUpdateIgnoresIdsOutsideTheGroup(): void
+    {
+        $this->loadGroupFixtures();
+        [$a, $b] = $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2]]))
+            ->create()->normalize()['ids'];
+        // 9 is Kandy Fair, another holiday: left alone
+        $item = $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_LOCATION_IDS => [1],
+            CommonParams::PARAMETER_IDS => [$a, 9],
+        ]), $a)->update()->normalize();
+        $this->assertSame([$a], $item['ids']);
+        // b was not loaded: untouched
+        $this->assertSame([[$a, 1], [$b, 2]], $this->storedHoli());
+        $this->assertNotNull(Doctrine::getEntityManager()->getRepository(Holiday::class)->find(9));
+    }
+
+    public function testUpdateGroupCheckFailureIsInvalidDate(): void
+    {
+        $this->loadGroupFixtures();
+        [$a] = $this->groupApi([], $this->holiBody([HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2]]))
+            ->create()->normalize()['ids'];
+        $this->assertInvalidOn(HolidayAPI::PARAMETER_DATE, fn () => $this->groupApi([], $this->holiBody([
+            HolidayAPI::PARAMETER_DATE => '2027-04-01',
+            HolidayAPI::PARAMETER_LOCATION_IDS => [1, 2],
+        ]), $a)->update(), HolidayService::VALIDATION_CLASH);
     }
 }

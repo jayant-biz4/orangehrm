@@ -33,12 +33,16 @@ use OrangeHRM\Core\Api\V2\Validator\ParamRule;
 use OrangeHRM\Core\Api\V2\Validator\ParamRuleCollection;
 use OrangeHRM\Core\Api\V2\Validator\Rule;
 use OrangeHRM\Core\Api\V2\Validator\Rules;
+use OrangeHRM\Core\Api\V2\Validator\Rules\Composite\AllOf;
 use OrangeHRM\Core\Traits\Auth\AuthUserTrait;
 use OrangeHRM\Core\Traits\UserRoleManagerTrait;
 use OrangeHRM\Entity\Holiday;
 use OrangeHRM\Entity\Location;
+use OrangeHRM\Leave\Api\Model\HolidayGroupModel;
 use OrangeHRM\Leave\Api\Model\HolidayModel;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
+use OrangeHRM\Leave\Service\HolidayGroup;
+use OrangeHRM\Leave\Service\HolidayGroupException;
 use OrangeHRM\Leave\Traits\Service\HolidayServiceTrait;
 
 class HolidayAPI extends Endpoint implements CrudEndpoint
@@ -52,6 +56,7 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
     public const PARAMETER_RECURRING = 'recurring';
     public const PARAMETER_LENGTH = 'length';
     public const PARAMETER_LOCATION_ID = 'locationId';
+    public const PARAMETER_LOCATION_IDS = 'locationIds';
 
     public const FILTER_FROM_DATE = 'fromDate';
     public const FILTER_TO_DATE = 'toDate';
@@ -60,6 +65,7 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
     public const FILTER_INCLUDE_ORG_WIDE = 'includeOrgWide';
     public const FILTER_EMP_NUMBER = 'empNumber';
     public const FILTER_CURRENT_EMPLOYEE = 'currentEmployee';
+    public const FILTER_GROUPED = 'grouped';
 
     public const PARAM_RULE_NAME_MAX_LENGTH = 200;
 
@@ -79,7 +85,21 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      *         @OA\JsonContent(
      *             @OA\Property(
      *                 property="data",
-     *                 ref="#/components/schemas/Leave-HolidayModel"
+     *                 description="The holiday plus the ids and locations of its group",
+     *                 allOf={
+     *                     @OA\Schema(ref="#/components/schemas/Leave-HolidayModel"),
+     *                     @OA\Schema(
+     *                         @OA\Property(property="ids", type="array", @OA\Items(type="integer")),
+     *                         @OA\Property(
+     *                             property="locations",
+     *                             type="array",
+     *                             @OA\Items(
+     *                                 @OA\Property(property="id", type="integer"),
+     *                                 @OA\Property(property="name", type="string")
+     *                             )
+     *                         )
+     *                     )
+     *                 }
      *             ),
      *             @OA\Property(property="meta", type="object")
      *         )
@@ -94,7 +114,20 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
         $holiday = $this->getHolidayService()->getHolidayDao()->getHolidayById($this->getIdFromUrlAttributes());
         $this->throwRecordNotFoundExceptionIfNotExist($holiday, Holiday::class);
 
-        return new EndpointResourceResult(HolidayModel::class, $holiday);
+        $group = $this->toGroup($this->getHolidayService()->getHolidayDao()->getGroupOf($holiday));
+        $holidayArray = (new HolidayModel($holiday))->toArray();
+        $holidayArray['ids'] = $group['ids'];
+        $holidayArray['locations'] = $group['locations'];
+        return new EndpointResourceResult(ArrayModel::class, $holidayArray);
+    }
+
+    /**
+     * @param Holiday[] $rows rows of one group
+     * @return array a HolidayGroup::group() entry
+     */
+    private function toGroup(array $rows): array
+    {
+        return HolidayGroup::group($rows, fn (Holiday $holiday) => HolidayGroup::holidayKey($holiday))[0];
     }
 
     /**
@@ -175,6 +208,13 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      *         @OA\Schema(type="boolean")
      *     ),
      *     @OA\Parameter(
+     *         name="grouped",
+     *         in="query",
+     *         required=false,
+     *         description="One item per holiday group (Leave-HolidayGroupModel); not with empNumber, currentEmployee or includeOrgWide",
+     *         @OA\Schema(type="boolean")
+     *     ),
+     *     @OA\Parameter(
      *         name="sortField",
      *         in="query",
      *         required=false,
@@ -211,6 +251,9 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
         $this->setSortingAndPaginationParams($holidaySearchFilterParams);
         $holidaySearchFilterParams->setFromDate($fromDate);
         $holidaySearchFilterParams->setToDate($toDate);
+        if ($this->getRequestParams()->getBoolean(RequestParams::PARAM_TYPE_QUERY, self::FILTER_GROUPED)) {
+            return $this->getAllGrouped($holidaySearchFilterParams);
+        }
         $this->setLocationFilter($holidaySearchFilterParams);
         $holidays = $this->getHolidayService()->searchHolidays($holidaySearchFilterParams);
         $total = $this->getHolidayService()->searchHolidaysCount($holidaySearchFilterParams);
@@ -219,6 +262,41 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
             HolidayModel::class,
             $holidays,
             new ParameterBag([CommonParams::PARAMETER_TOTAL => $total])
+        );
+    }
+
+    /**
+     * Admin list: one item per holiday group. Precedence: orgWideOnly > locationId
+     * @param HolidaySearchFilterParams $filterParams range, limit and offset
+     * @return EndpointCollectionResult
+     */
+    private function getAllGrouped(HolidaySearchFilterParams $filterParams): EndpointCollectionResult
+    {
+        $query = RequestParams::PARAM_TYPE_QUERY;
+        $conflicts = [
+            self::FILTER_EMP_NUMBER => $this->getRequestParams()->getIntOrNull($query, self::FILTER_EMP_NUMBER) !== null,
+            self::FILTER_CURRENT_EMPLOYEE => $this->getRequestParams()->getBoolean($query, self::FILTER_CURRENT_EMPLOYEE),
+            self::FILTER_INCLUDE_ORG_WIDE => $this->getRequestParams()->getBoolean($query, self::FILTER_INCLUDE_ORG_WIDE),
+        ];
+        foreach ($conflicts as $param => $given) {
+            if ($given) {
+                throw $this->getInvalidParamException($param, 'Not allowed with `' . self::FILTER_GROUPED . '`');
+            }
+        }
+
+        $orgWideOnly = $this->getRequestParams()->getBoolean($query, self::FILTER_ORG_WIDE_ONLY);
+        $result = $this->getHolidayService()->getHolidayGroups(
+            $filterParams->getFromDate(),
+            $filterParams->getToDate(),
+            $orgWideOnly ? null : $this->getRequestParams()->getIntOrNull($query, self::FILTER_LOCATION_ID),
+            $orgWideOnly,
+            $filterParams->getLimit(),
+            $filterParams->getOffset()
+        );
+        return new EndpointCollectionResult(
+            HolidayGroupModel::class,
+            $result['items'],
+            new ParameterBag([CommonParams::PARAMETER_TOTAL => $result['total']])
         );
     }
 
@@ -283,6 +361,7 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
                 new ParamRule(self::FILTER_EMP_NUMBER, new Rule(Rules::POSITIVE))
             ),
             new ParamRule(self::FILTER_CURRENT_EMPLOYEE, new Rule(Rules::BOOL_VAL)),
+            new ParamRule(self::FILTER_GROUPED, new Rule(Rules::BOOL_VAL)),
             ...$this->getSortingAndPaginationParamsRules()
         );
     }
@@ -314,6 +393,12 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      *                 nullable=true,
      *                 description="Location id; null/absent on create = organization-wide. On update, absent = unchanged, null = organization-wide"
      *             ),
+     *             @OA\Property(
+     *                 property="locationIds",
+     *                 type="array",
+     *                 @OA\Items(type="integer"),
+     *                 description="Location ids of the group (wins over locationId); empty or every location = organization-wide"
+     *             ),
      *             @OA\Property(property="recurring", type="boolean"),
      *             required={"name", "date"}
      *         )
@@ -323,7 +408,11 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      *         @OA\JsonContent(
      *             @OA\Property(
      *                 property="data",
-     *                 ref="#/components/schemas/Leave-HolidayModel"
+     *                 description="Leave-HolidayGroupModel when locationIds is sent",
+     *                 oneOf={
+     *                     @OA\Schema(ref="#/components/schemas/Leave-HolidayModel"),
+     *                     @OA\Schema(ref="#/components/schemas/Leave-HolidayGroupModel")
+     *                 }
      *             ),
      *             @OA\Property(property="meta", type="object")
      *         )
@@ -334,11 +423,45 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      */
     public function create(): EndpointResult
     {
+        if ($this->getLocationIds() !== null) {
+            try {
+                $rows = $this->getHolidayService()->createHolidayGroup(
+                    ...$this->getGroupFields(),
+                    locationIds: $this->getLocationIds()
+                );
+            } catch (HolidayGroupException $e) {
+                throw $this->getInvalidParamException(self::PARAMETER_DATE, $e->getReason());
+            }
+            return new EndpointResourceResult(HolidayGroupModel::class, $this->toGroup($rows));
+        }
+
         $holiday = new Holiday();
         $this->setHolidayParams($holiday);
         $this->validateHoliday($holiday);
         $this->getHolidayService()->saveHoliday($holiday);
         return new EndpointResourceResult(HolidayModel::class, $holiday);
+    }
+
+    /**
+     * @return array{name: string, date: \DateTime, recurring: bool, length: int}
+     */
+    private function getGroupFields(): array
+    {
+        $body = RequestParams::PARAM_TYPE_BODY;
+        return [
+            'name' => $this->getRequestParams()->getString($body, self::PARAMETER_NAME),
+            'date' => $this->getRequestParams()->getDateTime($body, self::PARAMETER_DATE),
+            'recurring' => $this->getRequestParams()->getBoolean($body, self::PARAMETER_RECURRING),
+            'length' => $this->getRequestParams()->getInt($body, self::PARAMETER_LENGTH),
+        ];
+    }
+
+    /**
+     * @return int[]|null null when not given (single-row path)
+     */
+    private function getLocationIds(): ?array
+    {
+        return $this->getRequestParams()->getArrayOrNull(RequestParams::PARAM_TYPE_BODY, self::PARAMETER_LOCATION_IDS);
     }
 
     /**
@@ -390,6 +513,15 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
             $this->getValidationDecorator()->notRequiredParamRule(
                 new ParamRule(self::PARAMETER_LOCATION_ID, new Rule(Rules::ENTITY_ID_EXISTS, [Location::class]))
             ),
+            $this->getValidationDecorator()->notRequiredParamRule(
+                // only null is "not given": an empty list means org-wide
+                new ParamRule(
+                    self::PARAMETER_LOCATION_IDS,
+                    new Rule(Rules::INT_ARRAY),
+                    new Rule(Rules::EACH, [new AllOf(new Rule(Rules::ENTITY_ID_EXISTS, [Location::class]))])
+                ),
+                true
+            ),
             $this->getValidationDecorator()->requiredParamRule(
                 new ParamRule(
                     self::PARAMETER_NAME,
@@ -438,6 +570,18 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      *                 nullable=true,
      *                 description="Location id; null/absent on create = organization-wide. On update, absent = unchanged, null = organization-wide"
      *             ),
+     *             @OA\Property(
+     *                 property="locationIds",
+     *                 type="array",
+     *                 @OA\Items(type="integer"),
+     *                 description="Updates the whole group of {id} to these locations; absent = only the {id} row is updated"
+     *             ),
+     *             @OA\Property(
+     *                 property="ids",
+     *                 type="array",
+     *                 @OA\Items(type="integer"),
+     *                 description="With locationIds: the group ids the client loaded (must include {id}); ids outside the stored group are ignored"
+     *             ),
      *             @OA\Property(property="recurring", type="boolean"),
      *         )
      *     ),
@@ -446,7 +590,11 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
      *         @OA\JsonContent(
      *             @OA\Property(
      *                 property="data",
-     *                 ref="#/components/schemas/Leave-HolidayModel"
+     *                 description="Leave-HolidayGroupModel when locationIds is sent (id = lowest surviving id)",
+     *                 oneOf={
+     *                     @OA\Schema(ref="#/components/schemas/Leave-HolidayModel"),
+     *                     @OA\Schema(ref="#/components/schemas/Leave-HolidayGroupModel")
+     *                 }
      *             ),
      *             @OA\Property(property="meta", type="object")
      *         )
@@ -461,11 +609,37 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
         $id = $this->getRequestParams()->getInt(RequestParams::PARAM_TYPE_ATTRIBUTE, CommonParams::PARAMETER_ID);
         $holiday = $this->getHolidayService()->getHolidayDao()->getHolidayById($id);
         $this->throwRecordNotFoundExceptionIfNotExist($holiday, Holiday::class);
+        if ($this->getLocationIds() !== null) {
+            return $this->updateGroup($holiday);
+        }
 
         $this->setHolidayParams($holiday, false);
         $this->validateHoliday($holiday);
         $this->getHolidayService()->saveHoliday($holiday);
         return new EndpointResourceResult(HolidayModel::class, $holiday);
+    }
+
+    /**
+     * @param Holiday $holiday the {id} row
+     * @return EndpointResult
+     */
+    private function updateGroup(Holiday $holiday): EndpointResult
+    {
+        $loadedIds = $this->getRequestParams()->getArrayOrNull(RequestParams::PARAM_TYPE_BODY, CommonParams::PARAMETER_IDS);
+        if ($loadedIds !== null && !in_array($holiday->getId(), $loadedIds)) {
+            throw $this->getInvalidParamException(CommonParams::PARAMETER_IDS, 'Must include the holiday id');
+        }
+        try {
+            $rows = $this->getHolidayService()->updateHolidayGroup(
+                $holiday,
+                ...$this->getGroupFields(),
+                locationIds: $this->getLocationIds(),
+                loadedIds: $loadedIds
+            );
+        } catch (HolidayGroupException $e) {
+            throw $this->getInvalidParamException(self::PARAMETER_DATE, $e->getReason());
+        }
+        return new EndpointResourceResult(HolidayGroupModel::class, $this->toGroup($rows));
     }
 
     /**
@@ -475,6 +649,12 @@ class HolidayAPI extends Endpoint implements CrudEndpoint
     {
         $paramRules = $this->getCommonBodyParamRuleCollection();
         $paramRules->addParamValidation($this->getIdParamRule());
+        $paramRules->addParamValidation(
+            $this->getValidationDecorator()->notRequiredParamRule(
+                new ParamRule(CommonParams::PARAMETER_IDS, new Rule(Rules::INT_ARRAY)),
+                true
+            )
+        );
         return $paramRules;
     }
 
