@@ -21,7 +21,7 @@ shows it several times.
   per location stays. Leave length, attendance, accrual, WFO, the employee Holiday List, the
   dashboard widget and date-picker shading are untouched. A link table (one holiday, many
   locations) may come later.
-- No schema change, no migration.
+- No schema change. New lang strings are seeded by the existing fork step.
 
 ## Approaches
 
@@ -36,74 +36,121 @@ shows it several times.
 
 ### The group
 
-Rows are one holiday when they share:
-- holidays: name, date, recurring, length;
+Rows are one holiday when they share the group key:
+- holidays: name, recurring, length, and the date: the full date, or only month-day when recurring
+  (R6: recurring rows stored in different base years are the same holiday);
 - optional holidays: name, date.
 
-A group is either one org-wide row or one row per location. Two holidays entered separately with
-the same name, date and settings merge into one on the list (they mean the same holiday).
+The key is used everywhere: list grouping, get one, update, delete and the rows left out of the
+checks. When a group is saved, every row gets the new date, so stored years line up.
+
+### Normalising `locationIds`
+
+`locationIds` is an int array; every id must exist in `ohrm_location` (422 otherwise). The server
+removes duplicates. "Every location" means the distinct set equals the set of all location ids
+(not equal counts). Empty or every location = one org-wide row. This applies to holidays and
+optional holidays alike (a location added later then inherits it, R10).
+
+### Checks (one whole-set check, before any write)
+
+New `HolidayService::validateHolidayGroup(date, recurring, locationIds, excludeIds)` returns
+`null` or `{reason, location}`:
+1. `E` = the same-date rows (R6 matching on the new date and recurring), leaving out `excludeIds`
+   (the stored group's ids).
+2. `T` = the normalised target set.
+3. Org-wide target: `E` must be empty (R2, reason `clash`).
+4. Otherwise `E` has no org-wide row (R2, `clash`) and no row for a location in `T` (R3,
+   `clash`, with that location).
+5. R4: `|T ∪ locations(E)| < locationCount`, else `allLocations`. (A target that is itself every
+   location never gets here: it was normalised to org-wide.)
+
+The single-row `validateHoliday()` keeps its signature and calls it with one location. Optional
+holidays get `OptionalHolidayService::validateOptionalHolidayGroup(date, locationIds, excludeIds)`
+with steps 1-4 (O1), no R4.
+
+### Live validation (the date field)
+
+- `GET /api/v2/leave/validation/holiday-date` takes `locationIds[]` (replaces `locationId`, which
+  is still accepted alone) and `holidayId`; the server expands `holidayId` to its group's ids and
+  leaves them out. It runs `validateHolidayGroup`. The response adds `location: {id, name}|null`.
+- Optional holidays keep their client-side check (as today), changed to leave out every id of the
+  group (`ids` from get one) and to test each selected location; the save is checked on the server
+  anyway.
+- The pages show `$t('leave.holiday_location_clash', {location})` when a location is named,
+  otherwise the existing texts; for R4 the existing `holiday_all_locations` text stays (cause is
+  the other locations' holidays).
 
 ### List (`GET /api/v2/leave/holidays`, `GET /api/v2/leave/optional-holidays`)
 
-- New query flag `grouped=true`, sent only by the two admin list pages. Without it the endpoints
-  behave exactly as today (other screens depend on that).
-- With it: the API loads every matching row in the range, groups them, then sorts and pages the
-  groups; `total` counts groups.
-- Each grouped item has the usual holiday fields (the first row's `id`) plus:
-  - `ids`: every row in the group;
-  - `locations`: `[{id, name}]` sorted by name, `[]` when org-wide;
-  - `locationNames`: the display text, "Indore, Pune", or the existing org-wide label.
-- A location filter keeps the groups that include that location, and still lists all of their
-  locations. "Org Wide" keeps org-wide groups.
+- New query flag `grouped` (`BOOL_VAL`), sent only by the two admin list pages. Without it the
+  endpoints behave exactly as today (date pickers, employee Holiday List, widget, WFO depend on it).
+  `grouped` with `empNumber`, `currentEmployee` or `includeOrgWide` is a 422.
+- With it: load every row in the range with no location filter and no limit (sizes are small; an
+  optional-holiday call with no range loads the table), group, then keep the groups whose
+  locations contain `locationId`, or the org-wide groups for `orgWideOnly`; then sort and page in
+  PHP. `total` counts groups.
+- Sort: holidays by date then lowest id (as today); optional holidays by the requested
+  `sortField`/`sortOrder` (date or name), tie-break lowest id.
+- Each item: the usual fields of the group's lowest-id row, plus `ids` (all rows) and `locations`
+  (`[{id, name}]` sorted by name, `[]` when org-wide). The client builds the Location text from
+  `locations` (empty = `$t('leave.all_locations')`, as today) so it is translated.
 
 ### Get one (`GET .../{id}`)
 
-Adds `ids`, `locations` and `locationNames` of the row's group, so Edit can show every location.
+Adds `ids` and `locations` of the row's group.
 
 ### Create (`POST`)
 
-- Body takes `locationIds` (int array, may be empty). The old `locationId` is still accepted
-  when `locationIds` is absent.
-- Empty, or every location in `ohrm_location`: one org-wide row. Otherwise one row per location.
-- All rows are saved in one transaction, or none.
+- Body takes `locationIds`; the old `locationId` is still accepted when `locationIds` is absent;
+  if both are sent, `locationIds` wins.
+- Checks first (above), then one row per location, or one org-wide row, in one transaction.
 
 ### Update (`PUT .../{id}`)
 
-- The row's group is found from the stored row (by the group key above).
-- Body: name, date, recurring, length (holidays) and `locationIds`.
-- In one transaction: rows of locations still selected are updated (keep their ids); rows of
-  removed locations are deleted; new locations get new rows. Org-wide to locations: the org-wide
-  row becomes the first location's row. Locations to org-wide (empty or all): one row is kept as
-  the org-wide row, the rest are deleted.
-- Without `locationIds` in the body, only the one row is updated, as today.
-
-### Checks
-
-- Each saved row is checked with the existing rules (holidays R2-R4, optional holidays O1), with
-  the group's own rows left out of the comparison.
-- A clash names the location ("Pune already has a holiday on this date").
-- Holidays R4 (a holiday on every location must be org-wide) is met by saving all as org-wide.
+- Body: the fields plus `locationIds` and `ids` (the group the client loaded). The server acts on
+  `ids ∩` the stored group of `{id}`, so a same-key row added by someone else meanwhile is left
+  alone. Without `ids` it uses the stored group.
+- Without `locationIds`, only the one row is updated, as today.
+- Checks first, with the group's ids left out. Then in one transaction: rows whose location is in
+  the target keep their id; remaining target locations (or the org-wide row) reuse the remaining
+  rows in ascending id order; any rows left over (including extra org-wide rows) are deleted; new
+  rows are inserted for what is still missing. Every row gets the new name, date, recurring and
+  length.
+- The response is the grouped model of the saved group; `id` = its lowest surviving id (the
+  `{id}` row may have been deleted).
 
 ### Delete
 
-Unchanged endpoint; the list sends every id of the selected groups.
+Unchanged endpoint; both delete paths on the list (row and bulk) send every id of the selected
+groups.
+
+### Transactions and cache
+
+Group create, update and delete run in a DAO method between `beginTransaction` and
+`commitTransaction`, rolling back on any exception. The holiday cache (`leave.holidays`) is cleared
+after commit and on rollback. Optional holidays have no cache.
 
 ### Screens
 
-- Holiday list, Optional Holiday list: send `grouped=true`; Location column shows
-  `locationNames`; delete sends `ids`.
+- Holiday list, Optional Holiday list: send `grouped=true`; the normaliser keeps `ids` and
+  `locations`; the Location column shows the names; delete sends `ids`. The list filter keeps
+  id 0 = Org Wide (`orgWideOnly`).
 - Save Holiday, Edit Holiday, Save Optional Holiday (add and edit): the location field becomes a
-  multi-select; empty = org-wide (hint text says so).
+  multi-select with no id-0 option; empty = all locations (hint text says so); Edit preselects the
+  group's locations and sends `ids` on save.
 
-### Cache
+### Lang strings and deploy
 
-Every save or delete clears the holiday cache, as today.
+New strings (`holiday_location_clash`, the multi-select hint) go in
+`installer/Migration/Fork/LocationHolidays/lang-string/leave.yaml`, seeded by the existing
+idempotent `orangehrm:leave:location-holidays-schema`. Deploy: run it, then `cache:clear`. No
+schema change. Values must not equal any existing value in any installer yaml.
 
 ## Left to the builder
 
 - Where the grouping lives (a small shared helper used by both APIs is expected).
-- Lang strings for the hint and the per-location clash text; values must not equal any existing
-  value in any installer yaml.
-- Tests: grouping (sort, paging, total, filter), create (some, all, none), update (add one, remove
-  one, all, none, org-wide to locations), the clash naming a location, ungrouped callers
-  unchanged, Jest for the multi-select and the list column.
+- Tests: grouping (recurring years, sort, paging, total, filter), create (some, all, none,
+  duplicates, unknown id), update (add one, remove one, all, none, org-wide to locations, extra
+  org-wide rows, `{id}` row deleted, `ids` guard), the whole-set check (the R4 example: C already
+  has a holiday, add A+B → refused), the live validator with a group, rollback leaves nothing,
+  ungrouped callers unchanged, Jest for the multi-select, the list column and delete ids.
