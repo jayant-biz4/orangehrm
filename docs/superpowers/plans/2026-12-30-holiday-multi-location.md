@@ -46,7 +46,9 @@
   - `HolidayGroup::group(array $rows, callable $key): array` → list of `['rows' => Entity[] (ascending id), 'ids' => int[], 'locations' => [['id'=>int,'name'=>string]] sorted by name ([] for org-wide)]`, in first-seen order.
   - `HolidayDao::getGroupOf(Holiday $holiday): Holiday[]` (rows matching its key, ascending id; recurring matched on month-day).
   - `HolidayDao::getAllLocationIds(): int[]`.
-  - `HolidayDao::writeHolidayGroup(Holiday[] $save, int[] $deleteIds): void` (transaction; rethrows after rollback).
+  - `HolidayDao::getSameDateHolidays(DateTime $date, bool $recurring, int|array|null $exclude)`: the exclusion also takes an id list (`NOT IN`); existing int/null callers and tests unchanged.
+  - `HolidayDao::writeHolidayGroup(Holiday[] $save, int[] $deleteIds): void` (transaction; `catch (Throwable)` → rollback → rethrow; a failed flush closes the EM, so tests assert through a fresh query helper).
+  - `HolidayService::getHolidayGroups(DateTime $from, DateTime $to, ?int $locationId, bool $orgWideOnly, int $limit, int $offset): array{items: array, total: int}`: rows from the cached, year-expanded `searchHolidays()` with limit 0 and no location filter; grouped with the **list key** `holidayKey($h) . '|' . $h->getDate()->format('Y-m-d')` (so a recurring holiday shown in two years of a range stays two items, while base years 2025/2026 shown in 2027 merge); then filtered (`locationId` = groups containing it; `orgWideOnly` = org-wide groups), sorted by date then lowest id, paged (`limit` 0 = all). `items` are `HolidayGroup::group` entries.
   - `HolidayService::validateHolidayGroup(DateTime $date, bool $recurring, array $locationIds, array $excludeIds): ?array` → `null` or `['reason' => 'clash'|'allLocations', 'location' => ?['id'=>int,'name'=>string]]`; `$locationIds` already normalised.
   - `HolidayService::createHolidayGroup(string $name, DateTime $date, bool $recurring, int $length, array $locationIds): Holiday[]`.
   - `HolidayService::updateHolidayGroup(Holiday $row, string $name, DateTime $date, bool $recurring, int $length, array $locationIds, ?array $loadedIds): Holiday[]` (saved rows, ascending id).
@@ -74,7 +76,14 @@
 - `testValidateHolidayUnchangedForSingleRows`: the existing single-row cases still return `null` / `clash` / `allLocations` (keep existing tests green).
 
 `HolidayDaoTest`:
-- `testFailedGroupWriteRollsBack`: `writeHolidayGroup` with a save list whose second entity is invalid (e.g. name null) → exception; the stored rows are as before.
+- `testSameDateHolidaysExcludesIdList`: `getSameDateHolidays(date, false, [id1, id2])` leaves both out.
+- `testFailedGroupWriteRollsBack`: a test subclass of `HolidayDao` whose `persist` throws on the second call; `writeHolidayGroup([new A, new B], [existingId])` throws; the stored rows (including `existingId`) are as before.
+
+`HolidayServiceTest` also:
+- `testFailedGroupWriteClearsCache`: service with that failing DAO and a real cache holding a `leave.holidays` key → `createHolidayGroup` throws and the key is gone.
+- `testHolidayGroupsListKeepsYearsApart`: one recurring holiday, range 2027-01-01..2028-12-31 → 2 items; base years 2025 (A) and 2026 (B), range 2027 → 1 item with both locations.
+
+Fixtures: extend `test/fixtures/HolidayService.yml` (locations Colombo, Kandy, Galle) with rows on fresh 2027 dates; duplicate org-wide rows for the extra-rows test are inserted with a DBAL `insert` inside the test (fixture loading replaces tables).
 
 - [ ] **Step 2: Run the tests, verify they fail**
 
@@ -104,12 +113,14 @@ Same command. Expected: PASS. Then the whole Leave suite: `--testsuite Leave` �
 **Interfaces:**
 - Consumes: `HolidayGroup::optionalKey`, `normaliseLocationIds`, `group`; `HolidayGroupException` (Task 1); `HolidayDao::getAllLocationIds()`.
 - Produces:
-  - `OptionalHolidayDao::getGroupOf(OptionalHoliday $o): OptionalHoliday[]`, `OptionalHolidayDao::writeOptionalHolidayGroup(OptionalHoliday[] $save, int[] $deleteIds): void` (transaction).
+  - `OptionalHolidayDao::getGroupOf(OptionalHoliday $o): OptionalHoliday[]`, `OptionalHolidayDao::writeOptionalHolidayGroup(OptionalHoliday[] $save, int[] $deleteIds): void` (transaction, `catch (Throwable)`).
+  - `OptionalHolidayDao::getSameDateOptionalHolidays(DateTime $date, int|array|null $exclude)` (id list allowed, as Task 1).
+  - `OptionalHolidayService::getOptionalHolidayGroups(?DateTime $from, ?DateTime $to, ?int $locationId, bool $orgWideOnly, string $sortField, string $sortOrder, int $limit, int $offset): array{items: array, total: int}`: raw DAO rows, no limit, no location filter; key `optionalKey`; filter, then sort by `sortField` (`optionalHoliday.date` or `optionalHoliday.name`) and `sortOrder`, tie-break lowest id; page (`limit` 0 = all).
   - `OptionalHolidayService::validateOptionalHolidayGroup(DateTime $date, array $locationIds, array $excludeIds): ?array` (spec steps 1-4, O1, no R4; same return shape as Task 1).
   - `OptionalHolidayService::createOptionalHolidayGroup(string $name, DateTime $date, array $locationIds): OptionalHoliday[]`, `updateOptionalHolidayGroup(OptionalHoliday $row, string $name, DateTime $date, array $locationIds, ?array $loadedIds): OptionalHoliday[]` (same row-reuse order as Task 1).
   - `validateOptionalHoliday(OptionalHoliday)` keeps its signature, delegating.
 
-- [ ] **Step 1: Write the failing tests** in `OptionalHolidayServiceTest`: `testOptionalGroupCreateSomeAllNone` (2 rows / 1 org-wide / 1 org-wide), `testOptionalGroupClashNamesTheLocation`, `testOptionalOrgWideClashesWithAnyRow`, `testOptionalUpdateAddsAndRemovesOneLocation`, `testOptionalUpdateUnchangedIsValid`, `testOptionalUpdateOnlyTouchesLoadedIds`, `testOptionalFailedWriteRollsBack`; existing tests stay green.
+- [ ] **Step 1: Write the failing tests** in `OptionalHolidayServiceTest`: `testOptionalGroupCreateSomeAllNone` (2 rows / 1 org-wide / 1 org-wide), `testOptionalGroupClashNamesTheLocation`, `testOptionalOrgWideClashesWithAnyRow`, `testOptionalUpdateAddsAndRemovesOneLocation`, `testOptionalUpdateUnchangedIsValid`, `testOptionalUpdateOnlyTouchesLoadedIds`, `testOptionalFailedWriteRollsBack` (failing DAO subclass, as Task 1), `testOptionalEveryLocationIsOrgWide`, `testOptionalGroupsSortAndPage`; existing tests stay green.
 - [ ] **Step 2: Run, verify they fail** — `--filter OptionalHolidayServiceTest` → FAIL.
 - [ ] **Step 3: Implement** per the interfaces.
 - [ ] **Step 4: Run, verify they pass**, then `--testsuite Leave` → OK.
@@ -126,6 +137,8 @@ Same command. Expected: PASS. Then the whole Leave suite: `--testsuite Leave` �
 
 **Interfaces:**
 - Consumes: Task 1 and Task 2 services.
+- Old paths stay: a create or update **without** `locationIds` takes the existing single-row path (`validateHoliday` / `validateOptionalHoliday`, `saveHoliday`), so existing mocked tests of those paths keep working.
+- Grouped items carry no single `location` field (it would be misleading); they carry `locations`.
 - Produces (HTTP, both `/api/v2/leave/holidays` and `/api/v2/leave/optional-holidays`):
   - `GET ?grouped=true` (`BOOL_VAL`): grouped items `{…usual fields of lowest-id row, ids: int[], locations: [{id, name}]}`; `meta.total` = group count; 422 if combined with `empNumber`, `currentEmployee` or `includeOrgWide`.
   - `GET /{id}`: usual fields + `ids` + `locations` of its group.
@@ -143,8 +156,11 @@ Same command. Expected: PASS. Then the whole Leave suite: `--testsuite Leave` �
   - `testCreateWithLocationIds` (some/all/none, duplicate ids, unknown id → 422, old `locationId` still works).
   - `testUpdateGroupViaApi`: add one location, remove the `{id}` row's location → response `id` = surviving lowest id.
   - `testValidationLeavesOutTheWholeGroup`: group A+B, `holidayId` = A's id, `locationIds=[A,B]`, same date → valid; `locationIds=[A,B]` with B clashing elsewhere → `reason clash`, `location` B.
+  - `testBothLocationParamsLocationIdsWins`, `testValidationLocationIdAloneStillWorks`, `testGroupedRejectsIncludeOrgWideAndEmpNumber`, `testUpdateWhenLoadedIdsLackTheUrlId` (acts on the loaded ids that are in the group).
+  - These group-path API tests use the real services over the fixtures (as `HolidayServiceTest` does), not mocks.
 - [ ] **Step 2: Run, verify they fail** — `--filter 'HolidayAPITest|OptionalHolidayAPITest|HolidayDateValidationAPITest'` → FAIL.
-- [ ] **Step 3: Implement**; update the OpenAPI annotations for the new params and fields.
+- [ ] **Step 3: Implement**; OpenAPI: `grouped`, `locationIds`, `ids` params, and `@OA\Schema` for `Leave-HolidayGroupModel` / `Leave-OptionalHolidayGroupModel` following `HolidayModel.php:28-44`.
+- [ ] **Step 3b: Update existing mocked tests** whose expectations change: `HolidayDateValidationAPITest` (`testValidDate`, `testClash`, `testUpdateExcludesSelf`: the response gains `location`, and the endpoint now calls `validateHolidayGroup`); any `HolidayAPITest` case the new branches touch. Keep each test's intent.
 - [ ] **Step 4: Run, verify they pass**, then `--testsuite Leave` → OK.
 - [ ] **Step 5: Commit** `feat(leave): holiday APIs take several locations and list grouped`
 
@@ -155,13 +171,14 @@ Same command. Expected: PASS. Then the whole Leave suite: `--testsuite Leave` �
 **Files:**
 - Modify: `src/client/src/orangehrmLeavePlugin/pages/configure/holiday/Holiday.vue`, `SaveHoliday.vue`, `EditHoliday.vue`, `pages/configure/optionalHoliday/OptionalHoliday.vue`, `SaveOptionalHoliday.vue`
 - Modify: `installer/Migration/Fork/LocationHolidays/lang-string/leave.yaml`, `docs/fork-location-holidays.md`, `docs/fork-leave-policy.md`
-- Test: `src/client/src/orangehrmLeavePlugin/pages/configure/holiday/__tests__/Holiday.spec.ts`, `EditHoliday.spec.ts`, `optionalHoliday/__tests__/SaveOptionalHoliday.spec.ts` (new)
+- Create: `src/client/src/orangehrmLeavePlugin/util/holidayGroups.ts` (pure: list normaliser → `{…, ids, locationNames}`, flatten delete ids, save payload builder, clash message chooser `(reason, location, t) => string`)
+- Test (all new): `src/client/src/orangehrmLeavePlugin/util/__tests__/holidayGroups.spec.ts` for the pure logic; `pages/configure/holiday/__tests__/EditHoliday.spec.ts` and `pages/configure/optionalHoliday/__tests__/SaveOptionalHoliday.spec.ts`, one or two mount tests each, set up like `src/client/src/orangehrmLeavePlugin/components/__tests__/OptionalHolidayPicker.spec.ts` (shallowMount; `jest.mock` of `@ohrm/oxd`, the api service, `useLocale`, rules).
 
 **Interfaces:**
 - Consumes: Task 3 HTTP contract.
-- Produces: lang keys `leave.holiday_location_clash` (value `'{location} already has a holiday on this date'`), `leave.optional_holiday_location_clash` (value `'{location} already has an optional holiday on this date'`), `leave.locations_hint` (value `'Leave empty for all locations'`). Check each value is unique across `installer/**/lang-string/*.yaml` before use.
+- Produces: lang keys (ICU params: check an existing `{name}` string in `installer/Migration/Fork/LocationHolidays/lang-string/leave.yaml` or core `leave.yaml` for style) `leave.holiday_location_clash` (value `'{location} already has a holiday on this date'`), `leave.optional_holiday_location_clash` (value `'{location} already has an optional holiday on this date'`), `leave.locations_hint` (value `'Leave empty for all locations'`). Check each value is unique across `installer/**/lang-string/*.yaml` before use.
 
-- [ ] **Step 1: Write the failing Jest tests**
+- [ ] **Step 1: Write the failing Jest tests** (pure-logic cases in `holidayGroups.spec.ts`; mount cases in the two page specs)
   - Holiday list: requests `grouped: true`; Location cell shows "Indore, Pune" from `locations`, "All Locations" (`leave.all_locations`) for `[]`; row delete and bulk delete send the flattened `ids`; filter "Org Wide" still sends `orgWideOnly`.
   - EditHoliday: preselects the group's locations from GET one; save sends `locationIds` and `ids`; date check sends `locationIds[]` and `holidayId`; a `clash` with `location` shows "Pune already has a holiday on this date".
   - SaveHoliday (add): multi-select has no id-0 option; empty sends `locationIds: []`.
