@@ -91,7 +91,9 @@ with steps 1-4 (O1), no R4.
   PHP. `total` counts groups.
 - Sort: holidays by date then lowest id (as today); optional holidays by the requested
   `sortField`/`sortOrder` (date or name), tie-break lowest id.
-- Each item: the usual fields of the group's lowest-id row, plus `ids` (all rows) and `locations`
+- The list groups by the key plus the shown date, so a recurring holiday in a range spanning two
+  years is two items (one per year, as today), while base years 2025/2026 shown in 2027 merge.
+- Each item: the usual fields of the group's lowest-id row (no single `location`), plus `ids` (all rows) and `locations`
   (`[{id, name}]` sorted by name, `[]` when org-wide). The client builds the Location text from
   `locations` (empty = `$t('leave.all_locations')`, as today) so it is translated.
 
@@ -141,7 +143,7 @@ after commit and on rollback. Optional holidays have no cache.
 
 ### Lang strings and deploy
 
-New strings (`holiday_location_clash`, the multi-select hint) go in
+New strings (`holiday_location_clash`, `optional_holiday_location_clash`, the multi-select hint) go in
 `installer/Migration/Fork/LocationHolidays/lang-string/leave.yaml`, seeded by the existing
 idempotent `orangehrm:leave:location-holidays-schema`. Deploy: run it, then `cache:clear`. No
 schema change. Values must not equal any existing value in any installer yaml.
