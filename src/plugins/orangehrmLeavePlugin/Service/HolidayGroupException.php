@@ -22,7 +22,7 @@ namespace OrangeHRM\Leave\Service;
 use Exception;
 
 /**
- * A holiday group failed the whole-set check (clash or every location covered).
+ * A holiday group failed the whole-set check (an org-wide or same-location clash).
  */
 class HolidayGroupException extends Exception
 {
