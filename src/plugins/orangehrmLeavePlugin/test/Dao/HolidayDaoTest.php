@@ -24,6 +24,7 @@ use OrangeHRM\Config\Config;
 use OrangeHRM\Entity\Holiday;
 use OrangeHRM\Leave\Dao\HolidayDao;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
+use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Tests\Util\TestCase;
 use OrangeHRM\Tests\Util\TestDataService;
 
@@ -268,5 +269,81 @@ class HolidayDaoTest extends TestCase
         $toTobedeletedIds = [1, 2];
         $result = $this->holidayDao->deleteHolidays($toTobedeletedIds);
         $this->assertEquals(2, $result);
+    }
+
+    public function testSameDateHolidaysExcludesIdList(): void
+    {
+        $date = new DateTime('2021-08-20');
+        $this->assertSame([], $this->holidayDao->getSameDateHolidays($date, false, [10, 11]));
+        $this->assertEquals([11], $this->ids($this->holidayDao->getSameDateHolidays($date, false, [10])));
+        $this->assertEquals([10, 11], $this->ids($this->holidayDao->getSameDateHolidays($date, false, [])));
+    }
+
+    public function testGetAllLocationIds(): void
+    {
+        $this->assertSame([1, 2], $this->holidayDao->getAllLocationIds());
+    }
+
+    public function testGetGroupOf(): void
+    {
+        $connection = Doctrine::getEntityManager()->getConnection();
+        $connection->insert('ohrm_holiday', [
+            'description' => 'Christmas Day', 'date' => '2025-12-25', 'recurring' => 1, 'length' => 8, 'location_id' => 2,
+        ]);
+        $other = (int)$connection->lastInsertId();
+        $connection->insert('ohrm_holiday', [
+            'description' => 'Christmas Day', 'date' => '2025-12-25', 'recurring' => 1, 'length' => 4, 'location_id' => 1,
+        ]);
+        $this->assertSame([8, $other], $this->ids($this->holidayDao->getGroupOf($this->holidayDao->getHolidayById(8))));
+        $this->assertSame([10], $this->ids($this->holidayDao->getGroupOf($this->holidayDao->getHolidayById(10))));
+    }
+
+    public function testFailedGroupWriteRollsBack(): void
+    {
+        $connection = Doctrine::getEntityManager()->getConnection();
+        $before = $connection->fetchAllAssociative('SELECT * FROM ohrm_holiday ORDER BY id');
+
+        $failingDao = new class () extends HolidayDao {
+            private int $calls = 0;
+
+            protected function persist($entity): void
+            {
+                if (++$this->calls === 2) {
+                    throw new \RuntimeException('Second write fails');
+                }
+                parent::persist($entity);
+            }
+        };
+        $rows = [];
+        foreach ([1, 2] as $locationId) {
+            $holiday = new Holiday();
+            $holiday->setName('Holi');
+            $holiday->setDate(new DateTime('2027-03-25'));
+            $holiday->setRecurring(false);
+            $holiday->setLength(8);
+            $holiday->getDecorator()->setLocationById($locationId);
+            $rows[] = $holiday;
+        }
+
+        try {
+            $failingDao->writeHolidayGroup($rows, [1]);
+            $this->fail('Expected RuntimeException');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Second write fails', $e->getMessage());
+        }
+        $this->assertSame($before, $connection->fetchAllAssociative('SELECT * FROM ohrm_holiday ORDER BY id'));
+    }
+
+    public function testWriteHolidayGroupSavesAndDeletes(): void
+    {
+        $holiday = new Holiday();
+        $holiday->setName('Holi');
+        $holiday->setDate(new DateTime('2027-03-25'));
+        $holiday->setRecurring(false);
+        $holiday->setLength(8);
+        $this->holidayDao->writeHolidayGroup([$holiday], [1]);
+
+        $this->assertNull($this->holidayDao->getHolidayById(1));
+        $this->assertSame('Holi', $this->holidayDao->getHolidayById($holiday->getId())->getName());
     }
 }

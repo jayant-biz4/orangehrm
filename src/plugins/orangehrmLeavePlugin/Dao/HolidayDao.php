@@ -24,7 +24,9 @@ use OrangeHRM\Core\Dao\BaseDao;
 use OrangeHRM\Entity\Holiday;
 use OrangeHRM\Entity\Location;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
+use OrangeHRM\Leave\Service\HolidayGroup;
 use OrangeHRM\ORM\Paginator;
+use Throwable;
 
 class HolidayDao extends BaseDao
 {
@@ -169,10 +171,10 @@ class HolidayDao extends BaseDao
      * Holidays (any location) colliding with the given date.
      * @param DateTime $date
      * @param bool $recurring
-     * @param int|null $excludeHolidayId
+     * @param int|int[]|null $excludeHolidayId one id or an id list to leave out
      * @return Holiday[]
      */
-    public function getSameDateHolidays(DateTime $date, bool $recurring, ?int $excludeHolidayId): array
+    public function getSameDateHolidays(DateTime $date, bool $recurring, int|array|null $excludeHolidayId): array
     {
         $q = $this->createQueryBuilder(Holiday::class, 'holiday');
         $monthDay = $date->format('m-d');
@@ -193,7 +195,12 @@ class HolidayDao extends BaseDao
                 ->setParameter('monthDay', $monthDay)
                 ->setParameter('recurring', true);
         }
-        if ($excludeHolidayId !== null) {
+        if (is_array($excludeHolidayId)) {
+            if (!empty($excludeHolidayId)) {
+                $q->andWhere($q->expr()->notIn('holiday.id', ':excludeIds'))
+                    ->setParameter('excludeIds', $excludeHolidayId);
+            }
+        } elseif ($excludeHolidayId !== null) {
             $q->andWhere('holiday.id != :excludeId')
                 ->setParameter('excludeId', $excludeHolidayId);
         }
@@ -210,6 +217,70 @@ class HolidayDao extends BaseDao
         $q = $this->createQueryBuilder(Location::class, 'location');
         $q->select($q->expr()->count('location.id'));
         return (int)$q->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * @return int[]
+     */
+    public function getAllLocationIds(): array
+    {
+        $q = $this->createQueryBuilder(Location::class, 'location');
+        $q->select('location.id')->addOrderBy('location.id');
+        return array_map('intval', $q->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * Rows sharing the holiday's group key (recurring matched on month-day), ascending id.
+     * @param Holiday $holiday
+     * @return Holiday[]
+     */
+    public function getGroupOf(Holiday $holiday): array
+    {
+        $q = $this->createQueryBuilder(Holiday::class, 'holiday');
+        $q->leftJoin('holiday.location', 'location')->addSelect('location');
+        $q->andWhere('holiday.name = :name')
+            ->setParameter('name', $holiday->getName());
+        $q->andWhere('holiday.recurring = :recurring')
+            ->setParameter('recurring', $holiday->isRecurring());
+        $q->andWhere('holiday.length = :length')
+            ->setParameter('length', $holiday->getLength());
+        if ($holiday->isRecurring()) {
+            $q->andWhere($q->expr()->eq($q->expr()->substring('holiday.date', 6), ':monthDay'))
+                ->setParameter('monthDay', $holiday->getDate()->format('m-d'));
+        } else {
+            $q->andWhere('holiday.date = :date')
+                ->setParameter('date', $holiday->getDate()->format('Y-m-d'));
+        }
+        $q->addOrderBy('holiday.id');
+
+        // The SQL collation may match names case-insensitively; the key is exact
+        $key = HolidayGroup::holidayKey($holiday);
+        return array_values(array_filter(
+            $q->getQuery()->execute(),
+            fn (Holiday $row) => HolidayGroup::holidayKey($row) === $key
+        ));
+    }
+
+    /**
+     * Saves and deletes a holiday group's rows in one transaction.
+     * @param Holiday[] $save
+     * @param int[] $deleteIds
+     */
+    public function writeHolidayGroup(array $save, array $deleteIds): void
+    {
+        $this->beginTransaction();
+        try {
+            foreach ($save as $holiday) {
+                $this->persist($holiday);
+            }
+            if (!empty($deleteIds)) {
+                $this->deleteHolidays($deleteIds);
+            }
+            $this->commitTransaction();
+        } catch (Throwable $e) {
+            $this->rollBackTransaction();
+            throw $e;
+        }
     }
 
     /**
