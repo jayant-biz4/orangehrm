@@ -267,7 +267,7 @@ same Monday replaces the row, its remark and its upload.
 
 ### Manage Schedule
 
-- Filters: location, sub-unit (with its sub-units), job title, employee, and Show employees: Non-Exempt
+- Filters: location, sub-unit (with its sub-units), job title, employee, and Show employees: Non-exempt
   Only (default: everyone not Exempt) / Office days not set / Changes coming / Exempt only / Show all.
   Opened for one employee (the Needs Setup link) it starts at Show all. People WFO doesn't track (office
   staff, app/dummy accounts) are made Exempt by an assignment rule (e.g. a sub-unit or job-title rule) so
