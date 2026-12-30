@@ -80,7 +80,7 @@ class HolidayDateValidationAPI extends Endpoint implements CollectionEndpoint
      *                 property="data",
      *                 type="object",
      *                 @OA\Property(property="valid", type="boolean"),
-     *                 @OA\Property(property="reason", type="string", nullable=true, enum={"clash", "allLocations"}),
+     *                 @OA\Property(property="reason", type="string", nullable=true, enum={"clash"}),
      *                 @OA\Property(
      *                     property="location",
      *                     type="object",

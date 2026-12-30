@@ -70,7 +70,6 @@ export const clashMessage = (
   optional = false,
 ): string => {
   const prefix = optional ? 'leave.optional_holiday' : 'leave.holiday';
-  if (reason === 'allLocations') return t('leave.holiday_all_locations');
   if (location) return t(`${prefix}_location_clash`, {location: location.name});
   return t(`${prefix}_date_clash`);
 };

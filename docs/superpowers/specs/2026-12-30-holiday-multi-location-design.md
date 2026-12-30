@@ -61,8 +61,8 @@ New `HolidayService::validateHolidayGroup(date, recurring, locationIds, excludeI
 3. Org-wide target: `E` must be empty (R2, reason `clash`).
 4. Otherwise `E` has no org-wide row (R2, `clash`) and no row for a location in `T` (R3,
    `clash`, with that location).
-5. R4: `|T ∪ locations(E)| < locationCount`, else `allLocations`. (A target that is itself every
-   location never gets here: it was normalised to org-wide.)
+5. (Removed 2026-12-30, at the user's request: R4, "every location must be org-wide", no longer applies.
+   Only R2 and R3 are clashes.)
 
 The single-row `validateHoliday()` keeps its signature and calls it with one location. Optional
 holidays get `OptionalHolidayService::validateOptionalHolidayGroup(date, locationIds, excludeIds)`

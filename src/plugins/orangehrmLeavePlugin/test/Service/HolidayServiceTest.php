@@ -27,7 +27,6 @@ use OrangeHRM\Framework\Services;
 use OrangeHRM\Leave\Dao\HolidayDao;
 use OrangeHRM\Leave\Api\Model\HolidayModel;
 use OrangeHRM\Leave\Dto\HolidaySearchFilterParams;
-use OrangeHRM\Leave\Service\HolidayGroupException;
 use OrangeHRM\Leave\Service\HolidayService;
 use OrangeHRM\ORM\Doctrine;
 use OrangeHRM\Pim\Service\EmployeeService;
@@ -166,13 +165,11 @@ class HolidayServiceTest extends KernelTestCase
         );
     }
 
-    public function testValidateAllLocationsRejected(): void
+    public function testValidateLastLocationAllowed(): void
     {
+        // Different holidays may cover every location on one date: only R2/R3 are clashes
         TestDataService::populate($this->fixture);
-        $this->assertSame(
-            HolidayService::VALIDATION_ALL_LOCATIONS,
-            $this->holidayService->validateHoliday($this->newHoliday('2021-08-20', false, 3))
-        );
+        $this->assertNull($this->holidayService->validateHoliday($this->newHoliday('2021-08-20', false, 3)));
     }
 
     public function testValidateTwoLocationsAllowed(): void
@@ -1195,21 +1192,15 @@ class HolidayServiceTest extends KernelTestCase
         return array_map(fn (Holiday $holiday) => $holiday->getId(), $holidays);
     }
 
-    public function testGroupRefusedWhenTargetPlusOthersCoverEveryLocation(): void
+    public function testGroupAllowedWhenTargetPlusOthersCoverEveryLocation(): void
     {
+        // C has another holiday on the date; A+B for "Holi" is fine (each employee still gets one holiday)
         TestDataService::populate($this->fixture);
-        $this->assertSame(
-            ['reason' => HolidayService::VALIDATION_ALL_LOCATIONS, 'location' => null],
+        $this->assertNull(
             $this->holidayService->validateHolidayGroup(new DateTime('2027-03-10'), false, [1, 2], [])
         );
-        try {
-            $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-03-10'), false, 8, [1, 2]);
-            $this->fail('Expected HolidayGroupException');
-        } catch (HolidayGroupException $e) {
-            $this->assertSame(HolidayService::VALIDATION_ALL_LOCATIONS, $e->getReason());
-            $this->assertNull($e->getLocation());
-        }
-        $this->assertSame([], $this->storedRows('Holi'));
+        $this->holidayService->createHolidayGroup('Holi', new DateTime('2027-03-10'), false, 8, [1, 2]);
+        $this->assertCount(2, $this->storedRows('Holi'));
     }
 
     public function testGroupClashNamesTheLocation(): void
@@ -1357,10 +1348,7 @@ class HolidayServiceTest extends KernelTestCase
             HolidayService::VALIDATION_CLASH,
             $this->holidayService->validateHoliday($this->newHoliday('2027-03-10', false, null))
         );
-        $this->assertSame(
-            HolidayService::VALIDATION_ALL_LOCATIONS,
-            $this->holidayService->validateHoliday($this->newHoliday('2021-08-20', false, 3))
-        );
+        $this->assertNull($this->holidayService->validateHoliday($this->newHoliday('2021-08-20', false, 3)));
     }
 
     public function testFailedGroupWriteClearsCache(): void

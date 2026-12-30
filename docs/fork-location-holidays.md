@@ -18,7 +18,7 @@ holidays. The employee's location is the one on their Job Details (`EmployeeDeco
 | R1 | `location_id IS NULL` is an org-wide holiday. Otherwise the holiday applies only to employees of that location. |
 | R2 | A date cannot hold both an org-wide holiday and a location holiday. |
 | R3 | A date cannot hold two holidays for the same location. |
-| R4 | A holiday on every location must be org-wide: a location holiday is rejected if, once saved, every row in `ohrm_location` would have a holiday on that date. Checked only when a holiday is saved. |
+| R4 | Removed 2026-12-30. Different locations may have different holidays on the same date even if together they cover every location. (The same holiday picked for every location is saved as org-wide.) |
 | R5 | Different locations may have holidays on the same date. |
 | R6 | "Same date" means an equal date, or an equal month and day when either holiday is recurring. |
 | R7 | An employee with no location gets org-wide holidays only. |
@@ -171,7 +171,7 @@ The lang strings may stay; they are unused. Then clear the cache (`php bin/conso
 
 | Call | New parameter | Meaning |
 |---|---|---|
-| POST, PUT `/{id}` body | `locationId: int\|null` | `null` or absent on POST = org-wide. On PUT, absent = unchanged and `null` = org-wide. Must be an existing location id. R2 to R4 give 422 on `date`. |
+| POST, PUT `/{id}` body | `locationId: int\|null` | `null` or absent on POST = org-wide. On PUT, absent = unchanged and `null` = org-wide. Must be an existing location id. R2 and R3 give 422 on `date`. |
 | GET list query | `locationId` | Only that location's holidays. |
 | GET list query | `orgWideOnly=true` | Only org-wide holidays. |
 | GET list query | `empNumber` | Holidays effective for that employee (org-wide plus own location). Must be accessible to the caller, else 403. |
@@ -183,7 +183,7 @@ When several filters are sent: `empNumber` > `currentEmployee` > `orgWideOnly` >
 none, all holidays are returned, as before.
 
 New endpoint: `GET /api/v2/leave/validation/holiday-date?date=&recurring=&locationId=&holidayId=`
-returns `{"valid": bool, "reason": null|"clash"|"allLocations"}`. Admin read only (API permission
+returns `{"valid": bool, "reason": null|"clash", "location": {id, name}|null}`. Admin read only (API permission
 seeded by the fork step). It runs the same service check as save and powers live form validation.
 
 ## Database migration
@@ -202,7 +202,7 @@ seeded there too.
 | `installer/Util/AppSetupUtility.php` | add the step to `'5.9.1'` |
 | `src/plugins/orangehrmLeavePlugin/entity/Holiday.php`, `entity/Decorator/HolidayDecorator.php` | `location` mapping, same-date and location helpers |
 | `src/plugins/orangehrmLeavePlugin/Dao/HolidayDao.php` | location filters, per-employee resolution, clash queries |
-| `src/plugins/orangehrmLeavePlugin/Service/HolidayService.php` | R2 to R4 check, per-employee holidays |
+| `src/plugins/orangehrmLeavePlugin/Service/HolidayService.php` | R2 and R3 check, per-employee holidays |
 | `src/plugins/orangehrmLeavePlugin/WorkSchedule/BasicWorkSchedule.php` | pass `empNumber` |
 | `src/plugins/orangehrmLeavePlugin/Api/HolidayAPI.php`, `Api/Model/HolidayModel.php`, `Dto/HolidaySearchFilterParams.php` | location in the API |
 | `src/plugins/orangehrmLeavePlugin/Api/HolidayDateValidationAPI.php`, `config/routes.yaml` | validation endpoint |

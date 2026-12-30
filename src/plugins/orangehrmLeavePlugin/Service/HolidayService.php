@@ -38,7 +38,6 @@ class HolidayService
     public const PARAMETER_DATA = 'data';
     public const PARAMETER_TOTAL = 'total';
     public const VALIDATION_CLASH = 'clash';
-    public const VALIDATION_ALL_LOCATIONS = 'allLocations';
 
     /**
      * @var HolidayDao|null
@@ -283,7 +282,7 @@ class HolidayService
 
     /**
      * @param Holiday $holiday
-     * @return string|null null when valid, else self::VALIDATION_CLASH or self::VALIDATION_ALL_LOCATIONS
+     * @return string|null null when valid, else self::VALIDATION_CLASH
      */
     public function validateHoliday(Holiday $holiday): ?string
     {
@@ -321,7 +320,6 @@ class HolidayService
             return empty($same) ? null : ['reason' => self::VALIDATION_CLASH, 'location' => null];
         }
 
-        $covered = array_fill_keys($locationIds, true);
         foreach ($same as $existing) {
             if ($existing->getDecorator()->isOrgWide()) {
                 return ['reason' => self::VALIDATION_CLASH, 'location' => null];
@@ -332,10 +330,6 @@ class HolidayService
                     'location' => $existing->getDecorator()->getLocationArray(),
                 ];
             }
-            $covered[$existing->getLocation()->getId()] = true;
-        }
-        if (count($covered) >= $this->getHolidayDao()->getLocationCount()) {
-            return ['reason' => self::VALIDATION_ALL_LOCATIONS, 'location' => null];
         }
         return null;
     }
