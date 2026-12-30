@@ -77,8 +77,7 @@ with steps 1-4 (O1), no R4.
   group (`ids` from get one) and to test each selected location; the save is checked on the server
   anyway.
 - The pages show `$t('leave.holiday_location_clash', {location})` when a location is named,
-  otherwise the existing texts; for R4 the existing `holiday_all_locations` text stays (cause is
-  the other locations' holidays).
+  otherwise the existing date-clash text.
 
 ### List (`GET /api/v2/leave/holidays`, `GET /api/v2/leave/optional-holidays`)
 
@@ -153,6 +152,6 @@ schema change. Values must not equal any existing value in any installer yaml.
 - Where the grouping lives (a small shared helper used by both APIs is expected).
 - Tests: grouping (recurring years, sort, paging, total, filter), create (some, all, none,
   duplicates, unknown id), update (add one, remove one, all, none, org-wide to locations, extra
-  org-wide rows, `{id}` row deleted, `ids` guard), the whole-set check (the R4 example: C already
-  has a holiday, add A+B → refused), the live validator with a group, rollback leaves nothing,
+  org-wide rows, `{id}` row deleted, `ids` guard), the whole-set check (C already has another
+  holiday, add A+B → allowed, since R4 was dropped), the live validator with a group, rollback leaves nothing,
   ungrouped callers unchanged, Jest for the multi-select, the list column and delete ids.
