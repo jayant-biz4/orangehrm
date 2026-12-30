@@ -124,6 +124,7 @@ import useDateFormat from '@/core/util/composable/useDateFormat';
 import {formatDate, parseDate} from '@/core/util/helper/datefns';
 import useLocale from '@/core/util/composable/useLocale';
 import usei18n from '@/core/util/composable/usei18n';
+import {flattenIds, normalizeGroupItem} from '../../../util/holidayGroups';
 
 export default {
   components: {
@@ -160,6 +161,7 @@ export default {
         toDate: filters.value.toDate,
         orgWideOnly: location?.id === 0 ? true : undefined,
         locationId: location?.id || undefined,
+        grouped: true,
       };
     });
 
@@ -173,7 +175,9 @@ export default {
           date: formatDate(parseDate(item.date), jsDateFormat, {locale}),
           recurring: item.recurring ? 'Yes' : 'No',
           length: item.lengthName,
-          location: item.location?.name ?? t('leave.all_locations'),
+          ids: item.ids,
+          location: normalizeGroupItem(item, t('leave.all_locations'))
+            .locationNames,
         };
       });
     };
@@ -285,9 +289,9 @@ export default {
       navigate('/leave/saveHolidays/{id}', {id: item.id});
     },
     onClickDeleteSelected() {
-      const ids = this.checkedItems.map((index) => {
-        return this.items?.data[index].id;
-      });
+      const ids = flattenIds(
+        this.checkedItems.map((index) => this.items?.data[index]),
+      );
       this.$refs.deleteDialog.showDialog().then((confirmation) => {
         if (confirmation === 'ok') {
           this.deleteItems(ids);
@@ -297,7 +301,7 @@ export default {
     onClickDelete(item) {
       this.$refs.deleteDialog.showDialog().then((confirmation) => {
         if (confirmation === 'ok') {
-          this.deleteItems([item.id]);
+          this.deleteItems(item.ids);
         }
       });
     },

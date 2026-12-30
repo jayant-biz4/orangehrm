@@ -53,11 +53,14 @@
             </oxd-grid-item>
             <oxd-grid-item>
               <oxd-input-field
-                v-model="optionalHoliday.location"
-                type="select"
+                v-model="optionalHoliday.locations"
+                type="multiselect"
                 :label="$t('general.location')"
-                :options="locationOptions"
+                :options="locations"
               />
+              <oxd-text tag="p" class="orangehrm-location-hint">
+                {{ $t('leave.locations_hint') }}
+              </oxd-text>
             </oxd-grid-item>
           </oxd-grid>
         </oxd-form-row>
@@ -88,6 +91,11 @@ import {
   validDateFormat,
 } from '@ohrm/core/util/validation/rules';
 import {promiseDebounce} from '@ohrm/oxd';
+import {
+  buildSavePayload,
+  clashMessage,
+  findOptionalClash,
+} from '../../../util/holidayGroups';
 import {yearRange} from '@/core/util/helper/year-range';
 import useDateFormat from '@/core/util/composable/useDateFormat';
 
@@ -123,7 +131,8 @@ export default {
       optionalHoliday: {
         name: '',
         date: '',
-        location: null,
+        locations: [],
+        ids: [],
       },
       rules: {
         name: [required, shouldNotExceedCharLength(200)],
@@ -136,17 +145,8 @@ export default {
     };
   },
 
-  computed: {
-    locationOptions() {
-      return [
-        {id: 0, label: this.$t('leave.all_locations')},
-        ...this.locations,
-      ];
-    },
-  },
-
   watch: {
-    'optionalHoliday.location'() {
+    'optionalHoliday.locations'() {
       if (!this.isLoading) this.revalidateDate();
     },
   },
@@ -160,10 +160,14 @@ export default {
         const {data} = response.data;
         this.optionalHoliday.name = data.name;
         this.optionalHoliday.date = data.date;
-        const locationId = data.location?.id ?? 0;
-        this.optionalHoliday.location = this.locationOptions.find(
-          (l) => l.id === locationId,
-        ) ?? {id: locationId, label: data.location.name};
+        this.optionalHoliday.ids = data.ids;
+        this.optionalHoliday.locations = data.locations.map(
+          (l) =>
+            this.locations.find((o) => o.id === l.id) ?? {
+              id: l.id,
+              label: l.name,
+            },
+        );
       })
       .finally(() => {
         this.isLoading = false;
@@ -175,18 +179,20 @@ export default {
     validateDate(date) {
       return new Promise((resolve) => {
         this.http
-          .getAll({fromDate: date, toDate: date, limit: 0})
+          .getAll({fromDate: date, toDate: date, limit: 0, grouped: true})
           .then(({data}) => {
-            const locationId = this.optionalHoliday.location?.id || null;
-            const clash = data.data.some(
-              (item) =>
-                item.id !== this.optionalHolidayId &&
-                (locationId === null ||
-                  item.location === null ||
-                  item.location.id === locationId),
+            const clash = findOptionalClash(
+              data.data,
+              this.optionalHoliday.locations.map((l) => ({
+                id: l.id,
+                name: l.label,
+              })),
+              this.optionalHoliday.ids,
             );
             resolve(
-              clash ? this.$t('leave.optional_holiday_date_clash') : true,
+              clash
+                ? clashMessage('clash', clash.location, this.$t, true)
+                : true,
             );
           })
           .catch(() => resolve(true));
@@ -203,11 +209,11 @@ export default {
     },
     onSave() {
       this.isLoading = true;
-      const payload = {
-        name: this.optionalHoliday.name,
-        date: this.optionalHoliday.date,
-        locationId: this.optionalHoliday.location?.id || null,
-      };
+      const payload = buildSavePayload(
+        {name: this.optionalHoliday.name, date: this.optionalHoliday.date},
+        this.optionalHoliday.locations,
+        this.optionalHolidayId ? this.optionalHoliday.ids : undefined,
+      );
       const request = this.optionalHolidayId
         ? this.http.update(this.optionalHolidayId, payload)
         : this.http.create(payload);
@@ -230,3 +236,5 @@ export default {
   },
 };
 </script>
+
+<style src="../holiday/holiday.scss" lang="scss" scoped></style>

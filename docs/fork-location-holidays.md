@@ -72,6 +72,30 @@ Read-only views for every user, so staff can see which holidays apply to them.
   under Leave) and the lang strings. Every step is idempotent, so the console command and the
   upgrader can run any number of times.
 
+## Several locations per holiday
+
+Add and Edit on the Holiday screen take several locations (a multi-select). Storage is unchanged:
+one `ohrm_holiday` row per location, none for "all" (empty selection = one org-wide row, and
+picking every location is saved as org-wide too). The admin list shows one line per holiday with
+all its locations ("Indore, Pune", or "All Locations").
+
+- **Group.** Rows with the same name, recurring flag, length and date (month-day when recurring)
+  are one holiday. Edit and Delete act on the whole group, so a recurring holiday stored in two
+  base years is still one holiday.
+- **API.** `GET /api/v2/leave/holidays?grouped=true` returns one item per group with `ids` and
+  `locations` (and no `location`); it cannot be combined with `empNumber`, `currentEmployee=true`
+  or `includeOrgWide=true`. `POST`/`PUT` take `locationIds` (and `ids` on `PUT`, the rows the
+  screen loaded; it must contain the URL id). Without `locationIds` the single-row `locationId`
+  calls work as before. `GET /api/v2/leave/validation/holiday-date` also takes `locationIds[]` and
+  `holidayId` (the whole group is left out of the check), and always needs `recurring`.
+- **Checks.** The whole group is checked before anything is written, then saved in one
+  transaction. A clash names the location on screen ("Pune already has a holiday on this date").
+- **Lang strings** (`leave.yaml`): `holiday_location_clash`, `optional_holiday_location_clash`,
+  `locations_hint`.
+- **Deploy.** No schema change. After deploying the code and the rebuilt `web/dist`, run
+  `php bin/console orangehrm:leave:location-holidays-schema` (adds the lang strings; safe to
+  repeat), then `php bin/console cache:clear`.
+
 ## Deploy (in this order)
 
 1. **Pre-deploy check.** Run:

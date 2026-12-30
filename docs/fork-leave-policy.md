@@ -90,6 +90,14 @@ Index on (`location_id`, `date`).
 - Admin page: **Leave → Configure → Optional Holidays** (Admin only). Each one is org-wide or for one
   location. Not recurring: enter them every year.
 - A date holds either one org-wide optional holiday or at most one per location, never both.
+- **Several locations.** Add and Edit take several locations (multi-select; empty = all). It is
+  still one `ohrm_optional_holiday` row per location; rows with the same name and date are one
+  holiday, listed once with all its locations, and edited or deleted together. API:
+  `GET /api/v2/leave/optional-holidays?grouped=true` (items carry `ids` and `locations`), and
+  `POST`/`PUT` take `locationIds` (plus `ids` on `PUT`). The date check on the screen leaves out
+  the group being edited and names the clashing location. Deploy: run
+  `php bin/console orangehrm:leave:location-holidays-schema` (lang strings), then
+  `php bin/console cache:clear`. See `docs/fork-location-holidays.md`.
 - The employee **Holiday List** page shows them in the same list, with "Optional" in the
   Full Day / Half Day column.
 - API `/api/v2/leave/optional-holidays`: Admin can list, get, create, update and delete; ESS can read.
