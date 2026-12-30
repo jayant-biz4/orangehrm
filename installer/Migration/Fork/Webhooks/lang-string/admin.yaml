@@ -12,7 +12,7 @@ langStrings:
     value: 'URL'
     unitId: webhook_url
   -
-    value: 'Events'
+    value: 'Subscribed Events'
     unitId: webhook_events
   -
     value: 'Secret Header Name'
@@ -24,13 +24,13 @@ langStrings:
     value: 'Leave empty to keep the current secret'
     unitId: webhook_secret_keep
   -
-    value: 'Generate'
+    value: 'Generate Secret'
     unitId: webhook_generate_secret
   -
     value: 'Enable Webhook'
     unitId: webhook_enable
   -
-    value: 'Send Test'
+    value: 'Send Test Event'
     unitId: webhook_send_test
   -
     value: 'Test delivered'
@@ -45,7 +45,7 @@ langStrings:
     value: 'Delivery Log'
     unitId: webhook_delivery_log
   -
-    value: 'Event'
+    value: 'Webhook Event'
     unitId: webhook_event
   -
     value: 'Attempts'
@@ -87,7 +87,7 @@ langStrings:
     value: 'Delivered'
     unitId: webhook_status_success
   -
-    value: 'Failed'
+    value: 'Delivery Failed'
     unitId: webhook_status_failed
   -
     value: 'Payload'

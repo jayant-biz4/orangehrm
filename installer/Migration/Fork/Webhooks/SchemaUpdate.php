@@ -42,6 +42,15 @@ class SchemaUpdate
     public const LIST_SCREEN_URL = 'viewWebhooks';
     public const MENU_TITLE = 'Webhooks';
 
+    /** webhook unit id => [the core value it took, core group, core unit id] */
+    private const TAKEN_LANG_STRINGS = [
+        'webhook_generate_secret' => ['Generate', 'general', 'generate'],
+        'webhook_status_failed' => ['Failed', 'general', 'failed'],
+        'webhook_event' => ['Event', 'claim', 'event'],
+        'webhook_events' => ['Events', 'claim', 'events'],
+        'webhook_send_test' => ['Send Test', 'admin', 'send_test'],
+    ];
+
     private Connection $connection;
     private SchemaHelper $schemaHelper;
     private DataGroupHelper $dataGroupHelper;
@@ -64,9 +73,46 @@ class SchemaUpdate
                 ->setParameter('value', '')
                 ->executeStatement();
         }
+        $this->giveBackTakenLangStrings();
         (new LangStringHelper($this->connection))->insertOrUpdateLangStrings(__DIR__, 'admin');
         $this->seedPermissions();
         $this->seedMenu();
+    }
+
+    /**
+     * The webhook lang strings once had the same values as five core ones, and LangStringHelper finds a row by its
+     * value, so installing them took the core rows over (general.generate, general.failed, claim.event,
+     * claim.events, admin.send_test went missing). Give each taken row back to its core group and unit id; if the
+     * core row exists again, drop the taken one. The webhook strings, now with their own values, are then added.
+     */
+    private function giveBackTakenLangStrings(): void
+    {
+        foreach (self::TAKEN_LANG_STRINGS as $webhookUnitId => [$value, $coreGroup, $coreUnitId]) {
+            $takenId = $this->connection->fetchOne(
+                'SELECT id FROM ohrm_i18n_lang_string WHERE unit_id = ? AND value = ?',
+                [$webhookUnitId, $value]
+            );
+            if ($takenId === false) {
+                continue;
+            }
+            $coreGroupId = $this->connection->fetchOne('SELECT id FROM ohrm_i18n_group WHERE name = ?', [$coreGroup]);
+            $coreExists = $this->connection->fetchOne(
+                'SELECT id FROM ohrm_i18n_lang_string WHERE group_id = ? AND unit_id = ?',
+                [$coreGroupId, $coreUnitId]
+            );
+            if ($coreGroupId === false || $coreExists !== false) {
+                $this->connection->executeStatement(
+                    'DELETE FROM ohrm_i18n_translate WHERE lang_string_id = ?',
+                    [$takenId]
+                );
+                $this->connection->executeStatement('DELETE FROM ohrm_i18n_lang_string WHERE id = ?', [$takenId]);
+                continue;
+            }
+            $this->connection->executeStatement(
+                'UPDATE ohrm_i18n_lang_string SET group_id = ?, unit_id = ? WHERE id = ?',
+                [$coreGroupId, $coreUnitId, $takenId]
+            );
+        }
     }
 
     private function createTables(): void
